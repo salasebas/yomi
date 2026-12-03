@@ -1,0 +1,60 @@
+# Design System: Yomi
+
+Token values live in `packages/theme/theme.css`; this file defines what each token is for and the rules that keep the interface consistent. Components come from `packages/svelte-ui` (shadcn-svelte, style `luma`, solid menus with a subtle accent) and stay as the registry generates them: the look changes through tokens and `components.json`, never by editing a component.
+
+## 1. Visual Theme & Atmosphere
+
+Quiet, dense and tool-like, in the spirit of Linear: neutral gray surfaces, one indigo brand color, thin borders, and interaction shown by small shifts in lightness rather than by color. Dark mode is the reference; light mode mirrors it.
+
+## 2. Color Palette & Roles
+
+| Token                                | Role                                                                        |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `background` / `foreground`          | Page surface and its primary text.                                          |
+| `card`                               | Raised panel on the page, one step lighter than `background`.               |
+| `popover`                            | Menus, selects and dialogs; one step lighter than `card`.                   |
+| `primary` / `primary-foreground`     | Indigo brand color: the main action, checked controls, links.               |
+| `secondary` / `secondary-foreground` | Filled neutral action next to a primary one.                                |
+| `muted`                              | Neutral fill: tab lists, code, skeletons, and button and navigation hovers. |
+| `muted-foreground`                   | Secondary text: descriptions, inactive navigation, placeholders.            |
+| `accent` / `accent-foreground`       | Interaction overlay in menus, selects and other highlighted items.          |
+| `destructive`                        | Irreversible actions and errors.                                            |
+| `border` / `input` / `ring`          | Dividers, control fills and outlines, and the focus ring.                   |
+| `sidebar-*`                          | The same roles for navigation sidebars.                                     |
+| `chart-1` … `chart-5`                | Data series: indigo, green, yellow, red, teal.                              |
+
+`muted` and `accent` are the same translucent overlay (white at 8% in dark, black at 5% in light), so every hover lifts the surface it sits on by a similar amount, on the page, a card or a menu. `accent-foreground` equals `foreground`, so text keeps its color on hover.
+
+## 3. Typography Rules
+
+- Inter Variable for everything (`font-sans`).
+- `text-sm` with `font-medium` for controls, menus and navigation; `text-base` for body copy.
+- Headings use `font-semibold` and `tracking-tight`. Two weights carry the hierarchy: 500 and 600.
+- Secondary text uses `text-muted-foreground`, never a lowered opacity.
+
+## 4. Component Stylings
+
+- **Hover, focus and highlighted** states come from the `muted` and `accent` overlays. In light mode they are identical everywhere; in dark mode ghost and outline buttons use half strength, which reads as the same subtle lift.
+- **Selected navigation** uses the `secondary` button variant; everything else in a list is `ghost`.
+- **Filled buttons** shift their own fill on hover: `primary` drops to 80% opacity, `secondary` mixes in 5% `foreground`.
+- **Destructive** is text in `destructive` on a `destructive/10` fill (`/20` in dark), in buttons and menu items alike.
+- **Focus** shows `ring` at 30% with a `ring`-colored border.
+- **Inputs, checkboxes and switches** fill with `input`; checked states switch to `primary`.
+- **Cursor**: enabled buttons and `role="button"` elements show the pointer, set once in the theme's base layer.
+
+## 5. Layout Principles
+
+- Spacing follows the Tailwind 4px scale; use gap utilities between siblings.
+- Corner radius is the luma default: `--radius` is 10px and controls use `rounded-4xl` (pill), popovers `rounded-3xl`, menu items `rounded-2xl`, so every corner scales together.
+
+## 6. Depth & Elevation
+
+Elevation is lightness: `background` → `card` → `popover`, each a step lighter in dark mode. Borders separate surfaces; shadows appear only on floating layers (popovers, dialogs).
+
+## 7. Do's and Don'ts
+
+- Do style through tokens and component variants; add a token to `theme.css` when a new role appears.
+- Do use the component from `svelte-ui` instead of a plain `<button>`, `<input>`, `<select>` or `<textarea>`.
+- Don't use raw colors (`text-white`, `bg-pink-500`, `bg-[#21201c]`), arbitrary values (`p-[13px]`) or inline styles; `bun run lint` reports them.
+- Don't add a second brand color; status colors come from `destructive` and the chart tokens.
+- Don't exceed a component's limits in `packages/svelte-ui/limits.json`: one `default` (primary) `Button` per file, and the most characters of text for buttons, badges, card titles, menu items and tabs. `bun run lint` reports them; shorten the copy or pick another variant instead of raising a limit.

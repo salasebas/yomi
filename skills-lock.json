@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "shadcn-svelte": {
+      "commit": "7da90a37d6d55912dac175b6eac988e6830f0136",
+      "computedHash": "22a09d8fa8f7278d23467b167aed562b24810e1fee34da9cb2955375f8613cbf",
+      "skillPath": "skills/shadcn-svelte/SKILL.md",
+      "source": "huntabyte/shadcn-svelte",
+      "sourceType": "github"
+    },
+    "ui-sdk": {
+      "commit": "0bb3e628d3175bd6a6b41bdadb85ea48f01486dc",
+      "computedHash": "1528778f4a86bf0550a44ccb18d69b2ecbbaef0f6ca528e5a23bbd77f2a7c87e",
+      "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
+      "source": "vercel-labs/ui",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

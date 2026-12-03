@@ -1,0 +1,22 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript", "unicorn", "oxc"],
+	"categories": {
+		"correctness": "error"
+	},
+	"env": {
+		"browser": true,
+		"builtin": true
+	},
+	"ignorePatterns": [
+		".svelte-kit/**",
+		".wxt/**",
+		".astro/**",
+		"dist/**",
+		".output/**",
+		"build/**",
+		".claude/**",
+		".agents/**",
+		"packages/svelte-ui/src/components/ui/**"
+	]
+}

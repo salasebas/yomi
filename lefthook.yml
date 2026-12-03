@@ -1,0 +1,26 @@
+# https://lefthook.dev/configuration/
+pre-commit:
+  parallel: true
+  jobs:
+    - name: format
+      run: bun x oxfmt --no-error-on-unmatched-pattern {staged_files}
+      glob: '*.{js,ts,svelte,css,json,md,html,yml,yaml}'
+      stage_fixed: true
+
+    - name: lint
+      run: bun x oxlint --fix {staged_files}
+      glob: '*.{js,ts,svelte}'
+      stage_fixed: true
+
+    - name: design-system
+      run: bun x eslint --fix --no-warn-ignored {staged_files}
+      glob: '*.{ts,svelte}'
+      stage_fixed: true
+
+pre-push:
+  jobs:
+    - name: check
+      run: bun run check
+
+    - name: test
+      run: bun run test

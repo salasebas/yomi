@@ -1,0 +1,29 @@
+{
+	"name": "yomi",
+	"private": true,
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"type": "module",
+	"scripts": {
+		"lint": "oxlint && eslint",
+		"lint:fix": "oxlint --fix && eslint --fix",
+		"fmt": "oxfmt",
+		"fmt:check": "oxfmt --check",
+		"check": "bun --filter '*' check",
+		"test": "bun --filter '*' test"
+	},
+	"devDependencies": {
+		"@shadcn/lint": "^0.2.5",
+		"@typescript-eslint/parser": "^8.74.0",
+		"@yomi/eslint-plugin": "workspace:*",
+		"@yomi/svelte-ui": "workspace:*",
+		"eslint": "^10.16.0",
+		"eslint-plugin-svelte": "^3.24.1",
+		"lefthook": "^2.2.4",
+		"oxfmt": "^0.81.0",
+		"oxlint": "^1.96.0",
+		"svelte-eslint-parser": "^1.13.0"
+	}
+}

@@ -1,0 +1,7 @@
+{
+	"Button": { "maxTextLength": 24, "maxPerVariant": { "default": 1 } },
+	"Badge": { "maxTextLength": 24 },
+	"Card.Title": { "maxTextLength": 48 },
+	"DropdownMenu.Item": { "maxTextLength": 32 },
+	"Tabs.Trigger": { "maxTextLength": 20 }
+}
