@@ -1,10 +1,10 @@
 # Yomi — Manga Translator
 
-A Chrome MV3 extension (`apps/extension`) that translates manga pages on the user's device with `packages/engine`, plus a landing page (`apps/web`, Astro). Read `docs/architecture.md` before changing the pipeline, the package layout, or how models are loaded and stored.
+A Chrome MV3 extension (`apps/extension`) that translates manga images in place on any website with `packages/engine`, plus a landing page (`apps/web`, Astro). Read `docs/architecture.md` before changing the pipeline, the package layout, or how models are loaded and stored.
 
-## Local-only
+## Local-first
 
-Everything runs on the user's device: detection, OCR, translation, inpainting and rendering. Pages and text never leave the browser. There is no backend; the only network traffic is downloading model weights from static hosting.
+Images never leave the user's device: detection, OCR, text removal and rendering always run locally. There is no backend. The only network traffic is downloading pinned model weights and, when the user configured their own API key, sending bubble text to that provider.
 
 ## UI
 
@@ -20,8 +20,10 @@ Read `DESIGN.md` before changing any interface.
 ## Engine
 
 - Each pipeline stage is a folder under `packages/engine/src/`. Apps reach the engine only through its public exports.
-- Every model path has a WASM fallback for when WebGPU is missing or lacks an operator.
+- Every ONNX model runs on WebGPU with a WASM fallback. The local LLM is the exception: it runs only on WebGPU and is not offered without it.
+- Pin every model to a Hugging Face commit and verify its SHA-256 before use.
 
 ## Extension (MV3)
 
-- Bundle every JavaScript and WASM file, including the ONNX Runtime `.wasm` and `.mjs` files. Only model weights are downloaded at runtime.
+- Models run in the offscreen document. The service worker only routes messages; the content script only finds images and renders.
+- Bundle every JavaScript and WASM file, including ONNX Runtime's `.wasm` and `.mjs` files and each WebLLM model library. Only model weights download at runtime.

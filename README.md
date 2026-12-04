@@ -1,56 +1,29 @@
-# sv
+# Yomi — Manga Translator
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+A Chrome extension that translates manga, manhwa and manhua images in place on any website. Detection, OCR, text removal and rendering run on your device; images never leave it. Translation uses Chrome's built-in translator, a local model you download, or your own API key.
 
-## Creating a project
+Status: early development. See [docs/architecture.md](docs/architecture.md) for how it works.
 
-If you're seeing this, you've probably already done this step. Congrats!
+## Development
 
-```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
+Requires [Bun](https://bun.sh).
 
 ```sh
-# recreate this project
-bun x sv@1.7.1 create --template minimal --types ts --add tailwindcss="plugins:none" --install bun .
+bun install
+bun run check   # typecheck every package
+bun run lint    # oxlint and the design-system rules
+bun run test
 ```
 
-## Adding features
+| Path                     | What it is                   |
+| ------------------------ | ---------------------------- |
+| `apps/extension`         | The extension (WXT + Svelte) |
+| `apps/web`               | Landing page (Astro)         |
+| `packages/engine`        | The translation pipeline     |
+| `packages/theme`         | Design tokens                |
+| `packages/svelte-ui`     | shadcn-svelte components     |
+| `packages/eslint-plugin` | Design-system lint rules     |
 
-Add features to your project with `sv add`:
+## License
 
-```sh
-npx sv add
-```
-
-For example, to add Tailwind CSS:
-
-```sh
-npx sv add tailwindcss
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
-
-## Building
-
-To create a production version of your app:
-
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+[GPL-3.0](LICENSE)
