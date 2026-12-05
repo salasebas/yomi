@@ -1,17 +1,7 @@
 import { LOCAL_MODELS, TARGET_LANGUAGES } from '@yomi/engine';
+import type { ReaderSettings } from '@yomi/reader';
+import { TRANSLATORS } from '@yomi/reader/job';
 import { z } from 'zod';
-
-export const TRANSLATORS = ['chrome', 'local'] as const;
-export type TranslatorKind = (typeof TRANSLATORS)[number];
-
-export const TRANSLATOR_NAMES: Record<TranslatorKind, string> = {
-	chrome: "Chrome's translator",
-	local: 'Local model'
-};
-
-export function isTranslatorKind(value: unknown): value is TranslatorKind {
-	return TRANSLATORS.some((kind) => kind === value);
-}
 
 const DEFAULT_LOCAL_MODEL = LOCAL_MODELS[0]?.id ?? '';
 
@@ -52,6 +42,16 @@ export function watchSettings(listener: (settings: Settings) => void): () => voi
 
 export function isAutoTranslated(settings: Settings, hostname: string): boolean {
 	return settings.autoTranslateSites.includes(hostname);
+}
+
+/** What the reader on `hostname` works with. */
+export function readerSettings(settings: Settings, hostname: string): ReaderSettings {
+	return {
+		targetLanguage: settings.targetLanguage,
+		translator: settings.translator,
+		localModel: settings.localModel,
+		autoTranslate: isAutoTranslated(settings, hostname)
+	};
 }
 
 /** The hostname Yomi keys per-site settings by, for web pages only. */
