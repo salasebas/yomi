@@ -1,0 +1,57 @@
+<script lang="ts">
+	import { Button } from '@yomi/svelte-ui/components/button';
+	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
+	import { LINKS } from '../../landing/links';
+	import Wordmark from './Wordmark.svelte';
+
+	let scrollY = $state(0);
+
+	const sections = [
+		{ href: '#how-it-works', label: 'How it works' },
+		{ href: '#local-first', label: 'Privacy' },
+		{ href: '#models', label: 'Models' },
+		{ href: '#roadmap', label: 'Roadmap' },
+		{ href: '#faq', label: 'FAQ' }
+	];
+</script>
+
+<svelte:window bind:scrollY />
+
+<header
+	class="sticky inset-bs-0 z-30 content-grid border-be bg-background/80 backdrop-blur-md"
+	class:scrolled={scrollY > 0}
+>
+	<div class="flex h-14 items-center gap-3 md:gap-6">
+		<a href="/" class="rounded-lg" aria-label="Yomi home"><Wordmark /></a>
+		<nav aria-label="Sections" class="flex items-center gap-1 max-md:hidden">
+			{#each sections as section (section.href)}
+				<Button variant="ghost" size="sm" href={section.href} class="text-muted-foreground">
+					{section.label}
+				</Button>
+			{/each}
+		</nav>
+		<div class="ms-auto flex items-center gap-1">
+			<Button variant="ghost" size="sm" href={LINKS.playground}>Playground</Button>
+			<Button variant="ghost" size="sm" href={LINKS.repository} class="max-sm:hidden">Source</Button
+			>
+			<ModeToggle size="icon-sm" />
+			<Button variant="secondary" size="sm" href="#install">Install</Button>
+		</div>
+	</div>
+</header>
+
+<style>
+	header {
+		border-block-end-color: transparent;
+	}
+
+	header.scrolled {
+		border-block-end-color: var(--border);
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		header {
+			transition: border-block-end-color 180ms var(--ease-out-strong);
+		}
+	}
+</style>

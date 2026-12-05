@@ -1,0 +1,75 @@
+<script lang="ts">
+	import * as Card from '@yomi/svelte-ui/components/card';
+	import * as Table from '@yomi/svelte-ui/components/table';
+	import { LINKS } from '../../landing/links';
+	import SectionHeading from './SectionHeading.svelte';
+
+	const models = [
+		{
+			step: 'Find text',
+			name: 'Comic text detector',
+			url: 'https://huggingface.co/ogkalu/comic-text-and-bubble-detector',
+			size: '11 MB',
+			license: 'Apache-2.0'
+		},
+		{
+			step: 'Read',
+			name: 'manga-ocr',
+			url: 'https://huggingface.co/onnx-community/manga-ocr-base-ONNX',
+			size: '79–117 MB',
+			license: 'Apache-2.0'
+		},
+		{
+			step: 'Clean',
+			name: 'MI-GAN',
+			url: 'https://huggingface.co/andraniksargsyan/migan',
+			size: '27 MB',
+			license: 'MIT'
+		},
+		{
+			step: 'Translate',
+			name: 'Qwen3 4B (optional)',
+			url: 'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC',
+			size: '2.3 GB',
+			license: 'Apache-2.0'
+		}
+	];
+</script>
+
+<section class="flex flex-col gap-8" aria-labelledby="models">
+	<SectionHeading id="models" title="Model downloads">
+		The first translation with Chrome downloads about 117–155 MB of Yomi models.
+	</SectionHeading>
+
+	<Card.Root>
+		<Card.Content class="overflow-fade-x">
+			<Table.Root>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head>Step</Table.Head>
+						<Table.Head>Model</Table.Head>
+						<Table.Head>Download</Table.Head>
+						<Table.Head>License</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each models as model (model.name)}
+						<Table.Row>
+							<Table.Cell class="text-muted-foreground">{model.step}</Table.Cell>
+							<Table.Cell class="font-medium">
+								<a class="underline-offset-4 hover:underline" href={model.url}>{model.name}</a>
+							</Table.Cell>
+							<Table.Cell class="tabular-nums">{model.size}</Table.Cell>
+							<Table.Cell>{model.license}</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		</Card.Content>
+	</Card.Root>
+
+	<p class="max-w-prose text-sm text-pretty text-muted-foreground">
+		Yomi pins and verifies every model download.
+		<a class="underline underline-offset-4" href={LINKS.architecture}>Model details</a>
+	</p>
+</section>

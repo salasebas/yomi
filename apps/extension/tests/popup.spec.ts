@@ -83,3 +83,42 @@ test('the popup and Settings use the same control surface in both modes', async 
 	const lightSurface = await card.evaluate((element) => getComputedStyle(element).backgroundColor);
 	await expect(popup.locator('body')).toHaveCSS('background-color', lightSurface);
 });
+
+test('Settings reveals the new theme when the popup changes mode', async ({
+	context,
+	extensionOrigin
+}) => {
+	const popup = await context.newPage();
+	const options = await context.newPage();
+	await Promise.all([
+		popup.emulateMedia({ reducedMotion: 'no-preference' }),
+		options.emulateMedia({ reducedMotion: 'no-preference' })
+	]);
+	await Promise.all([
+		popup.goto(`${extensionOrigin}/popup.html`),
+		options.goto(`${extensionOrigin}/options.html`)
+	]);
+	const optionsMode = options.getByRole('button', { name: 'Dark mode' });
+	await expect(optionsMode).toHaveAttribute('aria-pressed', 'true');
+
+	await Promise.all([
+		options.waitForFunction(
+			() =>
+				document
+					.getAnimations()
+					.some(
+						({ effect }) =>
+							effect instanceof KeyframeEffect &&
+							effect
+								.getKeyframes()
+								.some(
+									({ clipPath }) => typeof clipPath === 'string' && clipPath.startsWith('circle(')
+								)
+					),
+			undefined,
+			{ timeout: 5_000 }
+		),
+		popup.getByRole('button', { name: 'Dark mode' }).click()
+	]);
+	await expect(optionsMode).toHaveAttribute('aria-pressed', 'false');
+});

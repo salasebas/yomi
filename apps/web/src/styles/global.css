@@ -80,3 +80,59 @@
 		transparent
 	);
 }
+
+@utility text-display {
+	font-size: clamp(2.5rem, 1.75rem + 3.5vw, 4.25rem);
+	line-height: 1.02;
+	letter-spacing: -0.035em;
+}
+
+@utility text-title {
+	font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem);
+	line-height: 1.1;
+	letter-spacing: -0.025em;
+}
+
+/* A manga screentone: a dot grid in the border color, fading out from one corner. */
+@utility screentone {
+	background-image: radial-gradient(circle, var(--border) 1.2px, transparent 1.6px);
+	background-size: 9px 9px;
+	mask-image: radial-gradient(ellipse at 85% 0%, oklch(0 0 none), transparent 65%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	@keyframes box-in {
+		from {
+			opacity: 0;
+			scale: 1.15;
+		}
+	}
+
+	.box-in {
+		animation: box-in 300ms var(--ease-out-strong) backwards;
+		transform-box: fill-box;
+		transform-origin: center;
+	}
+}
+
+@utility vertical-text {
+	writing-mode: vertical-rl;
+	text-orientation: upright;
+}
+
+@utility with-sidebar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+}
+
+@utility sidebar-side {
+	flex-basis: 28rem;
+	flex-grow: 1;
+}
+
+@utility sidebar-main {
+	flex-basis: 0;
+	flex-grow: 999;
+	min-inline-size: 48%;
+}
