@@ -3,11 +3,17 @@
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
+	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { ModeWatcher } from 'mode-watcher';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
+	import type { ModelDownloads } from '@/lib/model-downloads.svelte';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 
-	let { settings, site }: { settings: SettingsState; site: string | undefined } = $props();
+	let {
+		settings,
+		downloads,
+		site
+	}: { settings: SettingsState; downloads: ModelDownloads; site: string | undefined } = $props();
 
 	const autoTranslate = $derived(
 		site !== undefined && settings.current.autoTranslateSites.includes(site)
@@ -20,23 +26,26 @@
 	}
 </script>
 
-<ModeWatcher />
+<ModeWatcher synchronousModeChanges />
 
 <main class="flex w-80 flex-col gap-4 p-4">
 	<header class="flex items-center justify-between gap-2">
 		<h1 class="text-base font-semibold tracking-tight">Yomi</h1>
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			aria-label="Settings"
-			onclick={() => browser.runtime.openOptionsPage()}
-		>
-			<SettingsIcon />
-		</Button>
+		<div class="flex items-center gap-1">
+			<ModeToggle size="icon-sm" />
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				aria-label="Settings"
+				onclick={() => browser.runtime.openOptionsPage()}
+			>
+				<SettingsIcon />
+			</Button>
+		</div>
 	</header>
 
 	<Field.Group>
-		<TranslatorFields {settings} />
+		<TranslatorFields {settings} {downloads} />
 
 		<Field.Separator />
 

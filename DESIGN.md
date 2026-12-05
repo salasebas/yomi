@@ -41,6 +41,8 @@ Quiet, dense and tool-like, in the spirit of Linear: neutral gray surfaces, one 
 - **Focus** shows `ring` at 30% with a `ring`-colored border.
 - **Inputs, checkboxes and switches** fill with `input`; checked states switch to `primary`.
 - **Cursor**: enabled buttons and `role="button"` elements show the pointer, set once in the theme's base layer.
+- **Motion**: `ease-out-strong` for what enters or answers a press; `ease-spring` (575 ms, a slight overshoot) for playful state changes such as the theme toggle. Motion runs only under `prefers-reduced-motion: no-preference`.
+- **Theme toggle**: `@yomi/svelte-ui/mode-toggle` switches light and dark, and the new theme spreads in a circle from the button.
 
 ## 5. Layout Principles
 

@@ -32,8 +32,12 @@ export {
 	downloadModel,
 	IntegrityError,
 	modelSize,
+	runningDownloads,
+	watchDownloads,
+	type DownloadEvent,
 	type DownloadProgress,
 	type ModelDefinition,
+	type ModelDownload,
 	type ProgressListener
 } from './storage/model-store';
 export {

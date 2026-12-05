@@ -1,74 +1,82 @@
 <script lang="ts">
-	import {
-		deleteModel,
-		downloadedBytes,
-		modelSize,
-		type DownloadProgress,
-		type ModelDefinition
-	} from '@yomi/engine';
+	import { deleteModel, downloadedBytes, modelSize, type ModelDefinition } from '@yomi/engine';
 	import { Badge } from '@yomi/svelte-ui/components/badge';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Item from '@yomi/svelte-ui/components/item';
 	import { Progress } from '@yomi/svelte-ui/components/progress';
 	import { formatBytes, percent } from '../format';
-	import { downloadInOffscreen } from '../model-downloads';
+	import type { ModelDownloads } from '../model-downloads.svelte';
 
-	let { model, removable = false }: { model: ModelDefinition; removable?: boolean } = $props();
+	let {
+		model,
+		downloads,
+		removable = false
+	}: { model: ModelDefinition; downloads: ModelDownloads; removable?: boolean } = $props();
+
+	type Status =
+		| { readonly kind: 'checking' }
+		| { readonly kind: 'missing' }
+		| { readonly kind: 'paused'; readonly loaded: number }
+		| { readonly kind: 'downloading'; readonly loaded: number }
+		| { readonly kind: 'downloaded' };
 
 	const size = $derived(modelSize(model));
-	let downloaded = $state<number | undefined>();
-	let progress = $state<DownloadProgress | undefined>();
-	let error = $state<string | undefined>();
+	const progress = $derived(downloads.progress(model.id));
+	const error = $derived(downloads.error(model.id));
+	let stored = $state<number | undefined>();
 
-	async function refresh(): Promise<void> {
-		downloaded = await downloadedBytes(model);
+	const status = $derived.by((): Status => {
+		if (progress) return { kind: 'downloading', loaded: progress.loaded };
+		if (stored === undefined) return { kind: 'checking' };
+		if (stored >= size) return { kind: 'downloaded' };
+		return stored > 0 ? { kind: 'paused', loaded: stored } : { kind: 'missing' };
+	});
+
+	async function countStored(): Promise<void> {
+		const counted = model;
+		const bytes = await downloadedBytes(counted);
+		if (counted === model) stored = bytes;
 	}
 
 	$effect(() => {
-		void refresh();
+		if (!progress) void countStored();
 	});
-
-	async function download(): Promise<void> {
-		error = undefined;
-		progress = { loaded: downloaded ?? 0, total: size };
-		try {
-			await downloadInOffscreen(model.id, (next) => (progress = next));
-		} catch (cause) {
-			error = cause instanceof Error ? cause.message : String(cause);
-		} finally {
-			progress = undefined;
-			await refresh();
-		}
-	}
 
 	async function remove(): Promise<void> {
 		await deleteModel(model);
-		await refresh();
+		await countStored();
 	}
 </script>
 
-<Item.Root variant="outline" size="sm" data-model={model.id}>
+<Item.Root variant="outline" size="sm" data-model={model.id} data-status={status.kind}>
 	<Item.Content>
 		<Item.Title>{model.name}</Item.Title>
-		<Item.Description>{formatBytes(size)} · {model.license}</Item.Description>
-		{#if progress}
-			<Progress value={progress.loaded} max={progress.total} aria-label="Download progress" />
+		<Item.Description>
+			{status.kind === 'downloading' || status.kind === 'paused'
+				? `${formatBytes(status.loaded)} of ${formatBytes(size)}`
+				: formatBytes(size)} · {model.license}
+		</Item.Description>
+		{#if status.kind === 'downloading' || status.kind === 'paused'}
+			<Progress value={status.loaded} max={size} aria-label="Download progress" />
 		{/if}
 		{#if error}
 			<p class="text-sm text-destructive">{error}</p>
 		{/if}
 	</Item.Content>
 	<Item.Actions>
-		{#if progress}
-			<Badge variant="secondary">{percent(progress.loaded, progress.total)}%</Badge>
-		{:else if downloaded === size}
+		{#if status.kind === 'downloading'}
+			<Badge variant="secondary">{percent(status.loaded, size)}%</Badge>
+		{:else if status.kind === 'downloaded'}
 			<Badge variant="secondary">Downloaded</Badge>
 			{#if removable}
 				<Button variant="ghost" size="sm" onclick={remove}>Delete</Button>
 			{/if}
-		{:else if downloaded !== undefined}
-			<Button variant="outline" size="sm" onclick={download}
-				>{downloaded > 0 ? 'Resume' : 'Download'}</Button
+		{:else if status.kind === 'missing' || status.kind === 'paused'}
+			<Button
+				variant="outline"
+				size="sm"
+				onclick={() => downloads.download(model.id, { loaded: stored ?? 0, total: size })}
+				>{status.kind === 'paused' ? 'Resume' : 'Download'}</Button
 			>
 		{/if}
 	</Item.Actions>

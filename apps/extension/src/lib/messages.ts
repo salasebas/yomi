@@ -1,7 +1,9 @@
 import {
 	TARGET_LANGUAGES,
 	type Box,
+	type DownloadEvent,
 	type DownloadProgress,
+	type ModelDownload,
 	type PipelineStage,
 	type TranslatedPage
 } from '@yomi/engine';
@@ -76,10 +78,10 @@ export const ModelsRequest = z.discriminatedUnion('kind', [
 
 export type ModelsRequest = z.infer<typeof ModelsRequest>;
 
+/** A `snapshot` of the running downloads first, then every change to them. */
 export type ModelsResponse =
-	| { readonly kind: 'progress'; readonly modelId: string; readonly progress: DownloadProgress }
-	| { readonly kind: 'done'; readonly modelId: string }
-	| { readonly kind: 'failed'; readonly modelId: string; readonly message: string };
+	| { readonly kind: 'snapshot'; readonly downloads: readonly ModelDownload[] }
+	| DownloadEvent;
 
 /** Asks the service worker to create the offscreen document, which runs every model. */
 export async function ensureOffscreen(): Promise<void> {

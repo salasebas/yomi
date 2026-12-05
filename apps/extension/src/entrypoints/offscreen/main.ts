@@ -1,4 +1,11 @@
-import { downloadModel, LOCAL_MODELS, pipelineModels, useOnnxRuntimeFiles } from '@yomi/engine';
+import {
+	downloadModel,
+	LOCAL_MODELS,
+	pipelineModels,
+	runningDownloads,
+	useOnnxRuntimeFiles,
+	watchDownloads
+} from '@yomi/engine';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Browser } from 'wxt/browser';
@@ -65,8 +72,22 @@ function servePage(port: Port): void {
 
 const ALL_MODELS = [...pipelineModels('webgpu'), ...pipelineModels('wasm'), ...LOCAL_MODELS];
 
+/** A download reports every network chunk; a page redraws its progress bar at most this often. */
+const PROGRESS_INTERVAL_MS = 100;
+
 function serveModels(port: Port): void {
 	const channel = sender<ModelsResponse>(port);
+	channel.send({ kind: 'snapshot', downloads: runningDownloads() });
+	const sentAt = new Map<string, number>();
+	const unwatch = watchDownloads((event) => {
+		if (event.kind === 'progress') {
+			const now = performance.now();
+			if (now - (sentAt.get(event.modelId) ?? -Infinity) < PROGRESS_INTERVAL_MS) return;
+			sentAt.set(event.modelId, now);
+		}
+		channel.send(event);
+	});
+	port.onDisconnect.addListener(unwatch);
 	port.onMessage.addListener((raw: unknown) => {
 		const request = ModelsRequest.safeParse(raw);
 		if (!request.success) return;
@@ -76,11 +97,8 @@ function serveModels(port: Port): void {
 			channel.send({ kind: 'failed', modelId, message: `Unknown model ${modelId}` });
 			return;
 		}
-		downloadModel(model, {
-			onProgress: (progress) => channel.send({ kind: 'progress', modelId, progress })
-		}).then(
-			() => channel.send({ kind: 'done', modelId }),
-			(error: unknown) => channel.send({ kind: 'failed', modelId, message: String(error) })
+		downloadModel(model).catch((error: unknown) =>
+			console.error('Yomi model download failed', { modelId, error })
 		);
 	});
 }

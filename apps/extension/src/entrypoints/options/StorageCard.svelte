@@ -12,6 +12,9 @@
 	import * as Card from '@yomi/svelte-ui/components/card';
 	import * as Item from '@yomi/svelte-ui/components/item';
 	import ModelRow from '@/lib/components/ModelRow.svelte';
+	import type { ModelDownloads } from '@/lib/model-downloads.svelte';
+
+	let { downloads }: { downloads: ModelDownloads } = $props();
 
 	let pages = $state<number | undefined>();
 	let models = $state<ModelDefinition[]>([]);
@@ -43,7 +46,7 @@
 	<Card.Content>
 		<Item.Group class="gap-2">
 			{#each models as model (model.id)}
-				<ModelRow {model} removable />
+				<ModelRow {model} {downloads} removable />
 			{/each}
 			<Item.Root variant="outline" size="sm">
 				<Item.Content>
