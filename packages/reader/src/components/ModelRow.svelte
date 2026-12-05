@@ -4,9 +4,8 @@
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Item from '@yomi/svelte-ui/components/item';
 	import { Progress } from '@yomi/svelte-ui/components/progress';
-	import { percent } from '@yomi/reader';
-	import { formatBytes } from '../format';
-	import type { ModelDownloads } from '../model-downloads.svelte';
+	import type { ModelDownloads } from '../downloads';
+	import { formatBytes, percent } from '../format';
 
 	let {
 		model,

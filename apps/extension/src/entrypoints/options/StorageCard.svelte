@@ -11,8 +11,7 @@
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Card from '@yomi/svelte-ui/components/card';
 	import * as Item from '@yomi/svelte-ui/components/item';
-	import ModelRow from '@/lib/components/ModelRow.svelte';
-	import type { ModelDownloads } from '@/lib/model-downloads.svelte';
+	import { ModelRow, type ModelDownloads } from '@yomi/reader';
 
 	let { downloads }: { downloads: ModelDownloads } = $props();
 

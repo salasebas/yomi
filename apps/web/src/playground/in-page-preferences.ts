@@ -1,4 +1,5 @@
 import { TARGET_LANGUAGES } from '@yomi/engine';
+import { TRANSLATORS } from '@yomi/reader/job';
 import { z } from 'zod';
 
 const KEY = 'yomi-playground:in-page-settings';
@@ -7,6 +8,7 @@ const Preferences = z.object({
 	targetLanguage: z
 		.enum(TARGET_LANGUAGES)
 		.catch(() => (navigator.language.startsWith('es') ? 'es' : 'en')),
+	translator: z.enum(TRANSLATORS).catch(() => ('Translator' in globalThis ? 'chrome' : 'local')),
 	autoTranslate: z.boolean().catch(false)
 });
 

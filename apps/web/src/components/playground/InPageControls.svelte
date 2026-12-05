@@ -1,32 +1,45 @@
 <script lang="ts">
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import { isTargetLanguage, LANGUAGE_NAMES, TARGET_LANGUAGES } from '@yomi/engine';
-	import { ChromeLanguagePack, type ReaderSettings } from '@yomi/reader';
+	import {
+		detectExecutionProvider,
+		isTargetLanguage,
+		LANGUAGE_NAMES,
+		LOCAL_MODELS,
+		TARGET_LANGUAGES
+	} from '@yomi/engine';
+	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
+	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as Select from '@yomi/svelte-ui/components/select';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
 	import { onMount, untrack } from 'svelte';
 	import { startInPageReader, type InPageSession } from '../../playground/in-page';
+	import { inPageDownloads } from '../../playground/in-page-downloads';
 	import { loadPreferences, savePreferences } from '../../playground/in-page-preferences';
 
 	let { onShowSettings }: { onShowSettings: () => void } = $props();
 
+	const localModel = LOCAL_MODELS[0];
 	const initial = loadPreferences();
 	let targetLanguage = $state(initial.targetLanguage);
+	let translator = $state(initial.translator);
 	let autoTranslate = $state(initial.autoTranslate);
 	let session = $state.raw<InPageSession>();
 	let extensionActive = $state(false);
+	let webGpu = $state<boolean | undefined>();
 
 	const settings: ReaderSettings = $derived({
 		targetLanguage,
-		translator: 'chrome',
-		localModel: '',
+		translator,
+		localModel: localModel?.id ?? '',
 		autoTranslate
 	});
 
 	onMount(() => {
 		extensionActive = document.querySelector('yomi-reader') !== null;
+		if (extensionActive) return;
+		void detectExecutionProvider().then((provider) => (webGpu = provider === 'webgpu'));
 		const started = startInPageReader(
 			untrack(() => settings),
 			onShowSettings
@@ -39,47 +52,83 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({ targetLanguage, autoTranslate });
+		savePreferences({ targetLanguage, translator, autoTranslate });
 	});
 
 	function setTarget(value: string): void {
 		if (isTargetLanguage(value)) targetLanguage = value;
 	}
+
+	function setTranslator(value: string): void {
+		if (isTranslatorKind(value)) translator = value;
+	}
 </script>
 
-<div class="flex flex-col gap-6">
-	{#if extensionActive}
-		<Alert.Root>
-			<TriangleAlertIcon />
-			<Alert.Title>The extension also runs on this page</Alert.Title>
-			<Alert.Description>
-				Each page shows two Translate buttons. Turn off the extension in chrome://extensions, or
-				this switch.
-			</Alert.Description>
-		</Alert.Root>
-	{/if}
+{#if extensionActive}
+	<Alert.Root>
+		<TriangleAlertIcon />
+		<Alert.Title>The Yomi extension runs on this page</Alert.Title>
+		<Alert.Description>
+			Use its Translate button on each page. To try Yomi here instead, turn off the extension in
+			chrome://extensions and reload.
+		</Alert.Description>
+	</Alert.Root>
+{:else}
+	<Field.Group>
+		<div class="grid grid-steps items-start gap-6">
+			<Field.Field>
+				<Field.Label for="in-page-language">Translate into</Field.Label>
+				<Select.Root type="single" bind:value={() => targetLanguage, setTarget}>
+					<Select.Trigger id="in-page-language" class="w-full">
+						{LANGUAGE_NAMES[targetLanguage]}
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Group>
+							{#each TARGET_LANGUAGES as language (language)}
+								<Select.Item value={language} label={LANGUAGE_NAMES[language]} />
+							{/each}
+						</Select.Group>
+					</Select.Content>
+				</Select.Root>
+			</Field.Field>
 
-	<div class="grid grid-steps items-start gap-6">
-		<Field.Field>
-			<Field.Label for="in-page-language">Translate into</Field.Label>
-			<Select.Root type="single" bind:value={() => targetLanguage, setTarget}>
-				<Select.Trigger id="in-page-language" class="w-full">
-					{LANGUAGE_NAMES[targetLanguage]}
-				</Select.Trigger>
-				<Select.Content>
-					<Select.Group>
-						{#each TARGET_LANGUAGES as language (language)}
-							<Select.Item value={language} label={LANGUAGE_NAMES[language]} />
-						{/each}
-					</Select.Group>
-				</Select.Content>
-			</Select.Root>
-			<Field.Description>
-				With Chrome's built-in translator. The local model runs only in the extension for now.
-			</Field.Description>
-		</Field.Field>
+			<Field.Field>
+				<Field.Label for="in-page-translator">Translator</Field.Label>
+				<Select.Root type="single" bind:value={() => translator, setTranslator}>
+					<Select.Trigger id="in-page-translator" class="w-full">
+						{TRANSLATOR_NAMES[translator]}
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Group>
+							{#each TRANSLATORS as kind (kind)}
+								<Select.Item
+									value={kind}
+									label={TRANSLATOR_NAMES[kind]}
+									disabled={kind === 'local' && webGpu === false}
+								/>
+							{/each}
+						</Select.Group>
+					</Select.Content>
+				</Select.Root>
+				<Field.Description>
+					{#if webGpu === false}
+						This device has no WebGPU, so only Chrome's translator is available.
+					{:else if translator === 'chrome'}
+						Built into Chrome. Translates each bubble on its own.
+					{:else}
+						Runs on your GPU and reads the whole page, so names and tone stay consistent.
+					{/if}
+				</Field.Description>
+			</Field.Field>
+		</div>
 
-		<ChromeLanguagePack target={targetLanguage} />
+		{#if translator === 'chrome'}
+			<ChromeLanguagePack target={targetLanguage} />
+		{:else if localModel}
+			<ModelRow model={localModel} downloads={inPageDownloads} />
+		{/if}
+
+		<Field.Separator />
 
 		<Field.Field orientation="horizontal">
 			<Field.Content>
@@ -88,11 +137,5 @@
 			</Field.Content>
 			<Switch id="in-page-auto" bind:checked={autoTranslate} />
 		</Field.Field>
-	</div>
-
-	<Field.Description>
-		Models download into this site's storage, apart from the extension's. Without cross-origin
-		isolation the WASM models run on one thread, so a page takes longer than in the extension, and
-		images from another origin need the extension.
-	</Field.Description>
-</div>
+	</Field.Group>
+{/if}

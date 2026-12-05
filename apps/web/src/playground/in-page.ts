@@ -1,4 +1,4 @@
-import { useOnnxRuntimeFiles } from '@yomi/engine';
+import { MODEL_LIBRARY_DIR, useOnnxRuntimeFiles } from '@yomi/engine';
 import { Reader, ReaderLayer, type ReaderHost, type ReaderSettings } from '@yomi/reader';
 import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
@@ -8,7 +8,10 @@ import { mount, unmount } from 'svelte';
 
 useOnnxRuntimeFiles({ mjs: ortMjs, wasm: ortWasm });
 
-const runner = new JobRunner({});
+const runner = new JobRunner({
+	modelLibraryUrl: (model) =>
+		new URL(`/${MODEL_LIBRARY_DIR}/${model.library.file}`, location.origin).href
+});
 
 /** Runs each job in this page, where the extension would run it in its offscreen document. */
 class InPageHost implements ReaderHost {

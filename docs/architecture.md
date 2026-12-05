@@ -53,9 +53,8 @@ The content script and the offscreen document get their code from `packages/read
 
 ### The playground runs the reader without the extension
 
-The **Try Yomi without the extension** switch at `/playground` mounts the same `Reader` in the page, with a host that runs `JobRunner` in the page itself. It loads the engine only when the switch turns on. It differs from the extension in four ways:
+The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` in the page, with a host that runs `JobRunner` in the page itself. It loads the engine in a chunk of its own after the page, and it stays off when the extension already runs on the page, so each page shows one Translate button. It differs from the extension in three ways:
 
-- It offers only Chrome's translator. The web app does not serve the WebLLM model libraries, so a job for the local model fails.
 - The models and the saved translations go to the playground's own storage, apart from the extension's.
 - The page is not cross-origin isolated, so the WASM models run on one thread and a page takes longer.
 - The page has no host permission, so an image from another origin fails to load.
@@ -143,6 +142,8 @@ A stage moves to its own package only when it gets a second consumer or dependen
 ## How the decisions were tested
 
 The playground at `/playground` in `apps/web` holds the test pages: published Japanese manga pages from OpenMantra's dataset with their reference text, the same pages degraded (half resolution, heavy JPEG compression, a scan, upscaled and a long strip), full-color pages with vertical text from Japan's Personal Information Protection Commission, horizontal Japanese text from Pepper&Carrot, and pages embedded the ways reader sites embed them: `srcset`, inside a link, letterboxed with `object-fit: contain`, in a scrolling panel, as a `blob:` URL, from another origin and added after load. A Korean page and five Chinese pages stay there for #4. `apps/web/public/samples/LICENSES.md` lists the sources.
+
+The website publishes the playground so anyone can try Yomi. Only `astro dev` shows the case from another origin, which works only between `localhost` and `127.0.0.1`. An integration in `apps/web/integrations` serves the pinned WebLLM model library at `/webllm/`, in dev and in the build, so the panel offers the local model too.
 
 Unless a point says otherwise, each run loaded the built extension into Chrome for Testing with Playwright and translated into Spanish with Qwen3 4B.
 
