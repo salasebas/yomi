@@ -1,14 +1,18 @@
 ---
+import { tagAttributes } from '../../playground/filters';
+import type { Series } from '../../playground/samples';
+
 interface Props {
 	id: string;
 	title: string;
 	expect: string;
+	series: Series;
 }
 
-const { id, title, expect } = Astro.props;
+const { id, title, expect, series } = Astro.props;
 ---
 
-<figure class="flex flex-col gap-3" data-case={id}>
+<figure class="flex flex-col gap-3" data-case={id} {...tagAttributes({ group: 'embeds', language: 'ja', series })}>
 	<slot />
 	<figcaption class="flex flex-col gap-1">
 		<span class="text-sm font-medium">{title}</span>

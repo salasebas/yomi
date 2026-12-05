@@ -1,17 +1,23 @@
 ---
 import { Badge } from '@yomi/svelte-ui/components/badge';
+import { tagAttributes, type Group } from '../../playground/filters';
 import { CREDITS, type Sample } from '../../playground/samples';
 
 interface Props {
 	sample: Sample;
+	group: Group;
 	loading?: 'eager' | 'lazy';
 }
 
-const { sample, loading = 'lazy' } = Astro.props;
+const { sample, group, loading = 'lazy' } = Astro.props;
 const credit = CREDITS[sample.credit];
 ---
 
-<figure class="flex flex-col gap-3" data-sample={sample.id}>
+<figure
+	class="flex flex-col gap-3"
+	data-sample={sample.id}
+	{...tagAttributes({ group, language: sample.language, series: sample.series })}
+>
 	<img
 		src={sample.src}
 		width={sample.width}

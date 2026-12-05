@@ -4,3 +4,78 @@
 @utility grid-pages {
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
 }
+
+@utility grid-steps {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+@utility content-grid {
+	--gutter: --spacing(4);
+	--content: 72rem;
+	--content-grid-columns: [full-width-start] minmax(var(--gutter), 1fr) [content-start]
+		min(100% - var(--gutter) * 2, var(--content)) [content-end] minmax(var(--gutter), 1fr)
+		[full-width-end];
+
+	display: grid;
+	grid-template-columns: var(--content-grid-columns);
+
+	& > :not(.full-width) {
+		grid-column: content;
+	}
+}
+
+@utility content-column {
+	grid-column: content;
+}
+
+@utility full-width {
+	grid-column: full-width;
+	display: grid;
+	grid-template-columns: var(--content-grid-columns);
+
+	& > * {
+		grid-column: content;
+	}
+}
+
+@property --fade-start {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --fade-end {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@keyframes overflow-edges {
+	from {
+		--fade-start: 0px;
+		--fade-end: 2rem;
+	}
+	10%,
+	90% {
+		--fade-start: 2rem;
+		--fade-end: 2rem;
+	}
+	to {
+		--fade-start: 2rem;
+		--fade-end: 0px;
+	}
+}
+
+@utility overflow-fade-x {
+	overflow-x: auto;
+	scrollbar-width: none;
+	animation: overflow-edges linear;
+	animation-timeline: scroll(self inline);
+	mask-image: linear-gradient(
+		to right,
+		transparent,
+		oklch(0 0 none) var(--fade-start),
+		oklch(0 0 none) calc(100% - var(--fade-end)),
+		transparent
+	);
+}

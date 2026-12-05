@@ -1,5 +1,30 @@
 import reference from './openmantra-text.json';
 
+export const LANGUAGES = { ja: 'Japanese', ko: 'Korean', zh: 'Chinese' } as const;
+
+export type Language = keyof typeof LANGUAGES;
+
+const OPEN_MANTRA_WIDTHS = {
+	tojime_no_siora: 830,
+	balloon_dream: 830,
+	tencho_isoro: 824,
+	boureisougi: 828,
+	rasetugari: 830
+};
+
+type Book = keyof typeof OPEN_MANTRA_WIDTHS;
+
+export const SERIES = {
+	tojime_no_siora: 'Tojime no Siora',
+	balloon_dream: 'Balloon Dream',
+	tencho_isoro: 'Tencho Isoro',
+	boureisougi: 'Boureisougi',
+	rasetugari: 'Rasetugari',
+	peppercarrot: 'Pepper&Carrot'
+} as const satisfies Record<Book | 'peppercarrot', string>;
+
+export type Series = keyof typeof SERIES;
+
 export interface ReferenceLine {
 	readonly ja: string;
 	readonly en: string;
@@ -12,6 +37,8 @@ export interface Sample {
 	readonly width: number;
 	readonly height: number;
 	readonly notes: readonly string[];
+	readonly series: Series;
+	readonly language: Language;
 	readonly credit: 'openmantra' | 'peppercarrot';
 	/** Lines a reader of the page should get, from the dataset's own annotation. */
 	readonly reference: readonly ReferenceLine[];
@@ -23,66 +50,47 @@ function lines(...pages: ReferenceKey[]): ReferenceLine[] {
 	return pages.flatMap((page) => reference[page].map(({ ja, en }) => ({ ja, en })));
 }
 
-function openMantra(book: string, page: string, width: number, title: string): Sample {
+function openMantra(book: Book, page: string): Sample {
 	const key = `${book}/${page}`;
 	if (!(key in reference)) throw new Error(`No reference text for ${key}`);
 	return {
 		id: `openmantra-${book}-${page}`,
 		src: `/samples/ja/openmantra-${book}-${page}.jpg`,
-		title,
-		width,
+		title: `${SERIES[book]}, p. ${Number(page)}`,
+		width: OPEN_MANTRA_WIDTHS[book],
 		height: 1170,
 		notes: ['JPEG as published'],
+		series: book,
+		language: 'ja',
 		credit: 'openmantra',
 		reference: lines(key as ReferenceKey)
 	};
 }
 
 export const PUBLISHED: readonly Sample[] = [
-	openMantra('tojime_no_siora', '004', 830, 'Tojime no Siora, p. 4'),
-	openMantra('tojime_no_siora', '007', 830, 'Tojime no Siora, p. 7'),
-	openMantra('balloon_dream', '009', 830, 'Balloon Dream, p. 9'),
-	openMantra('balloon_dream', '014', 830, 'Balloon Dream, p. 14'),
-	openMantra('tencho_isoro', '011', 824, 'Tencho Isoro, p. 11'),
-	openMantra('tencho_isoro', '031', 824, 'Tencho Isoro, p. 31'),
-	openMantra('boureisougi', '011', 828, 'Boureisougi, p. 11'),
-	openMantra('boureisougi', '017', 828, 'Boureisougi, p. 17'),
-	openMantra('rasetugari', '012', 830, 'Rasetugari, p. 12'),
-	openMantra('rasetugari', '044', 830, 'Rasetugari, p. 44')
+	openMantra('tojime_no_siora', '004'),
+	openMantra('tojime_no_siora', '007'),
+	openMantra('balloon_dream', '009'),
+	openMantra('balloon_dream', '014'),
+	openMantra('tencho_isoro', '011'),
+	openMantra('tencho_isoro', '031'),
+	openMantra('boureisougi', '011'),
+	openMantra('boureisougi', '017'),
+	openMantra('rasetugari', '012'),
+	openMantra('rasetugari', '044')
 ];
 
-const WIDTHS = {
-	tojime_no_siora: 830,
-	balloon_dream: 830,
-	tencho_isoro: 824,
-	boureisougi: 828,
-	rasetugari: 830
-};
-
-const TITLES: Record<keyof typeof WIDTHS, string> = {
-	tojime_no_siora: 'Tojime no Siora',
-	balloon_dream: 'Balloon Dream',
-	tencho_isoro: 'Tencho Isoro',
-	boureisougi: 'Boureisougi',
-	rasetugari: 'Rasetugari'
-};
-
-function morePages(book: keyof typeof WIDTHS, pages: readonly string[]): Sample[] {
-	return pages.map((page) =>
-		openMantra(book, page, WIDTHS[book], `${TITLES[book]}, p. ${Number(page)}`)
-	);
+function chapter(book: Book, pages: readonly string[]): { series: Book; pages: readonly Sample[] } {
+	return { series: book, pages: pages.map((page) => openMantra(book, page)) };
 }
 
 /** More black-and-white pages, four per series, to see how Yomi does across a chapter. */
-export const MORE_BLACK_AND_WHITE: readonly { series: string; pages: readonly Sample[] }[] = [
-	{
-		series: TITLES.tojime_no_siora,
-		pages: morePages('tojime_no_siora', ['006', '012', '019', '023'])
-	},
-	{ series: TITLES.balloon_dream, pages: morePages('balloon_dream', ['008', '013', '027', '035']) },
-	{ series: TITLES.tencho_isoro, pages: morePages('tencho_isoro', ['002', '021', '029', '039']) },
-	{ series: TITLES.boureisougi, pages: morePages('boureisougi', ['004', '015', '018', '026']) },
-	{ series: TITLES.rasetugari, pages: morePages('rasetugari', ['026', '039', '045', '050']) }
+export const CHAPTERS: readonly { series: Book; pages: readonly Sample[] }[] = [
+	chapter('tojime_no_siora', ['006', '012', '019', '023']),
+	chapter('balloon_dream', ['008', '013', '027', '035']),
+	chapter('tencho_isoro', ['002', '021', '029', '039']),
+	chapter('boureisougi', ['004', '015', '018', '026']),
+	chapter('rasetugari', ['026', '039', '045', '050'])
 ];
 
 export const DEGRADED: readonly Sample[] = [
@@ -93,6 +101,8 @@ export const DEGRADED: readonly Sample[] = [
 		width: 415,
 		height: 585,
 		notes: ['Low resolution', 'Tiny furigana'],
+		series: 'balloon_dream',
+		language: 'ja',
 		credit: 'openmantra',
 		reference: lines('balloon_dream/007')
 	},
@@ -103,6 +113,8 @@ export const DEGRADED: readonly Sample[] = [
 		width: 824,
 		height: 1170,
 		notes: ['Heavy compression', 'Blocky bubble fills'],
+		series: 'tencho_isoro',
+		language: 'ja',
 		credit: 'openmantra',
 		reference: lines('tencho_isoro/020')
 	},
@@ -113,6 +125,8 @@ export const DEGRADED: readonly Sample[] = [
 		width: 848,
 		height: 1184,
 		notes: ['Grayscale', 'Gaussian noise', 'Rotated 0.8°'],
+		series: 'rasetugari',
+		language: 'ja',
 		credit: 'openmantra',
 		reference: lines('rasetugari/016')
 	},
@@ -123,6 +137,8 @@ export const DEGRADED: readonly Sample[] = [
 		width: 1656,
 		height: 2340,
 		notes: ['High resolution', 'Displayed downscaled'],
+		series: 'boureisougi',
+		language: 'ja',
 		credit: 'openmantra',
 		reference: lines('boureisougi/030')
 	},
@@ -133,6 +149,8 @@ export const DEGRADED: readonly Sample[] = [
 		width: 830,
 		height: 3510,
 		notes: ['Webtoon-style strip', 'Detected in tiles'],
+		series: 'tojime_no_siora',
+		language: 'ja',
 		credit: 'openmantra',
 		reference: lines('tojime_no_siora/009', 'tojime_no_siora/010', 'tojime_no_siora/011')
 	}
@@ -152,6 +170,8 @@ export const HORIZONTAL: readonly Sample[] = [
 		width: 1200,
 		height: 1660,
 		notes: ['Horizontal text', 'Painted backgrounds'],
+		series: 'peppercarrot',
+		language: 'ja',
 		credit: 'peppercarrot',
 		reference: []
 	},
@@ -162,6 +182,8 @@ export const HORIZONTAL: readonly Sample[] = [
 		width: 1200,
 		height: 1660,
 		notes: ['Horizontal text', 'Tinted bubbles', 'Sound effect'],
+		series: 'peppercarrot',
+		language: 'ja',
 		credit: 'peppercarrot',
 		reference: PEPPER_CARROT_E01P02
 	},
@@ -172,6 +194,8 @@ export const HORIZONTAL: readonly Sample[] = [
 		width: 2481,
 		height: 3503,
 		notes: ['2481 px wide', 'Same page as above'],
+		series: 'peppercarrot',
+		language: 'ja',
 		credit: 'peppercarrot',
 		reference: PEPPER_CARROT_E01P02
 	}
@@ -185,6 +209,8 @@ export const OTHER_LANGUAGES: readonly Sample[] = [
 		width: 1200,
 		height: 1660,
 		notes: ['Korean', 'Not supported yet'],
+		series: 'peppercarrot',
+		language: 'ko',
 		credit: 'peppercarrot',
 		reference: []
 	},
@@ -195,6 +221,8 @@ export const OTHER_LANGUAGES: readonly Sample[] = [
 		width: 1200,
 		height: 1660,
 		notes: ['Simplified Chinese', 'Not supported yet'],
+		series: 'peppercarrot',
+		language: 'zh',
 		credit: 'peppercarrot',
 		reference: []
 	}
