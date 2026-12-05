@@ -1,11 +1,13 @@
 import {
 	downloadModel,
 	LOCAL_MODELS,
+	MODEL_LIBRARY_DIR,
 	pipelineModels,
 	runningDownloads,
 	useOnnxRuntimeFiles,
 	watchDownloads
 } from '@yomi/engine';
+import { JobRunner, toJobError } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Browser } from 'wxt/browser';
@@ -17,26 +19,20 @@ import {
 	type ModelsResponse,
 	type PageResponse
 } from '@/lib/messages';
-import { runJob, toJobError } from './jobs';
 
 type Port = Browser.runtime.Port;
 
 useOnnxRuntimeFiles({ mjs: ortMjs, wasm: ortWasm });
 
-/** Images run one at a time: the models share one GPU and one WASM heap. */
-let queue: Promise<void> = Promise.resolve();
-
-function enqueue(task: () => Promise<void>): void {
-	queue = queue.then(task, task);
-}
+const runner = new JobRunner({
+	modelLibraryUrl: (model) =>
+		new URL(`/${MODEL_LIBRARY_DIR}/${model.library.file}`, location.origin).href
+});
 
 function sender<T>(port: Port) {
 	let connected = true;
 	port.onDisconnect.addListener(() => (connected = false));
 	return {
-		get connected() {
-			return connected;
-		},
 		send(message: T) {
 			if (connected) port.postMessage(message);
 		}
@@ -45,28 +41,36 @@ function sender<T>(port: Port) {
 
 function servePage(port: Port): void {
 	const channel = sender<PageResponse>(port);
-	const cancelled = new Set<string>();
+	const jobs = new Map<string, AbortController>();
+	port.onDisconnect.addListener(() => {
+		for (const controller of jobs.values()) controller.abort();
+	});
 	port.onMessage.addListener((raw: unknown) => {
 		const request = PageRequest.safeParse(raw);
 		if (!request.success) return;
 		if (request.data.kind === 'cancel') {
-			cancelled.add(request.data.jobId);
+			jobs.get(request.data.jobId)?.abort();
 			return;
 		}
 		const { jobId, job } = request.data;
+		const controller = new AbortController();
+		jobs.set(jobId, controller);
 		channel.send({ kind: 'progress', jobId, progress: { kind: 'queued' } });
-		enqueue(async () => {
-			if (cancelled.has(jobId) || !channel.connected) return;
-			try {
-				const result = await runJob(job, (progress) =>
-					channel.send({ kind: 'progress', jobId, progress })
-				);
-				channel.send({ kind: 'done', jobId, result });
-			} catch (error) {
-				console.error('Yomi job failed', { imageUrl: job.imageUrl, error });
-				channel.send({ kind: 'failed', jobId, error: toJobError(error) });
-			}
-		});
+		runner
+			.run(
+				job,
+				(progress) => channel.send({ kind: 'progress', jobId, progress }),
+				controller.signal
+			)
+			.then(
+				(result) => channel.send({ kind: 'done', jobId, result }),
+				(error: unknown) => {
+					if (controller.signal.aborted) return;
+					console.error('Yomi job failed', { imageUrl: job.imageUrl, error });
+					channel.send({ kind: 'failed', jobId, error: toJobError(error) });
+				}
+			)
+			.finally(() => jobs.delete(jobId));
 	});
 }
 

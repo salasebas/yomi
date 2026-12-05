@@ -14,7 +14,3 @@ export function formatBytes(bytes: number): string {
 		maximumFractionDigits: unit >= 3 ? 1 : 0
 	}).format(value);
 }
-
-export function percent(loaded: number, total: number): number {
-	return Math.floor((100 * loaded) / Math.max(1, total));
-}

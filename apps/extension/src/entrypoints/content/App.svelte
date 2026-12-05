@@ -1,7 +1,6 @@
 <script lang="ts">
+	import { ReaderLayer, type Reader } from '@yomi/reader';
 	import { MediaQuery } from 'svelte/reactivity';
-	import ImageFrame from './ImageFrame.svelte';
-	import type { Reader } from './reader.svelte';
 
 	let { reader }: { reader: Reader } = $props();
 
@@ -9,9 +8,5 @@
 </script>
 
 <div class={['font-sans text-foreground antialiased', dark.current && 'dark']}>
-	{#each reader.shown as image (image)}
-		{#if image.isVisible}
-			<ImageFrame {image} {reader} hovered={reader.hovered === image} />
-		{/if}
-	{/each}
+	<ReaderLayer {reader} />
 </div>

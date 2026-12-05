@@ -8,11 +8,10 @@
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
-	import { openSettings } from '@/lib/messages';
-	import { isFixedInSettings, progressLabel } from './labels';
+	import { isFixedInSettings, progressLabel } from '../labels';
+	import type { PageImage } from '../page-image.svelte';
+	import type { Reader } from '../reader.svelte';
 	import Overlay from './Overlay.svelte';
-	import type { PageImage } from './page-image.svelte';
-	import type { Reader } from './reader.svelte';
 
 	let { image, reader, hovered }: { image: PageImage; reader: Reader; hovered: boolean } = $props();
 
@@ -39,6 +38,7 @@
 			patches={image.status.patches}
 			width={image.placement.width}
 			height={image.placement.height}
+			fontUrl={reader.fontUrl}
 		/>
 	{/if}
 
@@ -92,7 +92,12 @@
 				</Alert.Root>
 				<div class="flex gap-1">
 					{#if isFixedInSettings(image.status.error.code)}
-						<Button size="sm" variant="secondary" class="shadow-md" onclick={() => openSettings()}>
+						<Button
+							size="sm"
+							variant="secondary"
+							class="shadow-md"
+							onclick={() => reader.openSettings()}
+						>
 							<SettingsIcon />
 							Settings
 						</Button>

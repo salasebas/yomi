@@ -1,7 +1,6 @@
-import type { EncodedPatch } from '@/lib/messages';
-import { base64ToBytes } from '@/lib/base64';
-import { isAutoTranslated, type Settings } from '@/lib/settings';
-import { OffscreenConnection } from './connection';
+import { base64ToBytes } from './base64';
+import type { ReaderHost, ReaderSettings } from './host';
+import type { EncodedPatch } from './job';
 import { imageUrl, isMangaPage, PageImage, type DecodedPatch } from './page-image.svelte';
 
 /** Jobs a tab keeps in flight while translating a site automatically. */
@@ -16,7 +15,7 @@ async function decodePatches(patches: readonly EncodedPatch[]): Promise<DecodedP
 	);
 }
 
-/** A `blob:` URL belongs to the page's origin, so the offscreen document gets its bytes instead. */
+/** A `blob:` URL belongs to the page's origin, so a job that runs elsewhere gets its bytes instead. */
 async function transferableUrl(url: string): Promise<string> {
 	if (!url.startsWith('blob:')) return url;
 	const blob = await (await fetch(url)).blob();
@@ -38,15 +37,14 @@ function imageAt(x: number, y: number): HTMLImageElement | undefined {
 	return undefined;
 }
 
-/** Everything the content script knows about the page's manga images. */
+/** Finds the page's manga images, translates them through its host, and tracks each one. */
 export class Reader {
 	/** Images with a translation, a job or an error, in the order they were started. */
 	images = $state<PageImage[]>([]);
 	hovered = $state<PageImage | undefined>();
-	settings: Settings;
+	settings: ReaderSettings;
 
 	private readonly known = new WeakMap<HTMLImageElement, PageImage>();
-	private readonly connection = new OffscreenConnection();
 	private readonly resizes = new ResizeObserver(() => this.scheduleMeasure());
 	private readonly visible = new Set<HTMLImageElement>();
 	private readonly intersections = new IntersectionObserver(
@@ -59,8 +57,19 @@ export class Reader {
 	private measuring = false;
 	private pointer?: { x: number; y: number };
 
-	constructor(settings: Settings) {
+	constructor(
+		private readonly host: ReaderHost,
+		settings: ReaderSettings
+	) {
 		this.settings = $state(settings);
+	}
+
+	get fontUrl(): string {
+		return this.host.fontUrl;
+	}
+
+	openSettings(): void {
+		this.host.openSettings();
 	}
 
 	get shown(): PageImage[] {
@@ -69,10 +78,10 @@ export class Reader {
 	}
 
 	private get autoTranslate(): boolean {
-		return isAutoTranslated(this.settings, location.hostname);
+		return this.settings.autoTranslate;
 	}
 
-	updateSettings(settings: Settings): void {
+	updateSettings(settings: ReaderSettings): void {
 		const wasAuto = this.autoTranslate;
 		this.settings = settings;
 		if (this.autoTranslate && !wasAuto) this.startAutoTranslate();
@@ -140,7 +149,7 @@ export class Reader {
 		);
 		if (stale.length > 0) {
 			for (const image of stale) {
-				if (image.status.kind === 'working') this.connection.cancel(image.status.jobId);
+				if (image.status.kind === 'working') this.host.cancel(image.status.jobId);
 				this.resizes.unobserve(image.element);
 			}
 			this.images = this.images.filter((image) => !stale.includes(image));
@@ -168,7 +177,7 @@ export class Reader {
 			};
 			return;
 		}
-		await this.connection.translate(
+		this.host.translate(
 			jobId,
 			{
 				imageUrl: url,
@@ -178,19 +187,19 @@ export class Reader {
 				localModel: this.settings.localModel,
 				force
 			},
-			(response) => {
+			(update) => {
 				if (!isCurrent()) return;
-				if (response.kind === 'progress') {
-					image.status = { kind: 'working', jobId, progress: response.progress };
+				if (update.kind === 'progress') {
+					image.status = { kind: 'working', jobId, progress: update.progress };
 					return;
 				}
-				if (response.kind === 'failed') {
-					image.status = { kind: 'failed', error: response.error };
+				if (update.kind === 'failed') {
+					image.status = { kind: 'failed', error: update.error };
 					this.pumpAutoTranslate();
 					return;
 				}
-				void decodePatches(response.result.patches).then((patches) => {
-					if (isCurrent()) image.status = { kind: 'done', page: response.result.page, patches };
+				void decodePatches(update.result.patches).then((patches) => {
+					if (isCurrent()) image.status = { kind: 'done', page: update.result.page, patches };
 					this.pumpAutoTranslate();
 				});
 			}

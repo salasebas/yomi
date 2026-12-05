@@ -1,0 +1,29 @@
+{
+	"name": "@yomi/reader",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./job": "./src/job.ts",
+		"./run-job": "./src/run-job.ts",
+		"./styles.css": "./src/styles.css"
+	},
+	"scripts": {
+		"check": "svelte-check --tsconfig ./tsconfig.json"
+	},
+	"dependencies": {
+		"@lucide/svelte": "^1.87.0",
+		"@yomi/engine": "workspace:*",
+		"@yomi/svelte-ui": "workspace:*",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"svelte": "^5.57.3",
+		"svelte-check": "^4.7.8",
+		"typescript": "^6.0.3"
+	},
+	"peerDependencies": {
+		"svelte": "^5.57.3"
+	}
+}

@@ -1,6 +1,7 @@
 ---
 import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 import EmbedCase from '../components/playground/EmbedCase.astro';
+import InPageReader from '../components/playground/InPageReader.svelte';
 import PlaygroundFilters from '../components/playground/PlaygroundFilters.svelte';
 import SampleFigure from '../components/playground/SampleFigure.astro';
 import SetupSteps from '../components/playground/SetupSteps.svelte';
@@ -26,13 +27,14 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 				<div class="flex max-w-prose flex-col gap-3">
 					<h1 class="text-3xl font-semibold tracking-tight">Yomi playground</h1>
 					<p class="text-muted-foreground">
-						Japanese manga pages at different sizes and qualities, embedded the ways sites embed them. Load the
-						extension, hover over a page and press Translate.
+						Manga pages at different sizes and qualities, embedded the ways sites embed them. Load the extension,
+						or run Yomi in this page, then hover over a page and press Translate.
 					</p>
 				</div>
 				<ModeToggle client:load />
 			</div>
 			<SetupSteps />
+			<InPageReader client:load />
 		</header>
 
 		<PlaygroundFilters client:load />
