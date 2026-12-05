@@ -46,7 +46,7 @@
 	<header class="flex items-center justify-between gap-2">
 		<h1 class="text-base font-semibold tracking-tight">Yomi</h1>
 		<div class="flex items-center gap-1">
-			<ModeToggle size="icon-sm" />
+			<ModeToggle size="icon-sm" animateExternalChanges />
 			<Button
 				variant="ghost"
 				size="icon-sm"

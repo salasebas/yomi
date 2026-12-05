@@ -32,9 +32,7 @@
 				>
 			</div>
 			<p class="max-w-prose text-lg text-pretty text-muted-foreground">
-				Yomi finds every bubble on the page, reads the Japanese, paints it out and letters the
-				translation in its place. All of it runs inside your browser, so the pages you read never
-				leave your device.
+				Translate manga in place, right on the sites you read. Your pages stay in your browser.
 			</p>
 			<div class="flex flex-wrap gap-3">
 				<Button size="lg" href="#install">

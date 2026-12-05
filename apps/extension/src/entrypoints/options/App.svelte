@@ -23,7 +23,7 @@
 				Translate Japanese manga in place. Images never leave your device.
 			</p>
 		</div>
-		<ModeToggle />
+		<ModeToggle animateExternalChanges />
 	</header>
 
 	{#if !settings.current.onboarded}

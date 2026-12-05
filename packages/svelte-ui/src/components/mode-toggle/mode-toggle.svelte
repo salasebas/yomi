@@ -1,42 +1,86 @@
 <script lang="ts">
-	import { mode, setMode } from 'mode-watcher';
+	import { mode, modeStorageKey, setMode } from 'mode-watcher';
 	import { flushSync } from 'svelte';
 	import { Button, type ButtonSize } from '#lib/components/ui/button/index.js';
+	import { handleModeStorageEvents } from './storage-events.js';
 
-	let { size = 'icon' }: { size?: ButtonSize } = $props();
+	let {
+		size = 'icon',
+		animateExternalChanges = false
+	}: { size?: ButtonSize; animateExternalChanges?: boolean } = $props();
 
 	const id = $props.id();
 	let button = $state<HTMLElement | null>(null);
+	let activeTransition: ViewTransition | undefined;
 
 	const dark = $derived(mode.current === 'dark');
 
-	function toggle(): void {
-		const next = dark ? 'light' : 'dark';
-		const change = () => flushSync(() => setMode(next));
-		const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		if (!button || reducedMotion || !('startViewTransition' in document)) {
-			change();
+	function revealMode(change: () => void): void {
+		const update = () => flushSync(change);
+		if (
+			!button ||
+			document.hidden ||
+			matchMedia('(prefers-reduced-motion: reduce)').matches ||
+			!document.startViewTransition
+		) {
+			update();
 			return;
 		}
+
 		const { left, top, width, height } = button.getBoundingClientRect();
 		const x = left + width / 2;
 		const y = top + height / 2;
 		const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
 		const root = document.documentElement;
+		activeTransition?.skipTransition();
 		root.dataset.themeTransition = '';
-		const transition = document.startViewTransition(change);
-		void transition.finished.finally(() => delete root.dataset.themeTransition);
-		void transition.ready.then(() =>
-			root.animate(
-				{ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-				{
-					duration: 560,
-					easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
-					pseudoElement: '::view-transition-new(root)'
-				}
-			)
+		const transition = document.startViewTransition(update);
+		activeTransition = transition;
+
+		function clearTransition() {
+			if (activeTransition !== transition) return;
+			activeTransition = undefined;
+			delete root.dataset.themeTransition;
+		}
+
+		void transition.finished.then(clearTransition, clearTransition);
+		void transition.ready.then(
+			() => {
+				root.animate(
+					{ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+					{
+						duration: 560,
+						easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+						pseudoElement: '::view-transition-new(root)'
+					}
+				);
+			},
+			() => {}
 		);
 	}
+
+	function toggle(): void {
+		const next = dark ? 'light' : 'dark';
+		revealMode(() => setMode(next));
+	}
+
+	function onExternalModeChange(event: StorageEvent): void {
+		const key = modeStorageKey.current;
+		const next = event.newValue;
+		if (event.storageArea !== localStorage || event.key !== key) return;
+		if ((next !== 'light' && next !== 'dark') || next === mode.current) return;
+
+		// Mode Watcher applies storage events immediately. Defer the update until the old view is captured.
+		event.stopImmediatePropagation();
+		revealMode(() => {
+			if (localStorage.getItem(key) === next) setMode(next);
+		});
+	}
+
+	$effect(() => {
+		if (!animateExternalChanges) return;
+		return handleModeStorageEvents(onExternalModeChange);
+	});
 </script>
 
 <Button

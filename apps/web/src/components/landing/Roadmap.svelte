@@ -93,10 +93,7 @@
 </script>
 
 <section class="flex flex-col gap-12" aria-labelledby="roadmap">
-	<SectionHeading id="roadmap" eyebrow="Roadmap" title="What works today, and what comes next.">
-		Yomi is built in the open, one working layer at a time. Every item links to its issue, where the
-		plan and the trade-offs are written down.
-	</SectionHeading>
+	<SectionHeading id="roadmap" title="Roadmap" />
 
 	<div class="grid grid-steps items-start gap-x-4 gap-y-10">
 		{#each columns as column (column.label)}

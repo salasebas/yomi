@@ -12,8 +12,7 @@
 			<p class="text-sm font-medium text-primary">Install</p>
 			<h2 id="install" class="text-title font-semibold text-balance">Add Yomi to Chrome.</h2>
 			<p class="text-lg text-pretty text-muted-foreground">
-				Yomi is on its way to the Chrome Web Store. Until it is listed, install the latest build by
-				hand: it takes a minute, and works in Chrome and other Chromium browsers on a desktop.
+				Install the latest build by hand while the Chrome Web Store listing is pending.
 			</p>
 			<div class="flex flex-wrap items-center gap-3">
 				<Button size="lg" href={LINKS.download}>
@@ -31,7 +30,6 @@
 		<Card.Root class="sidebar-main">
 			<Card.Header>
 				<Card.Title>Load it unpacked</Card.Title>
-				<Card.Description>Four steps, once. Chrome keeps it installed after that.</Card.Description>
 			</Card.Header>
 			<Card.Content>
 				<ol class="flex flex-col">

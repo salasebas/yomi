@@ -10,10 +10,7 @@
 </script>
 
 <section class="flex flex-col gap-12" aria-labelledby="how-it-works">
-	<SectionHeading id="how-it-works" eyebrow="How it works" title="Hover, press, read.">
-		Yomi works on the sites you already read on. There is nothing to upload and no reader to switch
-		to.
-	</SectionHeading>
+	<SectionHeading id="how-it-works" eyebrow="How it works" title="Hover, press, read." />
 
 	<ol class="grid grid-steps gap-4">
 		<li class="flex flex-col gap-5 rounded-3xl border bg-card p-6">
@@ -31,8 +28,7 @@
 					<span class="text-muted-foreground">1</span> Hover a page
 				</h3>
 				<p class="text-sm text-pretty text-muted-foreground">
-					A Translate button appears on any image the size of a manga page. Icons, avatars and
-					thumbnails are left alone.
+					The Translate button appears on manga-sized images.
 				</p>
 			</div>
 		</li>
@@ -48,8 +44,7 @@
 					<span class="text-muted-foreground">2</span> Press Translate
 				</h3>
 				<p class="text-sm text-pretty text-muted-foreground">
-					The first time, Yomi downloads the models it needs and shows the progress on the button.
-					After that, a page takes seconds.
+					Yomi shows its progress and downloads models on first use.
 				</p>
 			</div>
 		</li>
@@ -65,8 +60,7 @@
 					<span class="text-muted-foreground">3</span> Read
 				</h3>
 				<p class="text-sm text-pretty text-muted-foreground">
-					The translation is a layer over the page. Original hides it, because the site's own image
-					is never touched.
+					Read in place. Press Original to see the Japanese page again.
 				</p>
 			</div>
 		</li>
@@ -76,9 +70,8 @@
 		<Item.Content>
 			<Item.Title>Reading a whole chapter?</Item.Title>
 			<Item.Description class="line-clamp-none">
-				Turn on Translate this site as I scroll in Yomi's popup, and each page translates as it
-				comes into view. Results are saved, so a page you come back to shows its translation at
-				once.
+				Turn on Translate this site as I scroll in the popup. Yomi translates each page as it comes
+				into view.
 			</Item.Description>
 		</Item.Content>
 		<Item.Actions aria-hidden="true">

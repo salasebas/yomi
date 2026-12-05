@@ -1,4 +1,5 @@
 ---
+import { Button } from '@yomi/svelte-ui/components/button';
 import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 import EmbedCase from '../components/playground/EmbedCase.astro';
 import InPageReader from '../components/playground/InPageReader.svelte';
@@ -22,12 +23,13 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 <Layout title="Yomi playground">
 	<main class="content-grid gap-y-10 pbe-16">
 		<header class="flex flex-col gap-8 pbs-12">
-			<div class="flex items-start justify-between gap-4">
-				<div class="flex max-w-prose flex-col gap-3">
-					<h1 class="text-3xl font-semibold tracking-tight">Yomi playground</h1>
-					<p class="text-muted-foreground">Hover over a page and press Translate.</p>
-				</div>
+			<div class="flex items-center justify-between gap-4">
+				<Button variant="outline" size="sm" href="/">Back to home</Button>
 				<ModeToggle client:load />
+			</div>
+			<div class="flex max-w-prose flex-col gap-3">
+				<h1 class="text-3xl font-semibold tracking-tight">Yomi playground</h1>
+				<p class="text-muted-foreground">Hover over a page and press Translate.</p>
 			</div>
 			<InPageReader client:load />
 		</header>

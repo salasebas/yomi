@@ -100,21 +100,7 @@
 	mask-image: radial-gradient(ellipse at 85% 0%, oklch(0 0 none), transparent 65%);
 }
 
-@utility compare-reveal {
-	clip-path: inset(0 calc(100% - var(--split, 100%)) 0 0);
-}
-
-@utility compare-divider {
-	inset-inline-start: var(--split, 100%);
-}
-
 @media (prefers-reduced-motion: no-preference) {
-	[data-compare]:not([data-dragging]) :is(.compare-reveal, .compare-divider) {
-		transition:
-			clip-path 450ms var(--ease-out-strong),
-			inset-inline-start 450ms var(--ease-out-strong);
-	}
-
 	@keyframes box-in {
 		from {
 			opacity: 0;

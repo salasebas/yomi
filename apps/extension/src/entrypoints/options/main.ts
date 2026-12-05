@@ -1,3 +1,5 @@
+// Register before Mode Watcher applies storage events and changes the view to be captured.
+import '@yomi/svelte-ui/mode-toggle/storage-events';
 import { mount } from 'svelte';
 import { OffscreenDownloads } from '@/lib/model-downloads.svelte';
 import { SettingsState } from '@/lib/settings-state.svelte';
