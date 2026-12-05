@@ -1,0 +1,17 @@
+---
+interface Props {
+	id: string;
+	title: string;
+	expect: string;
+}
+
+const { id, title, expect } = Astro.props;
+---
+
+<figure class="flex flex-col gap-3" data-case={id}>
+	<slot />
+	<figcaption class="flex flex-col gap-1">
+		<span class="text-sm font-medium">{title}</span>
+		<span class="text-xs text-muted-foreground">{expect}</span>
+	</figcaption>
+</figure>

@@ -1,0 +1,48 @@
+---
+import { Badge } from '@yomi/svelte-ui/components/badge';
+import { CREDITS, type Sample } from '../../playground/samples';
+
+interface Props {
+	sample: Sample;
+	loading?: 'eager' | 'lazy';
+}
+
+const { sample, loading = 'lazy' } = Astro.props;
+const credit = CREDITS[sample.credit];
+---
+
+<figure class="flex flex-col gap-3" data-sample={sample.id}>
+	<img
+		src={sample.src}
+		width={sample.width}
+		height={sample.height}
+		alt={sample.title}
+		loading={loading}
+		class="h-auto w-full rounded-lg border"
+	/>
+	<figcaption class="flex flex-col gap-2">
+		<span class="text-sm font-medium">{sample.title}</span>
+		<span class="flex flex-wrap gap-1">
+			<Badge variant="secondary">{sample.width} × {sample.height}</Badge>
+			{sample.notes.map((note) => <Badge variant="outline">{note}</Badge>)}
+		</span>
+		<span class="text-xs text-muted-foreground">
+			<a class="underline underline-offset-4" href={credit.source}>{credit.name}</a>, {credit.license}
+		</span>
+	</figcaption>
+	{
+		sample.reference.length > 0 && (
+			<details class="text-sm">
+				<summary class="cursor-pointer text-muted-foreground">Reference text, {sample.reference.length} lines</summary>
+				<ol class="flex list-decimal flex-col gap-1 ps-5 pbs-2">
+					{sample.reference.map((line) => (
+						<li>
+							<span lang="ja">{line.ja}</span>
+							<span class="text-muted-foreground"> {line.en}</span>
+						</li>
+					))}
+				</ol>
+			</details>
+		)
+	}
+</figure>

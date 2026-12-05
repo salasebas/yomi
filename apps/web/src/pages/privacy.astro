@@ -1,0 +1,44 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Yomi privacy">
+	<main class="mx-auto flex max-w-prose flex-col gap-6 px-4 py-10">
+		<header class="flex flex-col gap-2">
+			<h1 class="text-3xl font-semibold tracking-tight">Privacy</h1>
+			<p class="text-muted-foreground">Yomi — Manga Translator collects nothing about you or what you read.</p>
+		</header>
+
+		<section class="flex flex-col gap-2">
+			<h2 class="text-xl font-semibold tracking-tight">What stays on your device</h2>
+			<p>
+				Yomi finds the text in a manga image, reads it, removes it and draws the translation in your browser. The images
+				you translate never leave your device, and neither does their text: both translators Yomi offers run on your
+				device too.
+			</p>
+		</section>
+
+		<section class="flex flex-col gap-2">
+			<h2 class="text-xl font-semibold tracking-tight">What Yomi downloads</h2>
+			<ul class="flex list-disc flex-col gap-1 ps-5">
+				<li>
+					Its models, from Hugging Face, the first time it needs each one. Hugging Face sees the request, like any
+					download.
+				</li>
+				<li>Chrome's language pack, downloaded by Chrome when you choose Chrome's translator.</li>
+				<li>The image you ask it to translate, from the site that hosts it, the same way your browser loaded it.</li>
+			</ul>
+		</section>
+
+		<section class="flex flex-col gap-2">
+			<h2 class="text-xl font-semibold tracking-tight">What Yomi keeps</h2>
+			<p>
+				Your settings, the downloaded models and your saved translations (the text and where it sits on the page, never
+				the image) stay in your browser's storage for the extension. There is no account, no analytics and no server.
+			</p>
+			<p>
+				To delete them, open Yomi's settings and use Models and storage, or remove the extension.
+			</p>
+		</section>
+	</main>
+</Layout>
