@@ -1,0 +1,59 @@
+import { describe, expect, test } from 'bun:test';
+import type { RgbaImage } from '../image';
+import { otsuThreshold, textMask, uniformRingColor } from './mask';
+
+function image(width: number, height: number, color: (x: number, y: number) => number): RgbaImage {
+	const data = new Uint8ClampedArray(width * height * 4);
+	for (let y = 0; y < height; y++) {
+		for (let x = 0; x < width; x++) {
+			const value = color(x, y);
+			data.set([value, value, value, 255], (y * width + x) * 4);
+		}
+	}
+	return { width, height, data };
+}
+
+const box = { x1: 10, y1: 10, x2: 30, y2: 30 };
+
+describe('otsuThreshold', () => {
+	test('splits a two-tone histogram between its tones', () => {
+		const histogram = Array.from({ length: 256 }, () => 0);
+		histogram[20] = 100;
+		histogram[230] = 300;
+		const threshold = otsuThreshold(histogram);
+		expect(threshold).toBeGreaterThanOrEqual(20);
+		expect(threshold).toBeLessThan(230);
+	});
+});
+
+describe('textMask', () => {
+	test('marks dark strokes on a light bubble', () => {
+		const page = image(40, 40, (x) => (x === 20 ? 0 : 255));
+		const mask = textMask(page, box, 1);
+		const width = mask.box.x2 - mask.box.x1;
+		const at = (x: number, y: number) => mask.data[(y - mask.box.y1) * width + (x - mask.box.x1)];
+		expect(at(20, 20)).toBe(1);
+		expect(at(21, 20)).toBe(1);
+		expect(at(25, 20)).toBe(0);
+	});
+
+	test('marks light strokes on a dark background', () => {
+		const page = image(40, 40, (x) => (x === 20 ? 255 : 0));
+		const mask = textMask(page, box, 0);
+		const width = mask.box.x2 - mask.box.x1;
+		expect(mask.data[(20 - mask.box.y1) * width + (20 - mask.box.x1)]).toBe(1);
+		expect(mask.data[(20 - mask.box.y1) * width + (25 - mask.box.x1)]).toBe(0);
+	});
+});
+
+describe('uniformRingColor', () => {
+	test('returns the color around text on a plain bubble', () => {
+		const page = image(40, 40, (x, y) => (x >= 12 && x < 28 && y >= 12 && y < 28 ? 0 : 250));
+		expect(uniformRingColor(page, box)).toEqual([250, 250, 250]);
+	});
+
+	test('rejects text over hatching', () => {
+		const page = image(40, 40, (x) => (x % 2 === 0 ? 0 : 255));
+		expect(uniformRingColor(page, box)).toBeUndefined();
+	});
+});

@@ -4,12 +4,14 @@
 		"module": "esnext",
 		"moduleResolution": "bundler",
 		"lib": ["es2023", "dom", "dom.iterable"],
+		"types": ["bun"],
 		"strict": true,
 		"noUncheckedIndexedAccess": true,
 		"verbatimModuleSyntax": true,
 		"isolatedModules": true,
+		"resolveJsonModule": true,
 		"skipLibCheck": true,
 		"noEmit": true
 	},
-	"include": ["src"]
+	"include": ["src", "scripts"]
 }

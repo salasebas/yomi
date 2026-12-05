@@ -1,0 +1,13 @@
+diff --git a/lib/index.js b/lib/index.js
+index 5223acf746b1a2268bbbfaa4d7fa6cc70a4194cb..62ad77c5c5c833602d0fea134214dbfffa0d3fcc 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -12332,7 +12332,7 @@ class LLMChatPipeline {
+                     const rawTokenTable = getTokenTableFromTokenizer(this.tokenizer);
+                     this.xgTokenizerInfo = yield libExports$1.TokenizerInfo.createTokenizerInfo(rawTokenTable, this.token_postproc_method, this.prepend_space_in_encode, this.fullVocabSize, this.stopTokens);
+                     this.grammarCompiler =
+-                        yield libExports$1.GrammarCompiler.createGrammarCompiler(this.xgTokenizerInfo);
++                        yield libExports$1.GrammarCompiler.createGrammarCompiler(this.xgTokenizerInfo, false);
+                 }
+                 const grammar = responseFormat.type === undefined
+                     ? yield this.grammarCompiler.compileBuiltinJSONGrammar()
