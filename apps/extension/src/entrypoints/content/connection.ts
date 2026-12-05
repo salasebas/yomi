@@ -20,11 +20,24 @@ export class OffscreenConnection implements ReaderHost {
 	translate(jobId: string, job: TranslateJob, listener: Listener): void {
 		this.listeners.set(jobId, listener);
 		this.connect().then(
-			(port) => port.postMessage({ kind: 'translate', jobId, job } satisfies PageRequest),
+			(port) => {
+				if (this.listeners.has(jobId)) {
+					port.postMessage({ kind: 'translate', jobId, job } satisfies PageRequest);
+				}
+			},
 			(error: unknown) => {
-				this.listeners.delete(jobId);
-				listener({ kind: 'failed', error: { code: 'failed', message: String(error) } });
+				if (this.listeners.delete(jobId)) {
+					listener({ kind: 'failed', error: { code: 'failed', message: String(error) } });
+				}
 			}
+		);
+	}
+
+	disconnect(): void {
+		this.listeners.clear();
+		void this.port?.then(
+			(port) => port.disconnect(),
+			() => {}
 		);
 	}
 

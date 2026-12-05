@@ -18,6 +18,20 @@
 	const autoTranslate = $derived(
 		site !== undefined && settings.current.autoTranslateSites.includes(site)
 	);
+	let savingEnabled = $state(false);
+	let enableError = $state(false);
+
+	async function setEnabled(enabled: boolean): Promise<void> {
+		savingEnabled = true;
+		enableError = false;
+		try {
+			await settings.update({ enabled });
+		} catch {
+			enableError = true;
+		} finally {
+			savingEnabled = false;
+		}
+	}
 
 	function setAutoTranslate(enabled: boolean): void {
 		if (!site) return;
@@ -45,6 +59,23 @@
 	</header>
 
 	<Field.Group>
+		<Field.Field orientation="horizontal">
+			<Field.Content>
+				<Field.Label for="yomi-enabled">Enable Yomi</Field.Label>
+				<Field.Description>Allow translation on all sites.</Field.Description>
+				{#if enableError}
+					<Field.Error>Could not save. Try again.</Field.Error>
+				{/if}
+			</Field.Content>
+			<Switch
+				id="yomi-enabled"
+				disabled={savingEnabled}
+				bind:checked={() => settings.current.enabled, setEnabled}
+			/>
+		</Field.Field>
+	</Field.Group>
+
+	<Field.Group>
 		<TranslatorFields {settings} {downloads} />
 
 		<Field.Separator />
@@ -56,7 +87,7 @@
 			</Field.Content>
 			<Switch
 				id="yomi-auto-translate"
-				disabled={!site}
+				disabled={!site || !settings.current.enabled}
 				bind:checked={() => autoTranslate, setAutoTranslate}
 			/>
 		</Field.Field>

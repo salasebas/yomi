@@ -54,6 +54,10 @@ export class Reader {
 		}
 	);
 	private readonly mutations = new MutationObserver(() => this.observeImages());
+	private readonly onImageLoad = (event: Event) => {
+		if (event.target instanceof HTMLImageElement) this.pumpAutoTranslate();
+	};
+	private running = false;
 	private measuring = false;
 	private pointer?: { x: number; y: number };
 
@@ -89,6 +93,7 @@ export class Reader {
 	}
 
 	start(): () => void {
+		this.running = true;
 		const onPointerMove = (event: PointerEvent) => {
 			const scheduled = this.pointer !== undefined;
 			this.pointer = { x: event.clientX, y: event.clientY };
@@ -103,6 +108,7 @@ export class Reader {
 		const interval = setInterval(() => this.measure(), 1000);
 		if (this.autoTranslate) this.startAutoTranslate();
 		return () => {
+			this.running = false;
 			window.removeEventListener('pointermove', onPointerMove);
 			document.documentElement.removeEventListener('pointerleave', onLeave);
 			window.removeEventListener('scroll', onScroll, { capture: true });
@@ -144,6 +150,7 @@ export class Reader {
 
 	/** Follows layout changes, and forgets images that left the page or now show another URL. */
 	private measure(): void {
+		if (!this.running) return;
 		const stale = this.images.filter(
 			(image) => !image.element.isConnected || imageUrl(image.element) !== image.url
 		);
@@ -159,6 +166,7 @@ export class Reader {
 	}
 
 	async translate(image: PageImage, force = false): Promise<void> {
+		if (!this.running) return;
 		if (!this.images.includes(image)) {
 			this.images = [...this.images, image];
 			this.resizes.observe(image.element);
@@ -166,7 +174,8 @@ export class Reader {
 		const jobId = crypto.randomUUID();
 		image.status = { kind: 'working', jobId, progress: { kind: 'queued' } };
 		image.showOriginal = false;
-		const isCurrent = () => image.status.kind === 'working' && image.status.jobId === jobId;
+		const isCurrent = () =>
+			this.running && image.status.kind === 'working' && image.status.jobId === jobId;
 		let url: string;
 		try {
 			url = await transferableUrl(image.url);
@@ -177,6 +186,7 @@ export class Reader {
 			};
 			return;
 		}
+		if (!isCurrent()) return;
 		this.host.translate(
 			jobId,
 			{
@@ -207,22 +217,20 @@ export class Reader {
 	}
 
 	private startAutoTranslate(): void {
+		document.addEventListener('load', this.onImageLoad, true);
 		this.observeImages();
 		this.mutations.observe(document.documentElement, { childList: true, subtree: true });
 	}
 
 	private stopAutoTranslate(): void {
+		document.removeEventListener('load', this.onImageLoad, true);
 		this.mutations.disconnect();
 		this.intersections.disconnect();
 		this.visible.clear();
 	}
 
 	private observeImages(): void {
-		for (const element of document.images) {
-			this.intersections.observe(element);
-			if (!element.complete)
-				element.addEventListener('load', () => this.pumpAutoTranslate(), { once: true });
-		}
+		for (const element of document.images) this.intersections.observe(element);
 	}
 
 	private onIntersect(entries: IntersectionObserverEntry[]): void {
@@ -236,7 +244,7 @@ export class Reader {
 
 	/** Starts jobs for visible, untranslated pages in document order, a few at a time. */
 	private pumpAutoTranslate(): void {
-		if (!this.autoTranslate) return;
+		if (!this.running || !this.autoTranslate) return;
 		let working = this.images.filter((image) => image.status.kind === 'working').length;
 		const candidates = [...this.visible].sort((a, b) =>
 			a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1

@@ -10,6 +10,7 @@ export default defineConfig({
 	integrations: [svelte(), modelLibraries()],
 
 	vite: {
+		worker: { format: 'es' },
 		plugins: [tailwindcss()],
 		// Astro hydrates <ModeWatcher client:load /> from the package file, so Vite must not
 		// pre-bundle a second copy for the svelte-ui imports; the two would not share the mode.

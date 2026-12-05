@@ -6,6 +6,7 @@ import { z } from 'zod';
 const DEFAULT_LOCAL_MODEL = LOCAL_MODELS[0]?.id ?? '';
 
 export const Settings = z.object({
+	enabled: z.boolean().catch(true),
 	targetLanguage: z
 		.enum(TARGET_LANGUAGES)
 		.catch(() => (navigator.language.startsWith('es') ? 'es' : 'en')),

@@ -1,44 +1,85 @@
-import { MODEL_LIBRARY_DIR, useOnnxRuntimeFiles } from '@yomi/engine';
+import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
 import { Reader, ReaderLayer, type ReaderHost, type ReaderSettings } from '@yomi/reader';
 import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
-import { JobRunner, toJobError } from '@yomi/reader/run-job';
-import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
-import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import { mount, unmount } from 'svelte';
+import type {
+	ChromeReply,
+	ChromeRequest,
+	ChromeResult,
+	TranslationEvent,
+	TranslationRequest
+} from './translation-messages';
 
-useOnnxRuntimeFiles({ mjs: ortMjs, wasm: ortWasm });
+async function replyToChromeRequest(request: ChromeRequest, port: MessagePort): Promise<void> {
+	let reply: ChromeReply<ChromeResult[ChromeRequest['kind']]>;
+	try {
+		const value =
+			request.kind === 'chrome-availability'
+				? await chromeTranslatorAvailability(request.target)
+				: await translateWithChrome(request.texts, request.target);
+		reply = { kind: 'done', value };
+	} catch (error) {
+		reply = { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
+	}
+	port.postMessage(reply);
+	port.close();
+}
 
-const runner = new JobRunner({
-	modelLibraryUrl: (model) =>
-		new URL(`/${MODEL_LIBRARY_DIR}/${model.library.file}`, location.origin).href
-});
-
-/** Runs each job in this page, where the extension would run it in its offscreen document. */
 class InPageHost implements ReaderHost {
 	readonly fontUrl = '/fonts/comic-neue-bold.woff2';
-	private readonly jobs = new Map<string, AbortController>();
+	private readonly jobs = new Map<string, (update: JobUpdate) => void>();
+	private worker?: Worker;
 
 	constructor(readonly openSettings: () => void) {}
 
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void {
-		const controller = new AbortController();
-		this.jobs.set(jobId, controller);
+		this.jobs.set(jobId, listener);
 		listener({ kind: 'progress', progress: { kind: 'queued' } });
-		runner
-			.run(job, (progress) => listener({ kind: 'progress', progress }), controller.signal)
-			.then(
-				(result) => listener({ kind: 'done', result }),
-				(error: unknown) => {
-					if (controller.signal.aborted) return;
-					console.error('Yomi job failed', { imageUrl: job.imageUrl, error });
-					listener({ kind: 'failed', error: toJobError(error) });
-				}
-			)
-			.finally(() => this.jobs.delete(jobId));
+		try {
+			const worker = (this.worker ??= this.startWorker());
+			worker.postMessage({ kind: 'run', jobId, job } satisfies TranslationRequest);
+		} catch (error) {
+			this.failJobs(error instanceof Error ? error.message : String(error));
+		}
 	}
 
 	cancel(jobId: string): void {
-		this.jobs.get(jobId)?.abort();
+		if (this.jobs.delete(jobId)) {
+			this.worker?.postMessage({ kind: 'cancel', jobId } satisfies TranslationRequest);
+		}
+	}
+
+	stop(): void {
+		this.worker?.terminate();
+		this.worker = undefined;
+		this.jobs.clear();
+	}
+
+	private startWorker(): Worker {
+		const worker = new Worker(new URL('./translation-worker.ts', import.meta.url), {
+			type: 'module'
+		});
+		worker.onmessage = ({ data, ports }: MessageEvent<TranslationEvent>) => {
+			if (data.kind === 'job') {
+				const listener = this.jobs.get(data.jobId);
+				if (data.update.kind !== 'progress') this.jobs.delete(data.jobId);
+				listener?.(data.update);
+				return;
+			}
+			const port = ports[0];
+			if (port) void replyToChromeRequest(data, port);
+		};
+		worker.onerror = (event) => {
+			if (this.worker === worker) this.failJobs(event.message || 'The translation worker stopped.');
+		};
+		return worker;
+	}
+
+	private failJobs(message: string): void {
+		const listeners = [...this.jobs.values()];
+		this.stop();
+		for (const listener of listeners)
+			listener({ kind: 'failed', error: { code: 'failed', message } });
 	}
 }
 
@@ -52,7 +93,8 @@ export function startInPageReader(
 	settings: ReaderSettings,
 	openSettings: () => void
 ): InPageSession {
-	const reader = new Reader(new InPageHost(openSettings), settings);
+	const host = new InPageHost(openSettings);
+	const reader = new Reader(host, settings);
 	const target = document.createElement('div');
 	target.className = 'absolute inset-s-0 inset-bs-0 z-0';
 	target.dataset.yomiInPage = '';
@@ -63,6 +105,7 @@ export function startInPageReader(
 		reader,
 		stop() {
 			stopReader();
+			host.stop();
 			void unmount(layer);
 			target.remove();
 		}
