@@ -20,7 +20,7 @@ Read `DESIGN.md` before changing any interface.
 ## Engine
 
 - Each pipeline stage is a folder under `packages/engine/src/`. Apps reach the engine only through its public exports.
-- Every ONNX model runs on WebGPU with a WASM fallback. The local LLM is the exception: it runs only on WebGPU and is not offered without it.
+- Each ONNX model runs on the backend measured fastest for it and also runs on WASM alone, for devices without WebGPU; `docs/architecture.md` records the measurements. The local LLM is the exception: it runs only on WebGPU and is not offered without it.
 - Pin every model to a Hugging Face commit and verify its SHA-256 before use.
 
 ## Extension (MV3)
