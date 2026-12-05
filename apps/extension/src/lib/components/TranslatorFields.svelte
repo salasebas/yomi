@@ -6,12 +6,12 @@
 		LANGUAGE_NAMES,
 		TARGET_LANGUAGES
 	} from '@yomi/engine';
+	import { ChromeLanguagePack } from '@yomi/reader';
+	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as NativeSelect from '@yomi/svelte-ui/components/native-select';
 	import type { ModelDownloads } from '../model-downloads.svelte';
 	import type { SettingsState } from '../settings-state.svelte';
-	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '../settings';
-	import ChromeLanguagePack from './ChromeLanguagePack.svelte';
 	import ModelRow from './ModelRow.svelte';
 
 	let { settings, downloads }: { settings: SettingsState; downloads: ModelDownloads } = $props();

@@ -1,5 +1,6 @@
 @import '@yomi/theme/theme.css';
 @import '@yomi/svelte-ui/styles.css';
+@import '@yomi/reader/styles.css';
 
 @utility grid-pages {
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));

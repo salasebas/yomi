@@ -1,5 +1,5 @@
-import { percent } from '@/lib/format';
-import type { JobErrorCode, JobProgress } from '@/lib/messages';
+import { percent } from './format';
+import type { JobErrorCode, JobProgress } from './job';
 
 export function progressLabel(progress: JobProgress): string {
 	switch (progress.kind) {

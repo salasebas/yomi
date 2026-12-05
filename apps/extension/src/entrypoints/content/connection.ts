@@ -1,27 +1,31 @@
+import type { ReaderHost } from '@yomi/reader';
+import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
 import type { Browser } from 'wxt/browser';
 import {
 	ensureOffscreen,
+	openSettings,
 	PAGE_PORT,
 	type PageRequest,
-	type PageResponse,
-	type TranslateJob
+	type PageResponse
 } from '@/lib/messages';
 
-type Listener = (response: PageResponse) => void;
+type Listener = (update: JobUpdate) => void;
 
-/** The tab's port to the offscreen document, opened on the first job and reopened after a restart. */
-export class OffscreenConnection {
+/** Runs the tab's jobs in the offscreen document, over a port opened on the first job and reopened after a restart. */
+export class OffscreenConnection implements ReaderHost {
+	readonly fontUrl = browser.runtime.getURL('/fonts/comic-neue-bold.woff2');
 	private port?: Promise<Browser.runtime.Port>;
 	private readonly listeners = new Map<string, Listener>();
 
-	async translate(jobId: string, job: TranslateJob, listener: Listener): Promise<void> {
+	translate(jobId: string, job: TranslateJob, listener: Listener): void {
 		this.listeners.set(jobId, listener);
-		try {
-			(await this.connect()).postMessage({ kind: 'translate', jobId, job } satisfies PageRequest);
-		} catch (error) {
-			this.listeners.delete(jobId);
-			listener({ kind: 'failed', jobId, error: { code: 'failed', message: String(error) } });
-		}
+		this.connect().then(
+			(port) => port.postMessage({ kind: 'translate', jobId, job } satisfies PageRequest),
+			(error: unknown) => {
+				this.listeners.delete(jobId);
+				listener({ kind: 'failed', error: { code: 'failed', message: String(error) } });
+			}
+		);
 	}
 
 	cancel(jobId: string): void {
@@ -29,6 +33,10 @@ export class OffscreenConnection {
 		void this.port?.then((port) =>
 			port.postMessage({ kind: 'cancel', jobId } satisfies PageRequest)
 		);
+	}
+
+	openSettings(): void {
+		void openSettings();
 	}
 
 	private connect(): Promise<Browser.runtime.Port> {
@@ -41,10 +49,9 @@ export class OffscreenConnection {
 			});
 			port.onDisconnect.addListener(() => {
 				this.port = undefined;
-				for (const [jobId, listener] of this.listeners) {
+				for (const listener of this.listeners.values()) {
 					listener({
 						kind: 'failed',
-						jobId,
 						error: { code: 'failed', message: 'Yomi restarted. Try again.' }
 					});
 				}

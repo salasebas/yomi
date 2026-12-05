@@ -1,14 +1,19 @@
+import { Reader } from '@yomi/reader';
 import { mount, unmount } from 'svelte';
-import { loadSettings, watchSettings } from '@/lib/settings';
+import { loadSettings, readerSettings, watchSettings } from '@/lib/settings';
 import App from './App.svelte';
-import { Reader } from './reader.svelte';
+import { OffscreenConnection } from './connection';
 import '@/lib/styles.css';
 
 export default defineContentScript({
 	matches: ['<all_urls>'],
 	cssInjectionMode: 'ui',
 	async main(ctx) {
-		const reader = new Reader(await loadSettings());
+		const settings = await loadSettings();
+		const reader = new Reader(
+			new OffscreenConnection(),
+			readerSettings(settings, location.hostname)
+		);
 		const ui = await createShadowRootUi(ctx, {
 			name: 'yomi-reader',
 			position: 'overlay',
@@ -22,7 +27,9 @@ export default defineContentScript({
 		});
 		ui.mount();
 		const stop = reader.start();
-		const unwatch = watchSettings((settings) => reader.updateSettings(settings));
+		const unwatch = watchSettings((next) =>
+			reader.updateSettings(readerSettings(next, location.hostname))
+		);
 		ctx.onInvalidated(() => {
 			stop();
 			unwatch();

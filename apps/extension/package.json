@@ -17,6 +17,7 @@
 	"dependencies": {
 		"@lucide/svelte": "^1.87.0",
 		"@yomi/engine": "workspace:*",
+		"@yomi/reader": "workspace:*",
 		"@yomi/svelte-ui": "workspace:*",
 		"@yomi/theme": "workspace:*",
 		"mode-watcher": "^1.1.0",
