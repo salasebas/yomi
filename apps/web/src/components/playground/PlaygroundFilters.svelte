@@ -121,10 +121,12 @@
 					{filters.language === 'all' ? 'All languages' : LANGUAGES[filters.language]}
 				</Select.Trigger>
 				<Select.Content>
-					<Select.Item value="all" label="All languages" />
-					{#each Object.entries(LANGUAGES) as [id, label] (id)}
-						<Select.Item value={id} {label} />
-					{/each}
+					<Select.Group>
+						<Select.Item value="all" label="All languages" />
+						{#each Object.entries(LANGUAGES) as [id, label] (id)}
+							<Select.Item value={id} {label} />
+						{/each}
+					</Select.Group>
 				</Select.Content>
 			</Select.Root>
 			<Select.Root
@@ -135,10 +137,12 @@
 					{filters.series === 'all' ? 'All series' : SERIES[filters.series]}
 				</Select.Trigger>
 				<Select.Content>
-					<Select.Item value="all" label="All series" />
-					{#each seriesInLanguage as id (id)}
-						<Select.Item value={id} label={SERIES[id]} />
-					{/each}
+					<Select.Group>
+						<Select.Item value="all" label="All series" />
+						{#each seriesInLanguage as id (id)}
+							<Select.Item value={id} label={SERIES[id]} />
+						{/each}
+					</Select.Group>
 				</Select.Content>
 			</Select.Root>
 		</div>
