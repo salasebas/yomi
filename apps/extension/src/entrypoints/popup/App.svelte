@@ -1,10 +1,55 @@
 <script lang="ts">
-	import { detectExecutionProvider } from '@yomi/engine';
+	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import { Button } from '@yomi/svelte-ui/components/button';
+	import * as Field from '@yomi/svelte-ui/components/field';
+	import { Switch } from '@yomi/svelte-ui/components/switch';
+	import { ModeWatcher } from 'mode-watcher';
+	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
+	import type { SettingsState } from '@/lib/settings-state.svelte';
+
+	let { settings, site }: { settings: SettingsState; site: string | undefined } = $props();
+
+	const autoTranslate = $derived(
+		site !== undefined && settings.current.autoTranslateSites.includes(site)
+	);
+
+	function setAutoTranslate(enabled: boolean): void {
+		if (!site) return;
+		const others = settings.current.autoTranslateSites.filter((other) => other !== site);
+		void settings.update({ autoTranslateSites: enabled ? [...others, site] : others });
+	}
 </script>
 
-<main>
-	<h1>Yomi</h1>
-	{#await detectExecutionProvider() then provider}
-		<p>Inference backend: {provider}</p>
-	{/await}
+<ModeWatcher />
+
+<main class="flex w-80 flex-col gap-4 p-4">
+	<header class="flex items-center justify-between gap-2">
+		<h1 class="text-base font-semibold tracking-tight">Yomi</h1>
+		<Button
+			variant="ghost"
+			size="icon-sm"
+			aria-label="Settings"
+			onclick={() => browser.runtime.openOptionsPage()}
+		>
+			<SettingsIcon />
+		</Button>
+	</header>
+
+	<Field.Group>
+		<TranslatorFields {settings} />
+
+		<Field.Separator />
+
+		<Field.Field orientation="horizontal">
+			<Field.Content>
+				<Field.Label for="yomi-auto-translate">Translate this site as I scroll</Field.Label>
+				<Field.Description>{site ?? 'Not available on this page.'}</Field.Description>
+			</Field.Content>
+			<Switch
+				id="yomi-auto-translate"
+				disabled={!site}
+				bind:checked={() => autoTranslate, setAutoTranslate}
+			/>
+		</Field.Field>
+	</Field.Group>
 </main>

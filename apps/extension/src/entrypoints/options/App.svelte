@@ -1,0 +1,41 @@
+<script lang="ts">
+	import * as Card from '@yomi/svelte-ui/components/card';
+	import * as Field from '@yomi/svelte-ui/components/field';
+	import { ModeWatcher } from 'mode-watcher';
+	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
+	import type { SettingsState } from '@/lib/settings-state.svelte';
+	import SitesCard from './SitesCard.svelte';
+	import StorageCard from './StorageCard.svelte';
+	import Welcome from './Welcome.svelte';
+
+	let { settings }: { settings: SettingsState } = $props();
+</script>
+
+<ModeWatcher />
+
+<main class="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-10">
+	<header class="flex flex-col gap-1">
+		<h1 class="text-2xl font-semibold tracking-tight">Yomi</h1>
+		<p class="text-muted-foreground">
+			Translate Japanese manga in place. Images never leave your device.
+		</p>
+	</header>
+
+	{#if !settings.current.onboarded}
+		<Welcome {settings} />
+	{/if}
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title>Translation</Card.Title>
+		</Card.Header>
+		<Card.Content>
+			<Field.Group>
+				<TranslatorFields {settings} />
+			</Field.Group>
+		</Card.Content>
+	</Card.Root>
+
+	<SitesCard {settings} />
+	<StorageCard />
+</main>

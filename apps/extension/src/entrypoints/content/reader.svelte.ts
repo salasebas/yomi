@@ -1,0 +1,244 @@
+import type { EncodedPatch } from '@/lib/messages';
+import { base64ToBytes } from '@/lib/base64';
+import { isAutoTranslated, type Settings } from '@/lib/settings';
+import { OffscreenConnection } from './connection';
+import { imageUrl, isMangaPage, PageImage, type DecodedPatch } from './page-image.svelte';
+
+/** Jobs a tab keeps in flight while translating a site automatically. */
+const AUTO_CONCURRENCY = 2;
+
+async function decodePatches(patches: readonly EncodedPatch[]): Promise<DecodedPatch[]> {
+	return Promise.all(
+		patches.map(async (patch) => ({
+			box: patch.box,
+			bitmap: await createImageBitmap(new Blob([base64ToBytes(patch.png)], { type: 'image/png' }))
+		}))
+	);
+}
+
+/** A `blob:` URL belongs to the page's origin, so the offscreen document gets its bytes instead. */
+async function transferableUrl(url: string): Promise<string> {
+	if (!url.startsWith('blob:')) return url;
+	const blob = await (await fetch(url)).blob();
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () =>
+			typeof reader.result === 'string'
+				? resolve(reader.result)
+				: reject(new Error('Unreadable image'));
+		reader.onerror = () => reject(reader.error);
+		reader.readAsDataURL(blob);
+	});
+}
+
+function imageAt(x: number, y: number): HTMLImageElement | undefined {
+	for (const element of document.elementsFromPoint(x, y)) {
+		if (element instanceof HTMLImageElement && isMangaPage(element)) return element;
+	}
+	return undefined;
+}
+
+/** Everything the content script knows about the page's manga images. */
+export class Reader {
+	/** Images with a translation, a job or an error, in the order they were started. */
+	images = $state<PageImage[]>([]);
+	hovered = $state<PageImage | undefined>();
+	settings: Settings;
+
+	private readonly known = new WeakMap<HTMLImageElement, PageImage>();
+	private readonly connection = new OffscreenConnection();
+	private readonly resizes = new ResizeObserver(() => this.scheduleMeasure());
+	private readonly visible = new Set<HTMLImageElement>();
+	private readonly intersections = new IntersectionObserver(
+		(entries) => this.onIntersect(entries),
+		{
+			rootMargin: '50% 0px'
+		}
+	);
+	private readonly mutations = new MutationObserver(() => this.observeImages());
+	private measuring = false;
+	private pointer?: { x: number; y: number };
+
+	constructor(settings: Settings) {
+		this.settings = $state(settings);
+	}
+
+	get shown(): PageImage[] {
+		const hovered = this.hovered;
+		return hovered && !this.images.includes(hovered) ? [...this.images, hovered] : this.images;
+	}
+
+	private get autoTranslate(): boolean {
+		return isAutoTranslated(this.settings, location.hostname);
+	}
+
+	updateSettings(settings: Settings): void {
+		const wasAuto = this.autoTranslate;
+		this.settings = settings;
+		if (this.autoTranslate && !wasAuto) this.startAutoTranslate();
+		if (!this.autoTranslate && wasAuto) this.stopAutoTranslate();
+	}
+
+	start(): () => void {
+		const onPointerMove = (event: PointerEvent) => {
+			const scheduled = this.pointer !== undefined;
+			this.pointer = { x: event.clientX, y: event.clientY };
+			if (!scheduled) requestAnimationFrame(() => this.updateHover());
+		};
+		const onScroll = () => this.scheduleMeasure();
+		const onLeave = () => (this.hovered = undefined);
+		window.addEventListener('pointermove', onPointerMove, { passive: true });
+		document.documentElement.addEventListener('pointerleave', onLeave);
+		window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+		window.addEventListener('resize', onScroll, { passive: true });
+		const interval = setInterval(() => this.measure(), 1000);
+		if (this.autoTranslate) this.startAutoTranslate();
+		return () => {
+			window.removeEventListener('pointermove', onPointerMove);
+			document.documentElement.removeEventListener('pointerleave', onLeave);
+			window.removeEventListener('scroll', onScroll, { capture: true });
+			window.removeEventListener('resize', onScroll);
+			clearInterval(interval);
+			this.stopAutoTranslate();
+			this.resizes.disconnect();
+		};
+	}
+
+	private updateHover(): void {
+		const pointer = this.pointer;
+		this.pointer = undefined;
+		if (!pointer) return;
+		const element = imageAt(pointer.x, pointer.y);
+		const image = element ? this.imageFor(element) : undefined;
+		if (image !== this.hovered) {
+			image?.measure();
+			this.hovered = image;
+		}
+	}
+
+	private imageFor(element: HTMLImageElement): PageImage {
+		const known = this.known.get(element);
+		if (known && known.url === imageUrl(element)) return known;
+		const image = new PageImage(element);
+		this.known.set(element, image);
+		return image;
+	}
+
+	private scheduleMeasure(): void {
+		if (this.measuring) return;
+		this.measuring = true;
+		requestAnimationFrame(() => {
+			this.measuring = false;
+			this.measure();
+		});
+	}
+
+	/** Follows layout changes, and forgets images that left the page or now show another URL. */
+	private measure(): void {
+		const stale = this.images.filter(
+			(image) => !image.element.isConnected || imageUrl(image.element) !== image.url
+		);
+		if (stale.length > 0) {
+			for (const image of stale) {
+				if (image.status.kind === 'working') this.connection.cancel(image.status.jobId);
+				this.resizes.unobserve(image.element);
+			}
+			this.images = this.images.filter((image) => !stale.includes(image));
+			if (this.autoTranslate) this.observeImages();
+		}
+		for (const image of this.shown) image.measure();
+	}
+
+	async translate(image: PageImage, force = false): Promise<void> {
+		if (!this.images.includes(image)) {
+			this.images = [...this.images, image];
+			this.resizes.observe(image.element);
+		}
+		const jobId = crypto.randomUUID();
+		image.status = { kind: 'working', jobId, progress: { kind: 'queued' } };
+		image.showOriginal = false;
+		const isCurrent = () => image.status.kind === 'working' && image.status.jobId === jobId;
+		let url: string;
+		try {
+			url = await transferableUrl(image.url);
+		} catch (error) {
+			image.status = {
+				kind: 'failed',
+				error: { code: 'image-unreadable', message: String(error) }
+			};
+			return;
+		}
+		await this.connection.translate(
+			jobId,
+			{
+				imageUrl: url,
+				pageUrl: location.href,
+				targetLanguage: this.settings.targetLanguage,
+				translator: this.settings.translator,
+				localModel: this.settings.localModel,
+				force
+			},
+			(response) => {
+				if (!isCurrent()) return;
+				if (response.kind === 'progress') {
+					image.status = { kind: 'working', jobId, progress: response.progress };
+					return;
+				}
+				if (response.kind === 'failed') {
+					image.status = { kind: 'failed', error: response.error };
+					this.pumpAutoTranslate();
+					return;
+				}
+				void decodePatches(response.result.patches).then((patches) => {
+					if (isCurrent()) image.status = { kind: 'done', page: response.result.page, patches };
+					this.pumpAutoTranslate();
+				});
+			}
+		);
+	}
+
+	private startAutoTranslate(): void {
+		this.observeImages();
+		this.mutations.observe(document.documentElement, { childList: true, subtree: true });
+	}
+
+	private stopAutoTranslate(): void {
+		this.mutations.disconnect();
+		this.intersections.disconnect();
+		this.visible.clear();
+	}
+
+	private observeImages(): void {
+		for (const element of document.images) {
+			this.intersections.observe(element);
+			if (!element.complete)
+				element.addEventListener('load', () => this.pumpAutoTranslate(), { once: true });
+		}
+	}
+
+	private onIntersect(entries: IntersectionObserverEntry[]): void {
+		for (const entry of entries) {
+			if (!(entry.target instanceof HTMLImageElement)) continue;
+			if (entry.isIntersecting) this.visible.add(entry.target);
+			else this.visible.delete(entry.target);
+		}
+		this.pumpAutoTranslate();
+	}
+
+	/** Starts jobs for visible, untranslated pages in document order, a few at a time. */
+	private pumpAutoTranslate(): void {
+		if (!this.autoTranslate) return;
+		let working = this.images.filter((image) => image.status.kind === 'working').length;
+		const candidates = [...this.visible].sort((a, b) =>
+			a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+		);
+		for (const element of candidates) {
+			if (working >= AUTO_CONCURRENCY) return;
+			if (!isMangaPage(element)) continue;
+			const image = this.imageFor(element);
+			if (image.status.kind !== 'idle') continue;
+			working += 1;
+			void this.translate(image);
+		}
+	}
+}
