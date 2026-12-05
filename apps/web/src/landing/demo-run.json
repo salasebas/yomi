@@ -1,0 +1,279 @@
+{
+	"title": "Tojime no Siora, page 4",
+	"credit": {
+		"name": "OpenMantra dataset",
+		"by": "Mantra Inc. and the original authors",
+		"license": "CC BY-NC 4.0",
+		"licenseUrl": "https://creativecommons.org/licenses/by-nc/4.0/",
+		"source": "https://github.com/mantra-inc/open-mantra-dataset"
+	},
+	"width": 830,
+	"height": 1170,
+	"original": "/samples/ja/openmantra-tojime_no_siora-004.jpg",
+	"cleaned": "/landing/openmantra-tojime_no_siora-004-en-cleaned.webp",
+	"translated": {
+		"en": "/landing/openmantra-tojime_no_siora-004-en.webp",
+		"es": "/landing/openmantra-tojime_no_siora-004-es.webp"
+	},
+	"seconds": {
+		"en": 15.9,
+		"es": 18.8
+	},
+	"regions": [
+		{
+			"texts": [
+				{
+					"x1": 613,
+					"y1": 40,
+					"x2": 741,
+					"y2": 268
+				}
+			],
+			"source": "マフィア舐めんのも大概にしやがれ",
+			"translation": {
+				"en": "You're not going to be able to handle that, are you?",
+				"es": "¡No te atrevas a mirar a los ojos de un mafioso!"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 211,
+					"y1": 137,
+					"x2": 253,
+					"y2": 213
+				}
+			],
+			"source": "あっ",
+			"translation": {
+				"en": "Ah!",
+				"es": "¡Ah!"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 47,
+					"y1": 59,
+					"x2": 149,
+					"y2": 242
+				}
+			],
+			"source": "閉じ眼が用心棒だ?",
+			"translation": {
+				"en": "Is it the closed eye that's the guardian?",
+				"es": "¿Es un guardia de vigilancia?"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 635,
+					"y1": 468,
+					"x2": 749,
+					"y2": 626
+				}
+			],
+			"source": "腰の銃でイかれた脳みそぶちまけてみるか?",
+			"translation": {
+				"en": "I'll spray my brain out with the gun at my waist!",
+				"es": "¡Me dispararé con el revólver en la cadera y lo dejaré en un montón!"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 596,
+					"y1": 539,
+					"x2": 625,
+					"y2": 596
+				}
+			],
+			"source": "あ?",
+			"translation": {
+				"en": "Ah?",
+				"es": "Ah?"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 488,
+					"y1": 519,
+					"x2": 536,
+					"y2": 588
+				}
+			],
+			"source": "あ、あの...",
+			"translation": {
+				"en": "Ah, that...",
+				"es": "Ah, ese..."
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 334,
+					"y1": 467,
+					"x2": 423,
+					"y2": 630
+				}
+			],
+			"source": "ちょっとやめてよ!こんなとこで!",
+			"translation": {
+				"en": "Please stop! Here!",
+				"es": "¡Por favor, ¡no hagas eso aquí!"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 268,
+					"y1": 475,
+					"x2": 298,
+					"y2": 543
+				}
+			],
+			"source": "...",
+			"translation": {
+				"en": "...",
+				"es": "..."
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 96,
+					"y1": 591,
+					"x2": 127,
+					"y2": 651
+				}
+			],
+			"source": "ん?",
+			"translation": {
+				"en": "N?",
+				"es": "¿Qué?"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 675,
+					"y1": 730,
+					"x2": 745,
+					"y2": 861
+				}
+			],
+			"source": "お前もしかして",
+			"translation": {
+				"en": "You, maybe?",
+				"es": "¿Tú también..."
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 495,
+					"y1": 764,
+					"x2": 549,
+					"y2": 873
+				}
+			],
+			"source": "女か?",
+			"translation": {
+				"en": "A woman?",
+				"es": "¿Eres una mujer?"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 204,
+					"y1": 729,
+					"x2": 265,
+					"y2": 854
+				}
+			],
+			"source": "面見せてみろ",
+			"translation": {
+				"en": "Show me your face",
+				"es": "¡Muestra tu cara!"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 147,
+					"y1": 779,
+					"x2": 173,
+					"y2": 827
+				}
+			],
+			"source": "えっ",
+			"translation": {
+				"en": "Eh!",
+				"es": "¡Eh!"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 27,
+					"y1": 735,
+					"x2": 119,
+					"y2": 896
+				}
+			],
+			"source": "閉じ眼でも器量が良けりゃ買い手は...",
+			"translation": {
+				"en": "Even with closed eyes, if you have good capacity...",
+				"es": "¡Incluso con los ojos cerrados, si tienes un buen carácter, ¡habrá compradores..."
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 471,
+					"y1": 959,
+					"x2": 553,
+					"y2": 1125
+				}
+			],
+			"source": "えっはい...そうですけど..",
+			"translation": {
+				"en": "Eh, yes... That's it...",
+				"es": "¡Eh, sí... ¡así es!"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 301,
+					"y1": 984,
+					"x2": 339,
+					"y2": 1060
+				}
+			],
+			"source": "ほぉ",
+			"translation": {
+				"en": "Hoo!",
+				"es": "¡Haa!"
+			}
+		},
+		{
+			"texts": [
+				{
+					"x1": 41,
+					"y1": 960,
+					"x2": 98,
+					"y2": 1101
+				}
+			],
+			"source": "やっちょっと...!",
+			"translation": {
+				"en": "A bit...!",
+				"es": "¡Un momento...!"
+			}
+		}
+	]
+}
