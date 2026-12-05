@@ -6,7 +6,8 @@
 	"sideEffects": false,
 	"exports": {
 		".": "./src/index.ts",
-		"./model-libraries": "./src/translation/model-libraries.ts"
+		"./model-libraries": "./src/translation/model-libraries.ts",
+		"./model-library-files": "./src/translation/model-library-files.ts"
 	},
 	"scripts": {
 		"check": "tsc --noEmit",

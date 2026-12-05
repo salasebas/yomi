@@ -4,7 +4,6 @@ import EmbedCase from '../components/playground/EmbedCase.astro';
 import InPageReader from '../components/playground/InPageReader.svelte';
 import PlaygroundFilters from '../components/playground/PlaygroundFilters.svelte';
 import SampleFigure from '../components/playground/SampleFigure.astro';
-import SetupSteps from '../components/playground/SetupSteps.svelte';
 import Layout from '../layouts/Layout.astro';
 import {
 	CHAPTERS,
@@ -26,14 +25,10 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 			<div class="flex items-start justify-between gap-4">
 				<div class="flex max-w-prose flex-col gap-3">
 					<h1 class="text-3xl font-semibold tracking-tight">Yomi playground</h1>
-					<p class="text-muted-foreground">
-						Manga pages at different sizes and qualities, embedded the ways sites embed them. Load the extension,
-						or run Yomi in this page, then hover over a page and press Translate.
-					</p>
+					<p class="text-muted-foreground">Hover over a page and press Translate.</p>
 				</div>
 				<ModeToggle client:load />
 			</div>
-			<SetupSteps />
 			<InPageReader client:load />
 		</header>
 
@@ -182,20 +177,24 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 						/>
 					</EmbedCase>
 
-					<EmbedCase
-						id="cross-origin"
-						series="tojime_no_siora"
-						title="Another origin"
-						expect="Loaded from localhost or 127.0.0.1, whichever this page is not."
-					>
-						<img
-							data-cross-origin-src={page('tojime_no_siora-007')}
-							width="830"
-							height="1170"
-							alt="Tojime no Siora, page 7, from another origin"
-							class="h-auto w-full rounded-lg border"
-						/>
-					</EmbedCase>
+					{
+						import.meta.env.DEV && (
+							<EmbedCase
+								id="cross-origin"
+								series="tojime_no_siora"
+								title="Another origin"
+								expect="Loaded from localhost or 127.0.0.1, whichever this page is not."
+							>
+								<img
+									data-cross-origin-src={page('tojime_no_siora-007')}
+									width="830"
+									height="1170"
+									alt="Tojime no Siora, page 7, from another origin"
+									class="h-auto w-full rounded-lg border"
+								/>
+							</EmbedCase>
+						)
+					}
 
 					<EmbedCase
 						id="late"

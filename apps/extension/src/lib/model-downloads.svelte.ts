@@ -1,4 +1,5 @@
 import type { DownloadProgress } from '@yomi/engine';
+import type { ModelDownloads } from '@yomi/reader';
 import { SvelteMap } from 'svelte/reactivity';
 import type { Browser } from 'wxt/browser';
 import { ensureOffscreen, MODELS_PORT, type ModelsRequest, type ModelsResponse } from './messages';
@@ -9,7 +10,7 @@ type Port = Browser.runtime.Port;
  * Model downloads as the offscreen document runs them. They keep going when this page closes,
  * and a page that opens mid-download picks up where each one is.
  */
-export class ModelDownloads {
+export class OffscreenDownloads implements ModelDownloads {
 	readonly #progress = new SvelteMap<string, DownloadProgress>();
 	readonly #errors = new SvelteMap<string, string>();
 	#port: Promise<Port> | undefined;
@@ -20,7 +21,6 @@ export class ModelDownloads {
 		);
 	}
 
-	/** The bytes held so far, while the model downloads. */
 	progress(modelId: string): DownloadProgress | undefined {
 		return this.#progress.get(modelId);
 	}
@@ -29,7 +29,6 @@ export class ModelDownloads {
 		return this.#errors.get(modelId);
 	}
 
-	/** Starts the download, or joins the one running; `from` shows until the first report. */
 	async download(modelId: string, from: DownloadProgress): Promise<void> {
 		this.#errors.delete(modelId);
 		this.#progress.set(modelId, from);
