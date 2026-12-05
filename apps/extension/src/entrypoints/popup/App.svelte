@@ -5,9 +5,14 @@
 	import { Switch } from '@yomi/svelte-ui/components/switch';
 	import { ModeWatcher } from 'mode-watcher';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
+	import type { ModelDownloads } from '@/lib/model-downloads.svelte';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 
-	let { settings, site }: { settings: SettingsState; site: string | undefined } = $props();
+	let {
+		settings,
+		downloads,
+		site
+	}: { settings: SettingsState; downloads: ModelDownloads; site: string | undefined } = $props();
 
 	const autoTranslate = $derived(
 		site !== undefined && settings.current.autoTranslateSites.includes(site)
@@ -36,7 +41,7 @@
 	</header>
 
 	<Field.Group>
-		<TranslatorFields {settings} />
+		<TranslatorFields {settings} {downloads} />
 
 		<Field.Separator />
 

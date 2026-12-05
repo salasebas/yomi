@@ -11,6 +11,8 @@
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Item from '@yomi/svelte-ui/components/item';
 	import { Progress } from '@yomi/svelte-ui/components/progress';
+	import { Spinner } from '@yomi/svelte-ui/components/spinner';
+	import { percent } from '../format';
 
 	let { target }: { target: TargetLanguage } = $props();
 
@@ -18,12 +20,24 @@
 	let progress = $state<DownloadProgress | undefined>();
 	let error = $state<string | undefined>();
 
-	$effect(() => {
-		const language = target;
-		availability = undefined;
+	const POLL_MS = 1000;
+
+	function check(language: TargetLanguage): void {
 		void chromeTranslatorAvailability(language).then((value) => {
 			if (language === target) availability = value;
 		});
+	}
+
+	$effect(() => {
+		availability = undefined;
+		check(target);
+	});
+
+	$effect(() => {
+		if (availability !== 'downloading' || progress) return;
+		const language = target;
+		const timer = setInterval(() => check(language), POLL_MS);
+		return () => clearInterval(timer);
 	});
 
 	const description = $derived.by(() => {
@@ -76,10 +90,12 @@
 	<Item.Actions>
 		{#if availability === 'available'}
 			<Badge variant="secondary">Ready</Badge>
-		{:else if availability === 'downloadable' || availability === 'downloading'}
-			<Button variant="outline" size="sm" disabled={progress !== undefined} onclick={download}
-				>Download</Button
-			>
+		{:else if progress}
+			<Badge variant="secondary">{percent(progress.loaded, progress.total)}%</Badge>
+		{:else if availability === 'downloading'}
+			<Spinner aria-label="Downloading" />
+		{:else if availability === 'downloadable'}
+			<Button variant="outline" size="sm" onclick={download}>Download</Button>
 		{/if}
 	</Item.Actions>
 </Item.Root>

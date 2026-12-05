@@ -45,6 +45,8 @@ Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`,
 | Popup              | The target language, the translator and the switch for the current site.                                       |
 | Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
 
+Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and resumes from the first missing one.
+
 The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
 
 ## Models
@@ -132,7 +134,7 @@ The playground at `/playground` in `apps/web` holds the test pages: published Ja
 
 Unless a point says otherwise, each run loaded the built extension into Chrome for Testing with Playwright and translated into Spanish with Qwen3 4B.
 
-- **WebGPU and the Translator API in the offscreen document.** WebGPU is available there. `Translator` exists in the offscreen document, but Chrome for Testing cannot download a language pack, so the Chrome translator path still needs a run in Google Chrome.
+- **WebGPU and the Translator API in the offscreen document.** WebGPU is available there. `Translator` exists in the offscreen document, but Chrome for Testing cannot download a language pack. In Google Chrome, with the Japanese to Spanish pack installed, the Chrome translator translated a playground page.
 - **OCR.** On the tested page, manga-ocr read 16 of 17 texts exactly as OpenMantra's reference, with every backend combination.
 - **MI-GAN against `mayocream/lama-manga-onnx`.** On the text crops of 20 real pages, MI-GAN left cleaner fills, ran 13 times faster on the CPU and is 7 times smaller (27 MB against 198 MB).
 - **The mask.** Otsu's minority side is good enough inside bubbles and over plain backgrounds. It fails on outlined title lettering over textured art, where the outline and the fill fall on different sides. `comic-text-detector` (GPL-3.0, pixel mask) would fix that case and is the next step if it matters.
@@ -142,6 +144,5 @@ Unless a point says otherwise, each run loaded the built extension into Chrome f
 
 ## Open decisions
 
-- The Chrome translator in Google Chrome: downloading the Japanese language pack from the options page and translating in the offscreen document.
 - Whether to offer Qwen3 8B instead of Qwen3 4B. Both get many bubbles wrong.
 - Detecting the source language automatically, once #4 adds a second one.

@@ -3,12 +3,13 @@
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import { ModeWatcher } from 'mode-watcher';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
+	import type { ModelDownloads } from '@/lib/model-downloads.svelte';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import SitesCard from './SitesCard.svelte';
 	import StorageCard from './StorageCard.svelte';
 	import Welcome from './Welcome.svelte';
 
-	let { settings }: { settings: SettingsState } = $props();
+	let { settings, downloads }: { settings: SettingsState; downloads: ModelDownloads } = $props();
 </script>
 
 <ModeWatcher />
@@ -31,11 +32,11 @@
 		</Card.Header>
 		<Card.Content>
 			<Field.Group>
-				<TranslatorFields {settings} />
+				<TranslatorFields {settings} {downloads} />
 			</Field.Group>
 		</Card.Content>
 	</Card.Root>
 
 	<SitesCard {settings} />
-	<StorageCard />
+	<StorageCard {downloads} />
 </main>

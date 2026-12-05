@@ -89,15 +89,52 @@ export async function downloadedBytes(model: ModelDefinition): Promise<number> {
 	return bytes;
 }
 
-const downloads = new Map<string, Promise<void>>();
+/** A download that is running, with the bytes it holds so far. */
+export interface ModelDownload {
+	readonly modelId: string;
+	readonly progress: DownloadProgress;
+}
+
+export type DownloadEvent =
+	| { readonly kind: 'progress'; readonly modelId: string; readonly progress: DownloadProgress }
+	| { readonly kind: 'done'; readonly modelId: string }
+	| { readonly kind: 'failed'; readonly modelId: string; readonly message: string };
+
+interface RunningDownload {
+	readonly finished: Promise<void>;
+	progress: DownloadProgress;
+}
+
+const downloads = new Map<string, RunningDownload>();
 const listeners = new Map<string, Set<ProgressListener>>();
+const watchers = new Set<(event: DownloadEvent) => void>();
+
+function emit(event: DownloadEvent): void {
+	for (const watcher of watchers) watcher(event);
+}
+
+function reportProgress(modelId: string, progress: DownloadProgress): void {
+	const running = downloads.get(modelId);
+	if (running) running.progress = progress;
+	for (const listener of listeners.get(modelId) ?? []) listener(progress);
+	emit({ kind: 'progress', modelId, progress });
+}
+
+/** The downloads running now, so a page that opens mid-download can show where each one is. */
+export function runningDownloads(): ModelDownload[] {
+	return Array.from(downloads, ([modelId, { progress }]) => ({ modelId, progress }));
+}
+
+/** Calls `watcher` for the progress, end and failure of every download; returns the unsubscribe. */
+export function watchDownloads(watcher: (event: DownloadEvent) => void): () => void {
+	watchers.add(watcher);
+	return () => watchers.delete(watcher);
+}
 
 async function runDownload(model: ModelDefinition, signal?: AbortSignal): Promise<void> {
 	const total = modelSize(model);
 	let loaded = await downloadedBytes(model);
-	const report = () => {
-		for (const listener of listeners.get(model.id) ?? []) listener({ loaded, total });
-	};
+	const report = () => reportProgress(model.id, { loaded, total });
 	report();
 	for (const file of model.files) {
 		if (await isCached(file)) continue;
@@ -141,12 +178,22 @@ export async function downloadModel(
 		listeners.set(model.id, set);
 	}
 	try {
-		let download = downloads.get(model.id);
-		if (!download) {
-			download = runDownload(model, signal).finally(() => downloads.delete(model.id));
-			downloads.set(model.id, download);
+		let running = downloads.get(model.id);
+		if (!running) {
+			const finished = runDownload(model, signal)
+				.finally(() => downloads.delete(model.id))
+				.then(
+					() => emit({ kind: 'done', modelId: model.id }),
+					(error: unknown) => {
+						const message = error instanceof Error ? error.message : String(error);
+						emit({ kind: 'failed', modelId: model.id, message });
+						throw error;
+					}
+				);
+			running = { finished, progress: { loaded: 0, total: modelSize(model) } };
+			downloads.set(model.id, running);
 		}
-		await download;
+		await running.finished;
 	} finally {
 		if (onProgress) listeners.get(model.id)?.delete(onProgress);
 	}

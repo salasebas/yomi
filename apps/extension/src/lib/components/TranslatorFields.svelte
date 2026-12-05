@@ -8,12 +8,13 @@
 	} from '@yomi/engine';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as NativeSelect from '@yomi/svelte-ui/components/native-select';
+	import type { ModelDownloads } from '../model-downloads.svelte';
 	import type { SettingsState } from '../settings-state.svelte';
 	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '../settings';
 	import ChromeLanguagePack from './ChromeLanguagePack.svelte';
 	import ModelRow from './ModelRow.svelte';
 
-	let { settings }: { settings: SettingsState } = $props();
+	let { settings, downloads }: { settings: SettingsState; downloads: ModelDownloads } = $props();
 
 	const current = $derived(settings.current);
 	const localModel = $derived(findLocalModel(current.localModel));
@@ -73,5 +74,5 @@
 {#if current.translator === 'chrome'}
 	<ChromeLanguagePack target={current.targetLanguage} />
 {:else if localModel}
-	<ModelRow model={localModel} />
+	<ModelRow model={localModel} {downloads} />
 {/if}
