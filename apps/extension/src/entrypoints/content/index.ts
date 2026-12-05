@@ -1,6 +1,6 @@
 import { Reader } from '@yomi/reader';
 import { mount, unmount } from 'svelte';
-import { loadSettings, readerSettings, watchSettings } from '@/lib/settings';
+import { loadSettings, readerSettings, watchSettings, type Settings } from '@/lib/settings';
 import App from './App.svelte';
 import { OffscreenConnection } from './connection';
 import '@/lib/styles.css';
@@ -9,30 +9,51 @@ export default defineContentScript({
 	matches: ['<all_urls>'],
 	cssInjectionMode: 'ui',
 	async main(ctx) {
-		const settings = await loadSettings();
-		const reader = new Reader(
-			new OffscreenConnection(),
-			readerSettings(settings, location.hostname)
-		);
+		let settings: Settings;
 		const ui = await createShadowRootUi(ctx, {
 			name: 'yomi-reader',
 			position: 'overlay',
 			zIndex: 2147483647,
 			anchor: 'html',
 			append: 'first',
-			onMount: (container) => mount(App, { target: container, props: { reader } }),
-			onRemove: (app) => {
-				if (app) void unmount(app);
+			onMount(container) {
+				const connection = new OffscreenConnection();
+				const reader = new Reader(connection, readerSettings(settings, location.hostname));
+				const app = mount(App, { target: container, props: { reader } });
+				const stop = reader.start();
+				return {
+					reader,
+					dispose() {
+						stop();
+						connection.disconnect();
+						void unmount(app);
+					}
+				};
+			},
+			onRemove(session) {
+				session?.dispose();
 			}
 		});
-		ui.mount();
-		const stop = reader.start();
-		const unwatch = watchSettings((next) =>
-			reader.updateSettings(readerSettings(next, location.hostname))
-		);
-		ctx.onInvalidated(() => {
-			stop();
-			unwatch();
+		if (ctx.isInvalid) return;
+
+		function applySettings(next: Settings): void {
+			settings = next;
+			if (!settings.enabled) {
+				if (ui.mounted) ui.remove();
+			} else if (ui.mounted) {
+				ui.mounted.reader.updateSettings(readerSettings(settings, location.hostname));
+			} else {
+				ui.mount();
+			}
+		}
+
+		let receivedUpdate = false;
+		const unwatch = watchSettings((next) => {
+			receivedUpdate = true;
+			applySettings(next);
 		});
+		ctx.onInvalidated(unwatch);
+		const initial = await loadSettings();
+		if (!ctx.isInvalid && !receivedUpdate) applySettings(initial);
 	}
 });

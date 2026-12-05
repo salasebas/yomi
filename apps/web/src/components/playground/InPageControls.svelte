@@ -37,15 +37,26 @@
 	});
 
 	onMount(() => {
-		extensionActive = document.querySelector('yomi-reader') !== null;
-		if (extensionActive) return;
-		void detectExecutionProvider().then((provider) => (webGpu = provider === 'webgpu'));
-		const started = startInPageReader(
-			untrack(() => settings),
-			onShowSettings
-		);
-		session = started;
-		return () => started.stop();
+		const updateReader = () => {
+			extensionActive = document.documentElement.querySelector(':scope > yomi-reader') !== null;
+			if (extensionActive) {
+				session?.stop();
+				session = undefined;
+			} else if (!session) {
+				void detectExecutionProvider().then((provider) => (webGpu = provider === 'webgpu'));
+				session = startInPageReader(
+					untrack(() => settings),
+					onShowSettings
+				);
+			}
+		};
+		const observer = new MutationObserver(updateReader);
+		observer.observe(document.documentElement, { childList: true });
+		updateReader();
+		return () => {
+			observer.disconnect();
+			session?.stop();
+		};
 	});
 
 	$effect(() => {
@@ -69,8 +80,8 @@
 		<TriangleAlertIcon />
 		<Alert.Title>The Yomi extension runs on this page</Alert.Title>
 		<Alert.Description>
-			Use its Translate button on each page. To try Yomi here instead, turn off the extension in
-			chrome://extensions and reload.
+			Use its Translate button on each page. To try the Playground's reader, turn off Yomi from its
+			toolbar popup.
 		</Alert.Description>
 	</Alert.Root>
 {:else}
