@@ -56,7 +56,8 @@ export default defineConfig([
 					message: 'Use the matching component from @yomi/svelte-ui.'
 				}
 			],
-			'yomi/component-limits': ['error', limits]
+			'yomi/component-limits': ['error', limits],
+			'yomi/no-primitive-padding': ['error', { from: '@yomi/svelte-ui/components/' }]
 		}
 	},
 	{
