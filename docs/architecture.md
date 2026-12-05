@@ -157,6 +157,77 @@ Unless a point says otherwise, each run loaded the built extension into Chrome f
 - **The reader in the playground.** In headless Chromium, with a stand-in for Chrome's translator, the in-page reader translated a published page in 23 s, model downloads included. Turning the switch off and on while two pages were translating left every page translated.
 - **Every playground case** translated end to end. A full page takes 12 to 31 seconds with Qwen3 4B: detection about 0.2 s, reading 2 to 6 s, translation 7 to 26 s, and text removal 2 to 7 s alongside the translation. The three-page strip took 45 s. Translation is the slow step.
 
+### What to measure first for page latency
+
+The [translation benchmark](../apps/web/tests/README.md#measure-translation-latency) runs five playground images from Japanese to Spanish through `JobRunner`. It measures the first image with cold sessions, then runs the five images with warm sessions. The total includes fetching and decoding the image, model initialization when needed, storing the result, and encoding PNG patches. The benchmark reports `yomi:detect`, `yomi:read`, `yomi:translate`, and `yomi:clean` separately. Detection and OCR initialize their models before their stage timers start. Mask generation runs inside `yomi:clean`. Translation and cleaning overlap, so their durations cannot be added to get the total.
+
+#### Playground baseline
+
+Measured in Google Chrome 158.0.8127.108 on an Apple M5 Pro with 48 GB of memory. The benchmark used WebGPU and single-threaded WASM. Model weights and Chrome's language pack were already on disk. Times are in seconds.
+
+| Chrome fixture                     | State | Bubbles | Detect |  Read | Translate | Clean | Total |
+| ---------------------------------- | ----- | ------: | -----: | ----: | --------: | ----: | ----: |
+| Tojime 004                         | Cold  |      17 |   0.58 | 10.34 |      0.27 |  1.74 | 13.43 |
+| Tojime 004                         | Warm  |      17 |   0.52 |  9.56 |      0.13 |  1.07 | 11.16 |
+| Tojime 007                         | Warm  |      17 |   0.51 | 12.82 |      0.15 |  1.21 | 14.57 |
+| Balloon Dream 009                  | Warm  |      17 |   0.53 | 16.28 |      0.15 |  1.20 | 18.04 |
+| Tencho Isoro 020 (JPEG quality 12) | Warm  |      13 |   0.54 |  6.51 |      0.11 |  0.67 |  7.74 |
+| Tojime 009–011 (strip)             | Warm  |      27 |   1.54 | 20.18 |      0.24 |  1.86 | 23.63 |
+
+Chrome finished the six passes in 88.57 seconds. The median of 91 warm bubble calls was 8.0 ms (1.8–20.8 ms). Creating the first translator session took 148 ms. OCR accounted for 84–90% of each warm page's total.
+
+A separate test used the five OCR outputs and one initialized Chrome translator. Each page ran four pairs of trials in alternating order. Queuing per-bubble calls with `Promise.all` returned identical text and saved a median of 3.1 ms per page (0.5–8.6 ms). Chrome processes the requests sequentially. Joining the bubbles in one call would also need to preserve every boundary and its meaning. [Chrome Translator API](https://developer.chrome.com/docs/ai/translator-api#sequential_translations)
+
+| Qwen3 4B fixture                   | State | Bubbles | Detect |  Read | Translate | Clean | Total |
+| ---------------------------------- | ----- | ------: | -----: | ----: | --------: | ----: | ----: |
+| Tojime 004                         | Cold  |      17 |   0.52 | 10.22 |     14.59 |  3.99 | 28.60 |
+| Tojime 004                         | Warm  |      17 |   0.56 | 10.61 |     10.65 |  2.47 | 21.88 |
+| Tojime 007                         | Warm  |      17 |   0.53 | 13.50 |      9.06 |  3.73 | 23.14 |
+| Balloon Dream 009                  | Warm  |      17 |   0.52 | 15.82 |     11.64 |  2.17 | 28.03 |
+| Tencho Isoro 020 (JPEG quality 12) | Warm  |      13 |   0.53 |  6.24 |      8.07 |  1.38 | 14.87 |
+| Tojime 009–011 (strip)             | Warm  |      27 |   1.54 | 19.02 |     15.37 |  4.24 | 35.98 |
+
+Qwen finished the six passes in 152.49 seconds. OCR and translation each took longer than the other on different pages. Translation and cleaning ran alongside each other, and translation took longer on all five warm pages.
+
+For each warm run, subtract detection, OCR, and the longer of translation and cleaning from the job total. This bounds the time outside those four stages to at most 36 ms for Chrome and 53 ms for Qwen. The bound includes fetching and decoding these local fixtures, storing results, and encoding patches. An image fetched over the network can take longer. The job total ends before the reader decodes and draws the patches.
+
+The playground reader also drew both cached translations of Tojime 004 with the font already loaded. From the first PNG decode to the last canvas text draw, it took 4.6 ms for Chrome's result and 2.9 ms for Qwen's result. Each had 17 patches. The canvas timing ends before browser compositing and covers one page per translator.
+
+#### Measured optimization trials
+
+The OCR decoder keeps the original batch for its first 24 steps. After that, it removes finished crops and compacts the existing encoder buffer. Each crop keeps its position in the returned text array.
+
+The table compares warm jobs with Chrome's translator on the same Mac and Chrome configuration as the baseline. Times are in seconds.
+
+| Fixture                            | OCR before | OCR after | Job before | Job after |
+| ---------------------------------- | ---------: | --------: | ---------: | --------: |
+| Tojime 004                         |      10.31 |     11.67 |      12.04 |     13.88 |
+| Tojime 007                         |      13.31 |     13.72 |      15.05 |     15.89 |
+| Balloon Dream 009                  |      16.06 |     14.30 |      17.75 |     16.33 |
+| Tencho Isoro 020 (JPEG quality 12) |       6.61 |      7.01 |       7.88 |      8.46 |
+| Tojime 009–011 (strip)             |      22.77 |     18.16 |      27.07 |     22.31 |
+
+The full run went from 92.55 to 91.92 seconds. The cold job on Tojime 004 went from 12.76 to 15.04 seconds. A paired OCR run kept the encoder and decoder sessions fixed and alternated the order of the variants. On the strip, OCR fell from 22.14 to 18.34 seconds. On Tojime 004 and Tencho Isoro 020, OCR rose by 0.16 seconds each. The repeatable gain was on the strip.
+
+The five benchmark pages kept the same ordered regions and Japanese source. A noisy scan and a color manga page also matched at the crop level across 39 crops. Starting compaction at the first step cut OCR time by a median of 48.5% across the five pages. It also turned empty date boxes into a specific date in the bottom-left ad of the color page (`ppc-literacy01.jpg`). Keep that ad in OCR quality checks. The decoder's dynamic quantization uses extrema across its input tensor, so shrinking a batch can change the token scores of the remaining crops. [ONNX DynamicQuantizeLinear specification](https://onnx.ai/onnx/operators/onnx__DynamicQuantizeLinear.html)
+
+Three other candidates produced mixed timing results.
+
+| Stage     | Candidate                                            | Result                                                                                                                                                 |
+| --------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Detection | Enable the ONNX Runtime CPU arena and memory pattern | Detections matched in all 15 warm trials. The strip took 9.1% longer and the WASM heap grew from 106 to 127 MiB.                                       |
+| Cleaning  | Read each MI-GAN crop from the existing page buffer  | Patch boxes and RGBA bytes matched. The median change across five pages was 0.3% faster, with two pages taking longer.                                 |
+| Qwen3 4B  | Ask for compact one-line JSON                        | In four pairs with fixed inputs, context, and seed, total translation time rose from 58.0 to 59.8 seconds. Completion tokens rose from 1,695 to 1,773. |
+
+#### What to optimize
+
+- **manga-ocr.** Record decoder time by batch size and sequence length. Yomi batches up to 16 crops and uses `graphOptimizationLevel: 'all'`. The decoder still receives the full token prefix at every step. Test grouping crops by size or exporting a decoder that reuses its attention state. Check the OCR text and peak WASM heap. The current WebGPU encoder feeds a WASM decoder, which reads the output from CPU memory. [Pinned OCR exports](https://huggingface.co/onnx-community/manga-ocr-base-ONNX/tree/f9023406bb2f6b17df67bc4a327c56ecd20611f0/onnx) · [ONNX export with cached attention state](https://huggingface.co/docs/optimum-onnx/en/onnx/usage_guides/export_a_model#exporting-a-model-using-past-keysvalues-in-the-decoder) · [ONNX Runtime Web I/O binding](https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html#keep-tensor-data-on-gpu-io-binding)
+- **Qwen3 4B.** Compare completion tokens, prompt tokens, time to first token, retries, and whole-page latency. Start with the output generated for summary and glossary refreshes. Check that names stay consistent and every translation maps to its source bubble. WebLLM 0.2.89 resets the KV cache for Yomi's independent system and user prompts on each page. A repeated system prompt alone provides no cache reuse. [WebLLM request preparation](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1630-L1657) · [WebLLM completion metrics](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1112-L1160)
+- **Page scheduling.** Measure click-to-overlay and time until the next page is ready. The reader already queues up to two images against a 50% vertical margin, and jobs wait in submission order. Give the visible job priority before trying a single slot that reads the next page during translation. Keep Qwen requests and series context writes in order. Compare the visible page's latency and peak WASM and GPU memory before keeping any overlap. [Chrome offscreen documents](https://developer.chrome.com/docs/extensions/reference/api/offscreen) · [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
+- **Image work and rendering.** Trace image fetch and decode, mask creation, PNG encoding and decoding, and the font load and canvas draw in the reader. Moving image work to a worker also adds transfer overhead. Keep time to the first complete bubble separate from time to the full overlay when evaluating progressive drawing. [Chrome Performance panel](https://developer.chrome.com/docs/devtools/performance/reference) · [Transferable objects](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects)
+
+Run one experiment at a time. Compare repeated runs on the same hardware and check output against the fixtures. For changes that increase concurrency, record peak ONNX and xgrammar WASM heap sizes and GPU memory in the extension. The JavaScript heap does not capture those allocations. The xgrammar limit described above is 2 GB. Compare GPU use against the unchanged run and check for device loss on lower-memory hardware.
+
 ## Open decisions
 
 - Whether to offer Qwen3 8B instead of Qwen3 4B. Both get many bubbles wrong.

@@ -17,6 +17,7 @@ import {
 const INPUT_SIZE = 224;
 /** Boxes decoded together; a page rarely has more, and it bounds the memory of one run. */
 const BATCH_SIZE = 16;
+const FULL_BATCH_STEPS = 24;
 
 /** Japanese OCR for manga: a ViT encoder and a character decoder, decoded greedily. */
 export class MangaOcr {
@@ -67,36 +68,58 @@ export class MangaOcr {
 			pixel_values: new ort.Tensor('float32', input, [count, 3, INPUT_SIZE, INPUT_SIZE])
 		});
 		const hidden = encoded.last_hidden_state;
-		if (!hidden) throw new Error('manga-ocr encoder returned no hidden state');
+		if (!(hidden?.data instanceof Float32Array))
+			throw new Error('manga-ocr encoder returned no float32 hidden state');
+		const hiddenData = hidden.data;
+		const hiddenRowSize = hiddenData.length / count;
+		let encoderHiddenStates = hidden;
 
 		const sequences = boxes.map(() => [START_TOKEN]);
-		const finished = boxes.map(() => false);
-		for (let length = 1; length < MAX_TOKENS && finished.includes(false); length++) {
-			const ids = new BigInt64Array(count * length);
-			sequences.forEach((sequence, item) => {
+		let active = sequences;
+		for (let length = 1; length < MAX_TOKENS && active.length > 0; length++) {
+			const ids = new BigInt64Array(active.length * length);
+			active.forEach((sequence, item) => {
 				sequence.forEach((token, position) => (ids[item * length + position] = BigInt(token)));
 			});
 			const decoded = await this.decoder.run({
-				input_ids: new ort.Tensor('int64', ids, [count, length]),
-				encoder_hidden_states: hidden
+				input_ids: new ort.Tensor('int64', ids, [active.length, length]),
+				encoder_hidden_states: encoderHiddenStates
 			});
 			const logits = decoded.logits?.data;
 			if (!(logits instanceof Float32Array))
 				throw new Error('manga-ocr decoder returned no logits');
-			const vocabularySize = logits.length / (count * length);
-			sequences.forEach((sequence, item) => {
-				if (finished[item]) {
-					sequence.push(END_TOKEN);
-					return;
-				}
+			const vocabularySize = logits.length / (active.length * length);
+			const compact = length >= FULL_BATCH_STEPS;
+			const remaining: number[][] = [];
+			active.forEach((sequence, item) => {
 				const last = (item * length + length - 1) * vocabularySize;
-				const token = pickToken(
-					logits.subarray(last, last + vocabularySize),
-					bannedTokens(sequence)
-				);
+				const token =
+					sequence.at(-1) === END_TOKEN
+						? END_TOKEN
+						: pickToken(logits.subarray(last, last + vocabularySize), bannedTokens(sequence));
 				sequence.push(token);
-				if (token === END_TOKEN) finished[item] = true;
+				if (token === END_TOKEN) return;
+
+				const nextItem = remaining.length;
+				if (compact && nextItem !== item) {
+					hiddenData.copyWithin(
+						nextItem * hiddenRowSize,
+						item * hiddenRowSize,
+						(item + 1) * hiddenRowSize
+					);
+				}
+				remaining.push(sequence);
 			});
+			if (remaining.length === 0) break;
+			if (!compact) continue;
+			if (remaining.length < active.length) {
+				encoderHiddenStates = new ort.Tensor(
+					'float32',
+					hiddenData.subarray(0, remaining.length * hiddenRowSize),
+					[remaining.length, ...hidden.dims.slice(1)]
+				);
+			}
+			active = remaining;
 		}
 		return sequences.map((sequence) => decodeTokens(sequence, this.vocabulary));
 	}
