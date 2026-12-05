@@ -3,7 +3,7 @@
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
 	import ScanTextIcon from '@lucide/svelte/icons/scan-text';
-	import ModeToggle from '@yomi/svelte-ui/mode-toggle';
+	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { Badge } from '@yomi/svelte-ui/components/badge';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Card from '@yomi/svelte-ui/components/card';

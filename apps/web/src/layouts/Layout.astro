@@ -20,7 +20,7 @@ const { title } = Astro.props;
 		<script is:inline set:html={createInitialModeExpression()} />
 	</head>
 	<body>
-		<ModeWatcher client:load />
+		<ModeWatcher client:load synchronousModeChanges />
 		<slot />
 	</body>
 </html>

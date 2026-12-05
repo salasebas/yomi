@@ -9,7 +9,7 @@
 	"exports": {
 		"./styles.css": "./src/styles.css",
 		"./components/*": "./src/components/ui/*/index.ts",
-		"./mode-toggle": "./src/components/mode-toggle.svelte",
+		"./mode-toggle": "./src/components/mode-toggle/index.ts",
 		"./utils": "./src/utils.ts",
 		"./hooks/*": "./src/hooks/*.svelte.ts",
 		"./limits": "./limits.json"

@@ -3,6 +3,7 @@
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
+	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { ModeWatcher } from 'mode-watcher';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
 	import type { ModelDownloads } from '@/lib/model-downloads.svelte';
@@ -25,19 +26,22 @@
 	}
 </script>
 
-<ModeWatcher />
+<ModeWatcher synchronousModeChanges />
 
 <main class="flex w-80 flex-col gap-4 p-4">
 	<header class="flex items-center justify-between gap-2">
 		<h1 class="text-base font-semibold tracking-tight">Yomi</h1>
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			aria-label="Settings"
-			onclick={() => browser.runtime.openOptionsPage()}
-		>
-			<SettingsIcon />
-		</Button>
+		<div class="flex items-center gap-1">
+			<ModeToggle size="icon-sm" />
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				aria-label="Settings"
+				onclick={() => browser.runtime.openOptionsPage()}
+			>
+				<SettingsIcon />
+			</Button>
+		</div>
 	</header>
 
 	<Field.Group>
