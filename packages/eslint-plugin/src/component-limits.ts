@@ -1,5 +1,6 @@
 import type { Rule } from 'eslint';
 import type { AST } from 'svelte-eslint-parser';
+import { componentName } from './component-name.ts';
 
 type ComponentLimit = {
 	readonly maxTextLength?: number;
@@ -11,13 +12,6 @@ export type ComponentLimits = Readonly<Record<string, ComponentLimit>>;
 const DEFAULT_VARIANT = 'default';
 
 type SvelteNode = { readonly type: string; readonly parent?: SvelteNode | null };
-
-function componentName(name: AST.SvelteElement['name']): string {
-	if (name.type === 'SvelteMemberExpressionName') {
-		return `${componentName(name.object)}.${name.property.name}`;
-	}
-	return name.name;
-}
 
 function insideEachBlock(node: SvelteNode): boolean {
 	for (let parent = node.parent; parent; parent = parent.parent) {

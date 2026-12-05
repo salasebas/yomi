@@ -1,5 +1,6 @@
 import type { Rule } from 'eslint';
 import type { AST } from 'svelte-eslint-parser';
+import { componentName } from './component-name.ts';
 
 export type NoPrimitivePaddingOptions = {
 	/** Imports from module paths that start with this are primitives. */
@@ -52,13 +53,6 @@ function utility(token: string): string {
 
 function rootName(name: AST.SvelteElement['name']): string {
 	return name.type === 'SvelteMemberExpressionName' ? rootName(name.object) : name.name;
-}
-
-function componentName(name: AST.SvelteElement['name']): string {
-	if (name.type === 'SvelteMemberExpressionName') {
-		return `${componentName(name.object)}.${name.property.name}`;
-	}
-	return name.name;
 }
 
 const meta: Rule.RuleMetaData = {

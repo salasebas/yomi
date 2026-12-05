@@ -67,9 +67,11 @@
 					{LANGUAGE_NAMES[targetLanguage]}
 				</Select.Trigger>
 				<Select.Content>
-					{#each TARGET_LANGUAGES as language (language)}
-						<Select.Item value={language} label={LANGUAGE_NAMES[language]} />
-					{/each}
+					<Select.Group>
+						{#each TARGET_LANGUAGES as language (language)}
+							<Select.Item value={language} label={LANGUAGE_NAMES[language]} />
+						{/each}
+					</Select.Group>
 				</Select.Content>
 			</Select.Root>
 			<Field.Description>
