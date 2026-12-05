@@ -49,6 +49,11 @@ export function toJobError(error: unknown): JobError {
 type Report = (progress: JobProgress) => void;
 
 export interface JobRunnerOptions {
+	/** The document that can call Chrome's Window-only Translator API. */
+	readonly chromeTranslator?: {
+		readonly availability: typeof chromeTranslatorAvailability;
+		readonly translate: typeof translateWithChrome;
+	};
 	/**
 	 * Where the WebLLM library of a local model is served. Without it, a job that asks for a local
 	 * model fails.
@@ -154,7 +159,10 @@ export class JobRunner {
 	/** Checks that the chosen translator can run before any model works on the image. */
 	private async prepareTranslator(job: TranslateJob, report: Report): Promise<PageTranslate> {
 		if (job.translator === 'chrome') {
-			const availability = await chromeTranslatorAvailability(job.targetLanguage);
+			const chrome = this.options.chromeTranslator;
+			const availability = await (chrome?.availability ?? chromeTranslatorAvailability)(
+				job.targetLanguage
+			);
 			if (availability === 'unsupported' || availability === 'unavailable') {
 				throw new JobFailure(
 					'chrome-translator-unsupported',
@@ -167,7 +175,7 @@ export class JobRunner {
 					"Download Chrome's Japanese language pack in Yomi's settings."
 				);
 			}
-			return (texts) => translateWithChrome(texts, job.targetLanguage);
+			return (texts) => (chrome?.translate ?? translateWithChrome)(texts, job.targetLanguage);
 		}
 
 		const model = findLocalModel(job.localModel);

@@ -53,7 +53,7 @@ The content script and the offscreen document get their code from `packages/read
 
 ### The playground runs the reader without the extension
 
-The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` in the page, with a host that runs `JobRunner` in the page itself. It loads the engine in a chunk of its own after the page, and it stays off when the extension already runs on the page, so each page shows one Translate button. It differs from the extension in three ways:
+The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` and starts a dedicated Web Worker on the first translation. The worker runs `JobRunner`, so ONNX inference can run while the page responds to clicks and scrolling. The worker asks the page to translate bubble text when the user picks Chrome's translator because the [Translator API is only available in windows](https://developer.chrome.com/docs/ai/translator-api). The playground reader stays off when the extension already runs on the page. It differs from the extension in three ways:
 
 - The models and the saved translations go to the playground's own storage, apart from the extension's.
 - The page is not cross-origin isolated, so the WASM models run on one thread and a page takes longer.
