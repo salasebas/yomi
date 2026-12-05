@@ -27,3 +27,7 @@ Read `DESIGN.md` before changing any interface.
 
 - Models run in the offscreen document. The service worker only routes messages; the content script only finds images and renders.
 - Bundle every JavaScript and WASM file, including ONNX Runtime's `.wasm` and `.mjs` files and each WebLLM model library. Only model weights download at runtime.
+
+## Dev server
+
+Start the web app with `bunx astro dev --background` in `apps/web`, so it keeps running after your task ends. Check it with `bunx astro dev status` and stop it with `bunx astro dev stop`.
