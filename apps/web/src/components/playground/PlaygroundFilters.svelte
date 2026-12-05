@@ -3,6 +3,7 @@
 	import SearchXIcon from '@lucide/svelte/icons/search-x';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Empty from '@yomi/svelte-ui/components/empty';
+	import * as Select from '@yomi/svelte-ui/components/select';
 	import * as ToggleGroup from '@yomi/svelte-ui/components/toggle-group';
 	import { onMount } from 'svelte';
 	import {
@@ -96,67 +97,66 @@
 	bind:this={bar}
 	class="sticky inset-bs-0 z-10 full-width border-be bg-background/80 backdrop-blur-md"
 >
-	<div class="flex flex-col gap-2 pbs-2 pbe-2">
-		<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-			<div class="-m-1 flex min-w-0 overflow-fade-x p-1">
-				<ToggleGroup.Root
-					type="multiple"
-					variant="outline"
-					size="sm"
-					spacing={1}
-					aria-label="Groups"
-					bind:value={() => groups, (value) => change(() => (groups = value))}
-				>
-					{#each Object.entries(GROUPS) as [id, label] (id)}
-						<ToggleGroup.Item value={id}>{label}</ToggleGroup.Item>
-					{/each}
-				</ToggleGroup.Root>
-			</div>
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-2 pbs-2 pbe-2">
+		<div class="-m-1 flex min-w-0 flex-1 basis-96 overflow-fade-x p-1">
 			<ToggleGroup.Root
-				type="single"
+				type="multiple"
 				variant="outline"
 				size="sm"
-				aria-label="Language"
-				bind:value={() => language, (value) => change(() => setLanguage(value))}
+				spacing={1}
+				aria-label="Groups"
+				bind:value={() => groups, (value) => change(() => (groups = value))}
 			>
-				<ToggleGroup.Item value="all">All languages</ToggleGroup.Item>
-				{#each Object.entries(LANGUAGES) as [id, label] (id)}
+				{#each Object.entries(GROUPS) as [id, label] (id)}
 					<ToggleGroup.Item value={id}>{label}</ToggleGroup.Item>
 				{/each}
 			</ToggleGroup.Root>
 		</div>
-		<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-			<div class="-m-1 flex min-w-0 flex-1 basis-80 overflow-fade-x p-1">
-				<ToggleGroup.Root
-					type="single"
-					variant="outline"
-					size="sm"
-					spacing={1}
-					aria-label="Series"
-					bind:value={() => series, (value) => change(() => (series = value || 'all'))}
-				>
-					<ToggleGroup.Item value="all">All series</ToggleGroup.Item>
-					{#each seriesInLanguage as id (id)}
-						<ToggleGroup.Item value={id}>{SERIES[id]}</ToggleGroup.Item>
+		<div class="flex items-center gap-2">
+			<Select.Root
+				type="single"
+				bind:value={() => language, (value) => change(() => setLanguage(value))}
+			>
+				<Select.Trigger size="sm" aria-label="Language">
+					{filters.language === 'all' ? 'All languages' : LANGUAGES[filters.language]}
+				</Select.Trigger>
+				<Select.Content>
+					<Select.Item value="all" label="All languages" />
+					{#each Object.entries(LANGUAGES) as [id, label] (id)}
+						<Select.Item value={id} {label} />
 					{/each}
-				</ToggleGroup.Root>
-			</div>
-			<div class="ms-auto flex items-center gap-2">
-				{#if mounted}
-					<p class="text-sm text-muted-foreground tabular-nums" aria-live="polite">
-						{visible} of {figures.length} shown
-					</p>
-				{/if}
-				<Button
-					variant="ghost"
-					size="sm"
-					disabled={!isFiltered(filters)}
-					onclick={() => change(() => show(NO_FILTERS))}
-				>
-					<RotateCcwIcon data-icon="inline-start" />
-					Reset
-				</Button>
-			</div>
+				</Select.Content>
+			</Select.Root>
+			<Select.Root
+				type="single"
+				bind:value={() => series, (value) => change(() => (series = value))}
+			>
+				<Select.Trigger size="sm" aria-label="Series">
+					{filters.series === 'all' ? 'All series' : SERIES[filters.series]}
+				</Select.Trigger>
+				<Select.Content>
+					<Select.Item value="all" label="All series" />
+					{#each seriesInLanguage as id (id)}
+						<Select.Item value={id} label={SERIES[id]} />
+					{/each}
+				</Select.Content>
+			</Select.Root>
+		</div>
+		<div class="ms-auto flex items-center gap-2">
+			{#if mounted}
+				<p class="text-sm text-muted-foreground tabular-nums" aria-live="polite">
+					{visible} of {figures.length} shown
+				</p>
+			{/if}
+			<Button
+				variant="ghost"
+				size="sm"
+				disabled={!isFiltered(filters)}
+				onclick={() => change(() => show(NO_FILTERS))}
+			>
+				<RotateCcwIcon data-icon="inline-start" />
+				Reset
+			</Button>
 		</div>
 	</div>
 </div>

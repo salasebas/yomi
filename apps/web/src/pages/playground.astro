@@ -5,7 +5,16 @@ import PlaygroundFilters from '../components/playground/PlaygroundFilters.svelte
 import SampleFigure from '../components/playground/SampleFigure.astro';
 import SetupSteps from '../components/playground/SetupSteps.svelte';
 import Layout from '../layouts/Layout.astro';
-import { CHAPTERS, CREDITS, DEGRADED, HORIZONTAL, OTHER_LANGUAGES, PUBLISHED, SERIES } from '../playground/samples';
+import {
+	CHAPTERS,
+	COLOR,
+	CREDITS,
+	DEGRADED,
+	HORIZONTAL,
+	OTHER_LANGUAGES,
+	PUBLISHED,
+	SERIES
+} from '../playground/samples';
 
 const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 ---
@@ -59,6 +68,18 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 						</div>
 					))
 				}
+			</section>
+
+			<section class="flex flex-col gap-4" aria-labelledby="color" data-filter-section>
+				<div class="flex max-w-prose flex-col gap-1">
+					<h2 id="color" class="text-xl font-semibold tracking-tight">Color pages, vertical text</h2>
+					<p class="text-sm text-muted-foreground">
+						Ten small panels per page, read right column first, with text on phone screens and furigana.
+					</p>
+				</div>
+				<div class="grid grid-pages gap-6">
+					{COLOR.map((sample) => <SampleFigure {sample} group="color" />)}
+				</div>
 			</section>
 
 			<section class="flex flex-col gap-4" aria-labelledby="quality" data-filter-section>
@@ -227,7 +248,7 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 						<a class="underline underline-offset-4" href={credit.licenseUrl}>
 							{credit.license}
 						</a>
-						. Some pages are resized, recompressed, combined or noised here to test Yomi.
+						. Some pages are resized, cropped, recompressed, combined or noised here to test Yomi.
 					</p>
 				))
 			}

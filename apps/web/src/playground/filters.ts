@@ -3,6 +3,7 @@ import { LANGUAGES, SERIES, type Language, type Series } from './samples';
 export const GROUPS = {
 	published: 'Published',
 	chapters: 'Chapters',
+	color: 'Color',
 	quality: 'Quality',
 	horizontal: 'Horizontal',
 	embeds: 'Embeds',

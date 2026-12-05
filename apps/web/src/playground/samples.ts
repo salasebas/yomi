@@ -20,8 +20,9 @@ export const SERIES = {
 	tencho_isoro: 'Tencho Isoro',
 	boureisougi: 'Boureisougi',
 	rasetugari: 'Rasetugari',
+	ppc: 'PPC privacy manga',
 	peppercarrot: 'Pepper&Carrot'
-} as const satisfies Record<Book | 'peppercarrot', string>;
+} as const satisfies Record<Book | 'ppc' | 'peppercarrot', string>;
 
 export type Series = keyof typeof SERIES;
 
@@ -39,7 +40,7 @@ export interface Sample {
 	readonly notes: readonly string[];
 	readonly series: Series;
 	readonly language: Language;
-	readonly credit: 'openmantra' | 'peppercarrot';
+	readonly credit: keyof typeof CREDITS;
 	/** Lines a reader of the page should get, from the dataset's own annotation. */
 	readonly reference: readonly ReferenceLine[];
 }
@@ -156,6 +157,63 @@ export const DEGRADED: readonly Sample[] = [
 	}
 ];
 
+function privacyManga(issue: number, topic: string, notes: readonly string[]): Sample {
+	const id = `ppc-literacy${String(issue).padStart(2, '0')}`;
+	return {
+		id,
+		src: `/samples/ja/${id}.jpg`,
+		title: `${SERIES.ppc}: ${topic}`,
+		width: 1060,
+		height: 1776,
+		notes,
+		series: 'ppc',
+		language: 'ja',
+		credit: 'ppc',
+		reference: []
+	};
+}
+
+/** Full-color educational manga: ten small panels of vertical text in two columns. */
+export const COLOR: readonly Sample[] = [
+	privacyManga(1, 'App downloads', ['Full color', 'Ten small panels']),
+	privacyManga(2, 'Posting on social media', ['Full color', 'Bold shout']),
+	privacyManga(3, 'SMS and direct messages', ['Full color', 'Text on phone screens']),
+	privacyManga(4, 'Online games', ['Full color', 'Furigana', 'Chat windows']),
+	privacyManga(5, 'Location apps', ['Full color', 'Furigana'])
+];
+
+interface PepperCarrotPage {
+	readonly episode: number;
+	readonly page: number;
+	readonly language: Language;
+	readonly notes: readonly string[];
+	readonly reference?: readonly ReferenceLine[];
+}
+
+/** A page as Pepper&Carrot publishes it in its 1200 px wide `low-res` folder. */
+function pepperCarrot({
+	episode,
+	page,
+	language,
+	notes,
+	reference = []
+}: PepperCarrotPage): Sample {
+	const name = `e${String(episode).padStart(2, '0')}p${String(page).padStart(2, '0')}`;
+	const id = language === 'ja' ? `peppercarrot-${name}-1200` : `peppercarrot-${name}-${language}`;
+	return {
+		id,
+		src: `/samples/${language === 'ja' ? 'ja' : 'other'}/${id}.jpg`,
+		title: `Pepper&Carrot, episode ${episode}, p. ${page}${language === 'ja' ? '' : ` in ${LANGUAGES[language]}`}`,
+		width: 1200,
+		height: 1660,
+		notes,
+		series: 'peppercarrot',
+		language,
+		credit: 'peppercarrot',
+		reference
+	};
+}
+
 /** Japanese from the page; English from the official English edition of the same page. */
 const PEPPER_CARROT_E01P02: readonly ReferenceLine[] = [
 	{ ja: 'うん…カンペキ', en: 'ha... perfect.' },
@@ -163,30 +221,37 @@ const PEPPER_CARROT_E01P02: readonly ReferenceLine[] = [
 ];
 
 export const HORIZONTAL: readonly Sample[] = [
-	{
-		id: 'peppercarrot-e01p01-1200',
-		src: '/samples/ja/peppercarrot-e01p01-1200.jpg',
-		title: 'Pepper&Carrot, episode 1, p. 1',
-		width: 1200,
-		height: 1660,
-		notes: ['Horizontal text', 'Painted backgrounds'],
-		series: 'peppercarrot',
+	pepperCarrot({
+		episode: 1,
+		page: 1,
 		language: 'ja',
-		credit: 'peppercarrot',
-		reference: []
-	},
-	{
-		id: 'peppercarrot-e01p02-1200',
-		src: '/samples/ja/peppercarrot-e01p02-1200.jpg',
-		title: 'Pepper&Carrot, episode 1, p. 2',
-		width: 1200,
-		height: 1660,
+		notes: ['Horizontal text', 'Painted backgrounds']
+	}),
+	pepperCarrot({
+		episode: 1,
+		page: 2,
+		language: 'ja',
 		notes: ['Horizontal text', 'Tinted bubbles', 'Sound effect'],
-		series: 'peppercarrot',
-		language: 'ja',
-		credit: 'peppercarrot',
 		reference: PEPPER_CARROT_E01P02
-	},
+	}),
+	pepperCarrot({
+		episode: 2,
+		page: 1,
+		language: 'ja',
+		notes: ['Vertical sound effect', 'No bubbles']
+	}),
+	pepperCarrot({
+		episode: 3,
+		page: 1,
+		language: 'ja',
+		notes: ['Caption box', 'Footnote', 'Three panels']
+	}),
+	pepperCarrot({
+		episode: 4,
+		page: 1,
+		language: 'ja',
+		notes: ['Caption box', 'Shout outside a bubble']
+	}),
 	{
 		id: 'peppercarrot-e01p02-2481',
 		src: '/samples/ja/peppercarrot-e01p02-2481.jpg',
@@ -201,31 +266,15 @@ export const HORIZONTAL: readonly Sample[] = [
 	}
 ];
 
+const SIMPLIFIED_CHINESE = ['Simplified Chinese', 'Not supported yet'];
+
 export const OTHER_LANGUAGES: readonly Sample[] = [
-	{
-		id: 'peppercarrot-e01p02-ko',
-		src: '/samples/other/peppercarrot-e01p02-ko.jpg',
-		title: 'Pepper&Carrot, episode 1, p. 2 in Korean',
-		width: 1200,
-		height: 1660,
-		notes: ['Korean', 'Not supported yet'],
-		series: 'peppercarrot',
-		language: 'ko',
-		credit: 'peppercarrot',
-		reference: []
-	},
-	{
-		id: 'peppercarrot-e01p02-zh',
-		src: '/samples/other/peppercarrot-e01p02-zh.jpg',
-		title: 'Pepper&Carrot, episode 1, p. 2 in Chinese',
-		width: 1200,
-		height: 1660,
-		notes: ['Simplified Chinese', 'Not supported yet'],
-		series: 'peppercarrot',
-		language: 'zh',
-		credit: 'peppercarrot',
-		reference: []
-	}
+	pepperCarrot({ episode: 1, page: 2, language: 'ko', notes: ['Korean', 'Not supported yet'] }),
+	pepperCarrot({ episode: 1, page: 1, language: 'zh', notes: SIMPLIFIED_CHINESE }),
+	pepperCarrot({ episode: 1, page: 2, language: 'zh', notes: SIMPLIFIED_CHINESE }),
+	pepperCarrot({ episode: 2, page: 1, language: 'zh', notes: SIMPLIFIED_CHINESE }),
+	pepperCarrot({ episode: 3, page: 1, language: 'zh', notes: SIMPLIFIED_CHINESE }),
+	pepperCarrot({ episode: 4, page: 1, language: 'zh', notes: SIMPLIFIED_CHINESE })
 ];
 
 export const CREDITS = {
@@ -235,6 +284,13 @@ export const CREDITS = {
 		license: 'CC BY-NC 4.0',
 		licenseUrl: 'https://creativecommons.org/licenses/by-nc/4.0/',
 		source: 'https://github.com/mantra-inc/open-mantra-dataset'
+	},
+	ppc: {
+		name: 'Manga de manabu kojin jōhō hogo-hō',
+		by: 'the Personal Information Protection Commission of Japan',
+		license: 'PDL 1.0',
+		licenseUrl: 'https://www.digital.go.jp/resources/open_data/public_data_license_v1.0',
+		source: 'https://www.ppc.go.jp/news/anime_personalinfo/top'
 	},
 	peppercarrot: {
 		name: 'Pepper&Carrot',
