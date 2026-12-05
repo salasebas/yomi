@@ -49,6 +49,17 @@ Model downloads also run in the offscreen document, so they keep going after the
 
 The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
 
+The content script and the offscreen document get their code from `packages/reader`. Its `Reader` finds the manga images, shows the buttons and draws the overlay, and hands each job to a `ReaderHost`. In the extension, the host is the port to the offscreen document, where `JobRunner` runs steps 0 to 5. `JobRunner` runs one job at a time, and a page or document holds a single runner: ONNX Runtime has one WASM instance per page, and two runners would run models on it at the same time.
+
+### The playground runs the reader without the extension
+
+The **Try Yomi without the extension** switch at `/playground` mounts the same `Reader` in the page, with a host that runs `JobRunner` in the page itself. It loads the engine only when the switch turns on. It differs from the extension in four ways:
+
+- It offers only Chrome's translator. The web app does not serve the WebLLM model libraries, so a job for the local model fails.
+- The models and the saved translations go to the playground's own storage, apart from the extension's.
+- The page is not cross-origin isolated, so the WASM models run on one thread and a page takes longer.
+- The page has no host permission, so an image from another origin fails to load.
+
 ## Models
 
 Each weight file is pinned to a Hugging Face commit and checked against its SHA-256 before use. Every model runs on ONNX Runtime Web, which the extension bundles.
@@ -117,20 +128,21 @@ The `unlimitedStorage` permission exempts all of it from quota and eviction. A m
 
 ## Repository layout
 
-| Path                     | Role                                                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/extension`         | WXT + Svelte. The extension, the product.                                                                                                   |
-| `apps/web`               | Astro landing page, the privacy statement and the playground at `/playground`.                                                              |
-| `packages/engine`        | Framework-free TypeScript. One folder per stage under `src/`: `detection`, `ocr`, `translation`, `inpainting`, `rendering`, plus `storage`. |
-| `packages/theme`         | Framework-free CSS tokens shared by every UI package.                                                                                       |
-| `packages/svelte-ui`     | shadcn-svelte components and their `limits.json`.                                                                                           |
-| `packages/eslint-plugin` | Design-system lint rules, including `component-limits`.                                                                                     |
+| Path                     | Role                                                                                                                                                                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/extension`         | WXT + Svelte. The extension, the product.                                                                                                                                                                                         |
+| `apps/web`               | Astro landing page, the privacy statement and the playground at `/playground`.                                                                                                                                                    |
+| `packages/engine`        | Framework-free TypeScript. One folder per stage under `src/`: `detection`, `ocr`, `translation`, `inpainting`, `rendering`, plus `storage`.                                                                                       |
+| `packages/reader`        | Svelte. The reader the extension and the playground share: `Reader`, the overlay, `JobRunner` and the Chrome language pack row.                                                                                                   |
+| `packages/theme`         | Framework-free CSS tokens shared by every UI package.                                                                                                                                                                             |
+| `packages/svelte-ui`     | shadcn-svelte components and their `limits.json`.                                                                                                                                                                                 |
+| `packages/eslint-plugin` | Design-system lint rules: `component-limits`; `no-primitive-padding`, which keeps padding classes off svelte-ui components; and `select-items-in-group`, which keeps each `Select.Item` in the `Select.Group` that pads the menu. |
 
 A stage moves to its own package only when it gets a second consumer or dependencies the other stages must not load.
 
 ## How the decisions were tested
 
-The playground at `/playground` in `apps/web` holds the test pages: published Japanese manga pages from OpenMantra's dataset with their reference text, the same pages degraded (half resolution, heavy JPEG compression, a scan, upscaled and a long strip), horizontal Japanese text from Pepper&Carrot, and pages embedded the ways reader sites embed them: `srcset`, inside a link, letterboxed with `object-fit: contain`, in a scrolling panel, as a `blob:` URL, from another origin and added after load. A Korean and a Chinese page stay there for #4. `apps/web/public/samples/LICENSES.md` lists the sources.
+The playground at `/playground` in `apps/web` holds the test pages: published Japanese manga pages from OpenMantra's dataset with their reference text, the same pages degraded (half resolution, heavy JPEG compression, a scan, upscaled and a long strip), full-color pages with vertical text from Japan's Personal Information Protection Commission, horizontal Japanese text from Pepper&Carrot, and pages embedded the ways reader sites embed them: `srcset`, inside a link, letterboxed with `object-fit: contain`, in a scrolling panel, as a `blob:` URL, from another origin and added after load. A Korean page and five Chinese pages stay there for #4. `apps/web/public/samples/LICENSES.md` lists the sources.
 
 Unless a point says otherwise, each run loaded the built extension into Chrome for Testing with Playwright and translated into Spanish with Qwen3 4B.
 
@@ -140,6 +152,7 @@ Unless a point says otherwise, each run loaded the built extension into Chrome f
 - **The mask.** Otsu's minority side is good enough inside bubbles and over plain backgrounds. It fails on outlined title lettering over textured art, where the outline and the fill fall on different sides. `comic-text-detector` (GPL-3.0, pixel mask) would fix that case and is the next step if it matters.
 - **The local model.** Six WebLLM models translated the same 9 OpenMantra pages into Spanish on a test page that uses the engine's prompt, schema and series context, outside the extension. Qwen3 4B and Qwen3 8B translated every page, with a median of 11.2 s and 12.5 s per page. A reviewer judged 50 of the 124 bubbles misleading for Qwen3 4B and 35 for Qwen3 8B, against OpenMantra's English reference. Qwen3.5 4B and Qwen3.5 2B were slower and fell into repetition loops, and Qwen3.5 9B and Gemma 2 2B JPN hit the grammar memory limit before the patch. Qwen3 4B stays the only local model: Qwen3 8B makes fewer mistakes but doubles the download to 4.6 GB and needs 5.7 GB of VRAM.
 - **Long reading sessions.** With the patched WebLLM, Qwen3 4B translated 74 pages in a row in one tab; before the patch it aborted after 28.
+- **The reader in the playground.** In headless Chromium, with a stand-in for Chrome's translator, the in-page reader translated a published page in 23 s, model downloads included. Turning the switch off and on while two pages were translating left every page translated.
 - **Every playground case** translated end to end. A full page takes 12 to 31 seconds with Qwen3 4B: detection about 0.2 s, reading 2 to 6 s, translation 7 to 26 s, and text removal 2 to 7 s alongside the translation. The three-page strip took 45 s. Translation is the slow step.
 
 ## Open decisions

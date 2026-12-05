@@ -23,6 +23,7 @@
       "dependencies": {
         "@lucide/svelte": "^1.87.0",
         "@yomi/engine": "workspace:*",
+        "@yomi/reader": "workspace:*",
         "@yomi/svelte-ui": "workspace:*",
         "@yomi/theme": "workspace:*",
         "mode-watcher": "^1.1.0",
@@ -51,13 +52,17 @@
         "@astrojs/svelte": "^9.1.6",
         "@lucide/svelte": "^1.86.0",
         "@tailwindcss/vite": "^4.3.5",
+        "@yomi/engine": "workspace:*",
+        "@yomi/reader": "workspace:*",
         "@yomi/svelte-ui": "workspace:*",
         "@yomi/theme": "workspace:*",
         "astro": "^7.4.14",
         "mode-watcher": "^1.1.0",
+        "onnxruntime-web": "^1.31.1",
         "svelte": "^5.60.0",
         "tailwindcss": "^4.3.5",
         "typescript": "^6.0.3",
+        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@astrojs/check": "^0.9.12",
@@ -84,6 +89,7 @@
       "version": "0.0.0",
       "devDependencies": {
         "@types/bun": "^1.4.5",
+        "@typescript-eslint/parser": "^8.74.0",
         "eslint": "^10.16.0",
         "svelte-eslint-parser": "^1.13.0",
         "typescript": "^6.0.3",
@@ -91,6 +97,24 @@
       "peerDependencies": {
         "eslint": "^10.16.0",
         "svelte-eslint-parser": "^1.13.0",
+      },
+    },
+    "packages/reader": {
+      "name": "@yomi/reader",
+      "version": "0.0.0",
+      "dependencies": {
+        "@lucide/svelte": "^1.87.0",
+        "@yomi/engine": "workspace:*",
+        "@yomi/svelte-ui": "workspace:*",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "svelte": "^5.57.3",
+        "svelte-check": "^4.7.8",
+        "typescript": "^6.0.3",
+      },
+      "peerDependencies": {
+        "svelte": "^5.57.3",
       },
     },
     "packages/svelte-ui": {
@@ -726,6 +750,8 @@
     "@yomi/eslint-plugin": ["@yomi/eslint-plugin@workspace:packages/eslint-plugin"],
 
     "@yomi/extension": ["@yomi/extension@workspace:apps/extension"],
+
+    "@yomi/reader": ["@yomi/reader@workspace:packages/reader"],
 
     "@yomi/svelte-ui": ["@yomi/svelte-ui@workspace:packages/svelte-ui"],
 

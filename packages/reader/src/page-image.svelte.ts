@@ -1,5 +1,5 @@
 import type { Box, TranslatedPage } from '@yomi/engine';
-import type { JobError, JobProgress } from '@/lib/messages';
+import type { JobError, JobProgress } from './job';
 
 /** Icons, avatars and thumbnails are smaller than this; manga pages are not. */
 const MIN_NATURAL_SIDE = 300;

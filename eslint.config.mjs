@@ -56,7 +56,9 @@ export default defineConfig([
 					message: 'Use the matching component from @yomi/svelte-ui.'
 				}
 			],
-			'yomi/component-limits': ['error', limits]
+			'yomi/component-limits': ['error', limits],
+			'yomi/no-primitive-padding': ['error', { from: '@yomi/svelte-ui/components/' }],
+			'yomi/select-items-in-group': ['error', { module: '@yomi/svelte-ui/components/select' }]
 		}
 	},
 	{
