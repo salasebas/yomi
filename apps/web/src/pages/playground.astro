@@ -1,0 +1,223 @@
+---
+import EmbedCase from '../components/playground/EmbedCase.astro';
+import SampleFigure from '../components/playground/SampleFigure.astro';
+import Layout from '../layouts/Layout.astro';
+import { CREDITS, DEGRADED, HORIZONTAL, MORE_BLACK_AND_WHITE, OTHER_LANGUAGES, PUBLISHED } from '../playground/samples';
+
+const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
+---
+
+<Layout title="Yomi playground">
+	<main class="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-10">
+		<header class="flex max-w-prose flex-col gap-3">
+			<h1 class="text-3xl font-semibold tracking-tight">Yomi playground</h1>
+			<p class="text-muted-foreground">
+				Japanese manga pages at different sizes and qualities, embedded the ways sites embed them. Load the extension,
+				hover over a page and press Translate.
+			</p>
+			<ol class="flex list-decimal flex-col gap-1 ps-5 text-sm">
+				<li>Build it with <code>bun run --filter @yomi/extension build</code>.</li>
+				<li>
+					Open <code>chrome://extensions</code>, turn on Developer mode, choose Load unpacked and pick
+					<code>apps/extension/.output/chrome-mv3</code>.
+				</li>
+				<li>Open the reference text under a page to compare what Yomi reads with what the page says.</li>
+			</ol>
+		</header>
+
+		<section class="flex flex-col gap-4" aria-labelledby="published">
+			<h2 id="published" class="text-xl font-semibold tracking-tight">Published pages, vertical text</h2>
+			<div class="grid grid-pages gap-6">
+				{PUBLISHED.map((sample, index) => <SampleFigure {sample} loading={index < 3 ? 'eager' : 'lazy'} />)}
+			</div>
+		</section>
+
+		<section class="flex flex-col gap-6" aria-labelledby="black-and-white">
+			<div class="flex max-w-prose flex-col gap-1">
+				<h2 id="black-and-white" class="text-xl font-semibold tracking-tight">More black-and-white manga</h2>
+				<p class="text-sm text-muted-foreground">
+					Four more pages from each series, to see how names and tone hold up across a chapter.
+				</p>
+			</div>
+			{
+				MORE_BLACK_AND_WHITE.map(({ series, pages }) => (
+					<div class="flex flex-col gap-3">
+						<h3 class="text-base font-semibold tracking-tight">{series}</h3>
+						<div class="grid grid-pages gap-6">
+							{pages.map((sample) => (
+								<SampleFigure {sample} />
+							))}
+						</div>
+					</div>
+				))
+			}
+		</section>
+
+		<section class="flex flex-col gap-4" aria-labelledby="degraded">
+			<h2 id="degraded" class="text-xl font-semibold tracking-tight">Resolution and quality</h2>
+			<div class="grid grid-pages gap-6">
+				{DEGRADED.map((sample) => <SampleFigure {sample} />)}
+			</div>
+		</section>
+
+		<section class="flex flex-col gap-4" aria-labelledby="horizontal">
+			<h2 id="horizontal" class="text-xl font-semibold tracking-tight">Horizontal text and tinted bubbles</h2>
+			<div class="grid grid-pages gap-6">
+				{HORIZONTAL.map((sample) => <SampleFigure {sample} />)}
+			</div>
+		</section>
+
+		<section class="flex flex-col gap-4" aria-labelledby="embedding">
+			<h2 id="embedding" class="text-xl font-semibold tracking-tight">How sites embed images</h2>
+			<div class="grid grid-pages gap-6">
+				<EmbedCase id="srcset" title="Responsive srcset" expect="Translates the source the browser picked.">
+					<img
+						src="/samples/ja/peppercarrot-e01p02-1200.jpg"
+						srcset="/samples/ja/peppercarrot-e01p02-1200.jpg 1200w, /samples/ja/peppercarrot-e01p02-2481.jpg 2481w"
+						sizes="(min-width: 48rem) 22rem, 100vw"
+						width="1200"
+						height="1660"
+						alt="Pepper&Carrot, episode 1, page 2, from a srcset"
+						loading="lazy"
+						class="h-auto w-full rounded-lg border"
+					/>
+				</EmbedCase>
+
+				<EmbedCase id="link" title="Inside a link" expect="Translate does not follow the link.">
+					<a href={page('balloon_dream-014')}>
+						<img
+							src={page('balloon_dream-014')}
+							width="830"
+							height="1170"
+							alt="Balloon Dream, page 14, inside a link"
+							loading="lazy"
+							class="h-auto w-full rounded-lg border"
+						/>
+					</a>
+				</EmbedCase>
+
+				<EmbedCase id="contain" title="Letterboxed with object-fit" expect="The overlay covers the visible page only.">
+					<img
+						src={page('tencho_isoro-031')}
+						width="824"
+						height="1170"
+						alt="Tencho Isoro, page 31, letterboxed"
+						loading="lazy"
+						class="aspect-square w-full rounded-lg border bg-muted object-contain"
+					/>
+				</EmbedCase>
+
+				<EmbedCase id="scroller" title="In a scrolling panel" expect="The overlay follows the panel as it scrolls.">
+					<div class="h-96 overflow-y-auto rounded-lg border p-3">
+						<p class="text-sm text-muted-foreground">Scroll inside this panel.</p>
+						<img
+							src={page('rasetugari-044')}
+							width="830"
+							height="1170"
+							alt="Rasetugari, page 44, in a scrolling panel"
+							loading="lazy"
+							class="h-auto w-full"
+						/>
+					</div>
+				</EmbedCase>
+
+				<EmbedCase id="blob" title="Blob URL" expect="Yomi sends the bytes, since a blob URL belongs to the page.">
+					<img
+						data-blob-src={page('boureisougi-017')}
+						width="828"
+						height="1170"
+						alt="Boureisougi, page 17, from a blob URL"
+						class="h-auto w-full rounded-lg border"
+					/>
+				</EmbedCase>
+
+				<EmbedCase
+					id="cross-origin"
+					title="Another origin"
+					expect="Loaded from localhost or 127.0.0.1, whichever this page is not."
+				>
+					<img
+						data-cross-origin-src={page('tojime_no_siora-007')}
+						width="830"
+						height="1170"
+						alt="Tojime no Siora, page 7, from another origin"
+						class="h-auto w-full rounded-lg border"
+					/>
+				</EmbedCase>
+
+				<EmbedCase id="late" title="Added after load" expect="Appears after two seconds, like an infinite reader.">
+					<div data-late-src={page('rasetugari-012')} class="flex min-h-40 flex-col"></div>
+				</EmbedCase>
+
+				<EmbedCase id="small" title="Thumbnails and icons" expect="Too small to be a page: no Translate button.">
+					<div class="flex items-end gap-4">
+						<img
+							src={page('balloon_dream-009')}
+							width="830"
+							height="1170"
+							alt="Balloon Dream, page 9, as a thumbnail"
+							class="h-auto w-28 rounded-md border"
+						/>
+						<img src="/samples/other/icon-64.png" width="64" height="64" alt="An icon" class="size-16" />
+					</div>
+				</EmbedCase>
+			</div>
+		</section>
+
+		<section class="flex flex-col gap-4" aria-labelledby="other-languages">
+			<div class="flex max-w-prose flex-col gap-1">
+				<h2 id="other-languages" class="text-xl font-semibold tracking-tight">Other languages, not supported yet</h2>
+				<p class="text-sm text-muted-foreground">
+					Yomi reads Japanese only for now. These pages show how it behaves on Korean and Chinese text.
+				</p>
+			</div>
+			<div class="grid grid-pages gap-6">
+				{OTHER_LANGUAGES.map((sample) => <SampleFigure {sample} />)}
+			</div>
+		</section>
+
+		<footer class="flex max-w-prose flex-col gap-2 border-bs pbs-6 text-sm text-muted-foreground">
+			{
+				Object.values(CREDITS).map((credit) => (
+					<p>
+						<a class="underline underline-offset-4" href={credit.source}>
+							{credit.name}
+						</a>{' '}
+						by {credit.by}, under{' '}
+						<a class="underline underline-offset-4" href={credit.licenseUrl}>
+							{credit.license}
+						</a>
+						. Some pages are resized, recompressed, combined or noised here to test Yomi.
+					</p>
+				))
+			}
+		</footer>
+	</main>
+</Layout>
+
+<script>
+	function otherOrigin(): string {
+		const host = location.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1';
+		return `${location.protocol}//${host}${location.port ? `:${location.port}` : ''}`;
+	}
+
+	for (const image of document.querySelectorAll<HTMLImageElement>('img[data-blob-src]')) {
+		void fetch(image.dataset.blobSrc ?? '')
+			.then((response) => response.blob())
+			.then((blob) => (image.src = URL.createObjectURL(blob)));
+	}
+
+	for (const image of document.querySelectorAll<HTMLImageElement>('img[data-cross-origin-src]')) {
+		image.src = `${otherOrigin()}${image.dataset.crossOriginSrc ?? ''}`;
+	}
+
+	for (const slot of document.querySelectorAll<HTMLElement>('[data-late-src]')) {
+		setTimeout(() => {
+			const image = document.createElement('img');
+			image.src = slot.dataset.lateSrc ?? '';
+			image.alt = 'A page added after load';
+			image.className = 'h-auto w-full rounded-lg border';
+			slot.append(image);
+		}, 2000);
+	}
+</script>

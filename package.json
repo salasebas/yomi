@@ -26,5 +26,8 @@
 		"oxfmt": "^0.81.0",
 		"oxlint": "^1.96.0",
 		"svelte-eslint-parser": "^1.13.0"
+	},
+	"patchedDependencies": {
+		"@mlc-ai/web-llm@0.2.89": "patches/@mlc-ai%2Fweb-llm@0.2.89.patch"
 	}
 }

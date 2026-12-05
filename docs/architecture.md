@@ -1,37 +1,39 @@
 # Architecture
 
-Yomi translates manga, manhwa and manhua images in place on any website, on the user's device. Version 1 reads Japanese, Korean and Chinese and writes English and Spanish, in Chrome and other Chromium browsers.
+Yomi translates manga images in place on any website, on the user's device. Version 1 reads Japanese and writes English and Spanish, in Chrome and other Chromium browsers. Korean and Chinese come next ([#4](https://github.com/salasebas/yomi/issues/4)), and a translator that uses the user's own API key after that.
 
 ## Principles
 
 1. **Images never leave the device.** Detection, OCR, text removal and rendering always run locally.
-2. **No backend.** The extension downloads model weights, and sends bubble text, never images, only to a translation provider the user configured with their own key.
+2. **No backend.** In version 1 the only network traffic is downloading model weights. The API key translator, when it arrives, sends bubble text, never images, and only to the provider the user configured.
 3. **Lightest method first.** A flat fill before an inpainting model; Chrome's built-in translator before a downloaded LLM.
-4. **Download on demand.** A model downloads the first time a stage needs it; an OCR model, the first time its language is read; a local LLM, only when the user picks one.
+4. **Download on demand.** A model downloads the first time a stage needs it; a local LLM, only when the user picks one.
 5. **The engine is separate from the interface.** `packages/engine` knows nothing about the extension, so another shell can reuse it.
 
 ## User flow
 
-1. Installing grants access to all sites, so there is no second prompt.
-2. Hovering a manga image shows a Translate button. Images smaller than a page, such as icons and avatars, are ignored.
-3. Clicking it translates that image. The first time, the models it needs download with visible progress.
-4. The translation appears in a layer over the image. The page's `<img>` is never modified, so showing the original only hides the layer.
-5. "Translate this site automatically" translates each image as it enters the viewport.
-6. Settings hold the source language per site (Japanese by default), the target language, the translator and the downloaded models.
+1. Installing grants access to all sites, so there is no second prompt. The options page opens with a short welcome.
+2. Hovering a manga image shows a **Translate** button. Images smaller than a page, such as icons and avatars, are ignored: the image must be at least 300 pixels on its short side and shown at least 200 pixels.
+3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress.
+4. The translation appears in a layer over the image. The page's `<img>` is never modified, so **Original** only hides the layer.
+5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
+6. The popup and the options page hold the target language and the translator. The options page also lists the sites that translate as you scroll, the downloaded models and the saved translations.
 
 ## Pipeline
 
 One image goes through these steps in order. Steps 4 and 5 are independent and run in parallel.
 
-| Step         | In → out                                       | How                                                                                                                                                           |
-| ------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0. Fetch     | image URL → bitmap                             | The offscreen document fetches the URL with the extension's host permission.                                                                                  |
-| 1. Detect    | bitmap → text and bubble boxes                 | RT-DETR detector.                                                                                                                                             |
-| 2. Mask      | text boxes → text pixel mask                   | The dark pixels inside each text box.                                                                                                                         |
-| 3. Read      | text box crops → source text, in reading order | OCR model of the source language. Manga reads right to left, then top to bottom.                                                                              |
-| 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages. |
-| 5. Remove    | mask → cleaned patches                         | A flat fill when the ring around the text is one color, which covers most bubbles. Otherwise the inpainting model.                                            |
-| 6. Render    | patches + translations → overlay               | A canvas in the overlay. The font size steps down until the text fits its box, with a white outline.                                                          |
+| Step         | In → out                                       | How                                                                                                                                                              |
+| ------------ | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0. Fetch     | image URL → bitmap                             | The offscreen document fetches the URL with the extension's host permission.                                                                                     |
+| 1. Detect    | bitmap → text and bubble boxes                 | RT-DETR detector at 640 × 640. An image longer than twice its width, such as a webtoon strip, is split into overlapping tiles.                                   |
+| 2. Mask      | text boxes → text pixel mask                   | Inside each text box, the minority side of Otsu's threshold: dark strokes on a light bubble, light strokes on a dark one. The mask grows to cover anti-aliasing. |
+| 3. Read      | text box crops → source text, in reading order | manga-ocr. One encoder run reads up to 16 crops. Manga reads right to left, then top to bottom.                                                                  |
+| 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages.    |
+| 5. Remove    | mask → cleaned patches                         | A flat fill when the ring around the text is one color, which covers most bubbles. Otherwise MI-GAN.                                                             |
+| 6. Render    | patches + translations → overlay               | A canvas in the overlay. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size.              |
+
+Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`, `yomi:translate` and `yomi:clean`, in the offscreen document's **Performance** panel.
 
 ## Where each part runs
 
@@ -39,57 +41,84 @@ One image goes through these steps in order. Steps 4 and 5 are independent and r
 | ------------------ | -------------------------------------------------------------------------------------------------------------- |
 | Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.      |
 | Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
-| Offscreen document | Steps 0 to 5: fetching, every model, the Translator API and provider requests. It has no lifetime limit.       |
-| Options page       | Onboarding, settings, API keys and the model manager.                                                          |
+| Offscreen document | Steps 0 to 5: fetching, every model and the Translator API. It has no lifetime limit.                          |
+| Popup              | The target language, the translator and the switch for the current site.                                       |
+| Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
 
-The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted.
+The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
 
 ## Models
 
-Each weight file is pinned to a Hugging Face commit and checked against its SHA-256 before use.
+Each weight file is pinned to a Hugging Face commit and checked against its SHA-256 before use. Every model runs on ONNX Runtime Web, which the extension bundles.
 
-| Stage   | Model                                                              | License    | Size   | Runtime          |
-| ------- | ------------------------------------------------------------------ | ---------- | ------ | ---------------- |
-| Detect  | `ogkalu/comic-text-and-bubble-detector`, `detector-v4-s_int8.onnx` | Apache-2.0 | 11 MB  | ONNX Runtime Web |
-| Read ja | `onnx-community/manga-ocr-base-ONNX`, q8                           | Apache-2.0 | 111 MB | Transformers.js  |
-| Read zh | `PaddlePaddle/PP-OCRv5_mobile_rec_onnx`                            | Apache-2.0 | 16 MB  | ONNX Runtime Web |
-| Read ko | `PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx`                     | Apache-2.0 | 13 MB  | ONNX Runtime Web |
-| Remove  | `andraniksargsyan/migan`, `migan_pipeline_v2.onnx`                 | MIT        | 27 MB  | ONNX Runtime Web |
+| Stage  | Model                                                              | License    | Size                                         |
+| ------ | ------------------------------------------------------------------ | ---------- | -------------------------------------------- |
+| Detect | `ogkalu/comic-text-and-bubble-detector`, `detector-v4-s_int8.onnx` | Apache-2.0 | 11 MB                                        |
+| Read   | `onnx-community/manga-ocr-base-ONNX`                               | Apache-2.0 | 79 MB with WebGPU, 117 MB without; see below |
+| Remove | `andraniksargsyan/migan`, `migan_pipeline_v2.onnx`                 | MIT        | 27 MB                                        |
 
-ONNX models run on WebGPU with a WASM fallback. Transformers.js is used only for manga-ocr, whose decoder generates token by token; it shares the project's `onnxruntime-web` version so the extension bundles one copy.
+manga-ocr is a ViT encoder and a BERT decoder that generates token by token. The engine runs both directly on ONNX Runtime, without Transformers.js: greedy decoding with the 6,144-token vocabulary of `kha-white/manga-ocr-base` is a short loop, and it avoids a second copy of ONNX Runtime. With WebGPU, the encoder is the 4-bit `encoder_model_q4f16.onnx` (50 MB); without it, the int8 `encoder_model_quantized.onnx` (87 MB). Both use the int8 decoder (30 MB). The fp16 and q4f16 decoders fail to load in ONNX Runtime 1.31 with a type error on a `Cast` node.
+
+### Each model runs on its fastest backend
+
+WebGPU is not always faster. The int8 detector's quantized operators run faster on WASM, and the decoder's tiny steps cost more in GPU dispatch than they save. Measured in the offscreen document on an Apple Silicon Mac (Metal 3, 18 threads), cross-origin isolated:
+
+| Model                        | WebGPU                      | WASM               | Runs on               |
+| ---------------------------- | --------------------------- | ------------------ | --------------------- |
+| Detector, one 640 × 640 tile | 377 ms                      | 233 ms             | WASM, always          |
+| manga-ocr encoder, 17 crops  | 361 ms (q4f16)              | 4,945 ms (int8)    | WebGPU when available |
+| manga-ocr decoder, 17 crops  | fails to load (fp16, q4f16) | about 2.1 s (int8) | WASM, always          |
+| MI-GAN, one crop             | 114 ms                      | 406 ms             | WebGPU when available |
+
+`detectExecutionProvider()` in `packages/engine/src/gpu.ts` checks for a WebGPU adapter once, and each model's loader picks its backend from the result.
+
+### Cross-origin isolation makes WASM multi-threaded
+
+ONNX Runtime runs WASM on several threads only where `SharedArrayBuffer` exists, which needs cross-origin isolation. The manifest sets `cross_origin_embedder_policy` to `require-corp` and `cross_origin_opener_policy` to `same-origin` for every extension page. The offscreen document still fetches images from any site, because the host permission exempts its requests from CORS and CORP checks.
+
+### The translators
 
 The user picks one translator:
 
-| Translator       | Runs on                                          | Notes                                                                                                    |
-| ---------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Chrome (default) | Chrome's built-in Translator API                 | On-device, no download of ours, desktop Chrome only. Translates each bubble alone, without page context. |
-| Local model      | WebLLM on WebGPU                                 | The user chooses a model from a list and downloads it on click (several GB). Not offered without WebGPU. |
-| Your API key     | AI SDK: Gemini or any OpenAI-compatible endpoint | Sends bubble text only. Covers OpenAI, OpenRouter and local servers such as Ollama or LM Studio.         |
+| Translator       | Runs on                          | Notes                                                                                                                                                                                                |
+| ---------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chrome (default) | Chrome's built-in Translator API | On-device, desktop Chrome only. The language pack downloads from the popup or the options page, whose button provides the click Chrome requires. Translates each bubble alone, without page context. |
+| Local model      | WebLLM on WebGPU                 | The user downloads a model from the options page (several GB). Not offered without WebGPU.                                                                                                           |
 
-Where the Translator API is missing, the first translation asks the user to choose one of the other two. The local model and the API key paths share one prompt and one output schema; WebLLM is called directly through its OpenAI-shaped API.
+Where the Translator API is missing, the first translation tells the user to choose the local model.
+
+The local model gets one request per page through WebLLM's OpenAI-shaped API. The answer's JSON schema has one required key per text number, `"1"` to `"n"`, so constrained decoding cannot leave a text out. A plain array let Qwen3 4B skip texts on long pages. Qwen3 also opens every answer with an empty `<think></think>` block, even with thinking off, and the parser strips it. An answer that still fails to parse is retried once.
+
+`max_tokens` caps each answer at about three times the longest answer measured. Without the cap, Qwen3 4B sometimes repeats one character, such as `¡`, until the context is full: 3,857 tokens and over three minutes on one 12-text page. The cap for that page is 576 tokens, about 20 seconds, after which the retry starts. A shorter loop can still fit under the cap inside one text, so the parser also rejects a translation longer than 40 characters plus ten per source character. Of 1,724 translations measured, only that loop crossed the limit.
+
+`patches/@mlc-ai%2Fweb-llm@0.2.89.patch` turns off the cache of compiled grammars in WebLLM. WebLLM compiles each JSON schema with xgrammar, whose cache keeps every compiled grammar with no size limit ([xgrammar's `GrammarCompiler`](https://xgrammar.mlc.ai/docs/latest/api/python/grammar_compiler.html)). Pages with a different number of texts need different schemas, and the cached grammars filled xgrammar's WASM memory, which stops at 2 GB: Qwen3 4B aborted with `GrammarMatcherInitError` after 28 pages, and models with a 250,000-token vocabulary, such as Qwen3.5 and Gemma 2, after 4 to 6. With the cache off, Qwen3 4B translated 74 pages in a row. WebLLM 0.2.89 has no option for this, so the patch stays until it does.
+
+The series context comes from the page URL: the series is the host and the path up to the first segment with a digit, and the chapter is the whole path. Reading the next chapter keeps the last two pages; jumping elsewhere keeps only the summary and the glossary. Every four pages, the request also asks the model to refresh the summary and the glossary. Per-site rules were not needed for the readers tested, and a site whose URLs break this rule can get one later.
 
 ## Storage
 
 | Store                  | Holds                                                                                                         |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Cache API              | ONNX weights, keyed by their pinned URL. WebLLM keeps its own weights in its cache.                           |
+| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                       |
 | IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts. |
-| `chrome.storage.local` | Settings and API keys. Never `storage.sync`.                                                                  |
+| `chrome.storage.local` | Settings. Never `storage.sync`.                                                                               |
 
-The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again.
+The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 
 ## Manifest V3 rules
 
-- Chrome treats JavaScript and WASM fetched at runtime as remote code, which is forbidden; data is allowed. Bundle every `.wasm` and `.mjs` file: ONNX Runtime's, and the WebLLM model library of each listed model, which WebLLM otherwise downloads from GitHub. Only weights download at runtime.
+- Chrome treats JavaScript and WASM fetched at runtime as remote code, which is forbidden; data is allowed. Only weights download at runtime.
+- The extension bundles ONNX Runtime's `ort-wasm-simd-threaded.asyncify.mjs` and `.wasm` as assets, and `useOnnxRuntimeFiles()` points ONNX Runtime at them. ONNX Runtime cannot find them itself: WXT defines `import.meta.url` as `self.location.href` in every entrypoint ([wxt#392](https://github.com/wxt-dev/wxt/issues/392)), which breaks the URL that ONNX Runtime builds for its threads.
+- WebLLM downloads each model's library WASM from GitHub unless told otherwise. The `yomi:model-libraries` WXT module in `apps/extension/modules` downloads each library listed in `packages/engine/src/translation/model-libraries.ts` at build time, checks its size and SHA-256, and adds it to the extension under `webllm/`. WebLLM then loads it from the extension with a subresource integrity check.
 - Extension pages need `'wasm-unsafe-eval'` in `script-src` to run WASM.
-- The `<all_urls>` host permission needs a justification in the Web Store listing: reading manga images from any site and their CDNs.
+- The `<all_urls>` host permission needs a justification in the Web Store listing: reading manga images from any site and their CDNs. `docs/store-listing.md` has the text.
 
 ## Repository layout
 
 | Path                     | Role                                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/extension`         | WXT + Svelte. The extension, the product.                                                                                                   |
-| `apps/web`               | Astro landing page.                                                                                                                         |
+| `apps/web`               | Astro landing page, the privacy statement and the playground at `/playground`.                                                              |
 | `packages/engine`        | Framework-free TypeScript. One folder per stage under `src/`: `detection`, `ocr`, `translation`, `inpainting`, `rendering`, plus `storage`. |
 | `packages/theme`         | Framework-free CSS tokens shared by every UI package.                                                                                       |
 | `packages/svelte-ui`     | shadcn-svelte components and their `limits.json`.                                                                                           |
@@ -97,13 +126,22 @@ The `unlimitedStorage` permission exempts all of it from quota and eviction. A m
 
 A stage moves to its own package only when it gets a second consumer or dependencies the other stages must not load.
 
+## How the decisions were tested
+
+The playground at `/playground` in `apps/web` holds the test pages: published Japanese manga pages from OpenMantra's dataset with their reference text, the same pages degraded (half resolution, heavy JPEG compression, a scan, upscaled and a long strip), horizontal Japanese text from Pepper&Carrot, and pages embedded the ways reader sites embed them: `srcset`, inside a link, letterboxed with `object-fit: contain`, in a scrolling panel, as a `blob:` URL, from another origin and added after load. A Korean and a Chinese page stay there for #4. `apps/web/public/samples/LICENSES.md` lists the sources.
+
+Unless a point says otherwise, each run loaded the built extension into Chrome for Testing with Playwright and translated into Spanish with Qwen3 4B.
+
+- **WebGPU and the Translator API in the offscreen document.** WebGPU is available there. `Translator` exists in the offscreen document, but Chrome for Testing cannot download a language pack, so the Chrome translator path still needs a run in Google Chrome.
+- **OCR.** On the tested page, manga-ocr read 16 of 17 texts exactly as OpenMantra's reference, with every backend combination.
+- **MI-GAN against `mayocream/lama-manga-onnx`.** On the text crops of 20 real pages, MI-GAN left cleaner fills, ran 13 times faster on the CPU and is 7 times smaller (27 MB against 198 MB).
+- **The mask.** Otsu's minority side is good enough inside bubbles and over plain backgrounds. It fails on outlined title lettering over textured art, where the outline and the fill fall on different sides. `comic-text-detector` (GPL-3.0, pixel mask) would fix that case and is the next step if it matters.
+- **The local model.** Six WebLLM models translated the same 9 OpenMantra pages into Spanish on a test page that uses the engine's prompt, schema and series context, outside the extension. Qwen3 4B and Qwen3 8B translated every page, with a median of 11.2 s and 12.5 s per page. A reviewer judged 50 of the 124 bubbles misleading for Qwen3 4B and 35 for Qwen3 8B, against OpenMantra's English reference. Qwen3.5 4B and Qwen3.5 2B were slower and fell into repetition loops, and Qwen3.5 9B and Gemma 2 2B JPN hit the grammar memory limit before the patch. Qwen3 4B stays the only local model: Qwen3 8B makes fewer mistakes but doubles the download to 4.6 GB and needs 5.7 GB of VRAM.
+- **Long reading sessions.** With the patched WebLLM, Qwen3 4B translated 74 pages in a row in one tab; before the patch it aborted after 28.
+- **Every playground case** translated end to end. A full page takes 12 to 31 seconds with Qwen3 4B: detection about 0.2 s, reading 2 to 6 s, translation 7 to 26 s, and text removal 2 to 7 s alongside the translation. The three-page strip took 45 s. Translation is the slow step.
+
 ## Open decisions
 
-Measure each before building on it:
-
-- WebGPU and the Translator API inside the offscreen document.
-- MI-GAN against `mayocream/lama-manga-onnx` (198 MB, trained on manga) on about 20 real pages.
-- Whether the dark-pixel mask is good enough over artwork, or `comic-text-detector` (GPL-3.0, pixel mask) is needed.
-- The local LLM list: ja, ko and zh to Spanish quality on real pages. Qwen3-4B (3.4 GB) is the first candidate.
-- How to identify a series for its context: per-site rules, or the page URL without the chapter.
-- Detecting the source language automatically instead of a per-site setting.
+- The Chrome translator in Google Chrome: downloading the Japanese language pack from the options page and translating in the offscreen document.
+- Whether to offer Qwen3 8B instead of Qwen3 4B. Both get many bubbles wrong.
+- Detecting the source language automatically, once #4 adds a second one.
