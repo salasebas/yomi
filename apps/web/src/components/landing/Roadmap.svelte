@@ -30,7 +30,8 @@
 			issue: 9,
 			title: 'Settings and a model manager',
 			detail: 'Downloads that resume, and one place to clear them.'
-		}
+		},
+		{ issue: 13, title: 'Faster pages', detail: 'Text read 9 times faster, with a cached decoder.' }
 	];
 
 	const next: readonly Entry[] = [
@@ -49,7 +50,11 @@
 			title: 'Your own API key',
 			detail: 'Gemini, OpenAI-compatible, Ollama, LM Studio. Text only.'
 		},
-		{ issue: 13, title: 'Faster pages', detail: 'Prepare the next page while you read this one.' }
+		{
+			issue: 39,
+			title: 'Faster local translation',
+			detail: 'Now the slowest step: a quicker setup or a lighter model.'
+		}
 	];
 
 	const later: readonly Entry[] = [

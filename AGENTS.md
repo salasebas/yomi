@@ -6,6 +6,10 @@ A Chrome MV3 extension (`apps/extension`) that translates manga images in place 
 
 Images never leave the user's device: detection, OCR, text removal and rendering always run locally. There is no backend. The only network traffic is downloading pinned model weights and, when the user configured their own API key, sending bubble text to that provider.
 
+## Stated facts
+
+A change that alters a fact the repo states elsewhere updates every statement of it in the same change. Facts include a measurement, a model, a feature, a command, or an issue's state. Statements live in `docs/`, the READMEs, `AGENTS.md`, and the landing page (`apps/web/src/landing` and `apps/web/src/components/landing`). Before you commit, search the repo for the old value and for the names the change touches, and leave no stale copy.
+
 ## UI
 
 Read `DESIGN.md` before changing any interface.
