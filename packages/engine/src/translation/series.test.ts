@@ -143,14 +143,21 @@ describe('the reader glossary and notes in the prompt', () => {
 		text: 'Sound effects stay in Japanese.'
 	} as const;
 
-	test('the reader term replaces the series glossary entries that overlap it', () => {
-		const context = recordPage(emptyContext(location), [], {
-			summary: 'S',
-			glossary: [
-				{ source: '相川さん', target: 'Aikawa-chan' },
-				{ source: 'メル', target: 'Mel' }
-			]
-		});
+	test('the reader term replaces the series glossary entries and previous lines that overlap it', () => {
+		const context = recordPage(
+			emptyContext(location),
+			[
+				{ source: '相川さん、おはよう', translation: 'Buenos días, Aikawa-chan' },
+				{ source: 'メルだ', translation: '¡Es Mel!' }
+			],
+			{
+				summary: 'S',
+				glossary: [
+					{ source: '相川さん', target: 'Aikawa-chan' },
+					{ source: 'メル', target: 'Mel' }
+				]
+			}
+		);
 		const { system } = buildPagePrompt({
 			texts: ['相川さん'],
 			target: 'es',
@@ -161,6 +168,7 @@ describe('the reader glossary and notes in the prompt', () => {
 		});
 		expect(system).toContain('- 相川 → Aikawa (the new member)');
 		expect(system).toContain('- メル → Mel');
+		expect(system).toContain('メルだ → ¡Es Mel!');
 		expect(system).not.toContain('Aikawa-chan');
 		expect(system).toContain('Keep Japanese honorifics');
 		expect(system).toContain('Sound effects stay in Japanese.');

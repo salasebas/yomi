@@ -62,18 +62,16 @@ function termsBlock(terms: readonly GlossaryTerm[]): string {
 }
 
 /**
- * The series context, leaving out the glossary entries the reader's terms replace: those whose
- * source contains a term or is part of one, such as `相川さん` for the term `相川`.
+ * The series context, leaving out the glossary entries and the lines of previous pages that the
+ * reader's terms replace: those whose source contains a term or is part of one, such as
+ * `相川さん` for the term `相川`.
  */
 function contextBlock(context: SeriesContext, terms: readonly GlossaryTerm[]): string {
+	const replaced = (source: string) =>
+		terms.some((term) => source.includes(term.source) || term.source.includes(source));
 	const parts: string[] = [];
 	if (context.summary) parts.push(`Story so far: ${context.summary}`);
-	const glossary = context.glossary.filter(
-		(entry) =>
-			!terms.some(
-				(term) => entry.source.includes(term.source) || term.source.includes(entry.source)
-			)
-	);
+	const glossary = context.glossary.filter((entry) => !replaced(entry.source));
 	if (glossary.length > 0) {
 		parts.push(
 			`Glossary (always translate these the same way):\n${glossary
@@ -81,9 +79,12 @@ function contextBlock(context: SeriesContext, terms: readonly GlossaryTerm[]): s
 				.join('\n')}`
 		);
 	}
-	if (context.recentPages.length > 0) {
+	const recentPages = context.recentPages
+		.map((page) => page.filter((line) => !replaced(line.source)))
+		.filter((page) => page.length > 0);
+	if (recentPages.length > 0) {
 		parts.push(
-			`Previous pages:\n${context.recentPages
+			`Previous pages:\n${recentPages
 				.map((page) => page.map((line) => `${line.source} → ${line.translation}`).join('\n'))
 				.join('\n---\n')}`
 		);

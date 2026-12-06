@@ -92,7 +92,7 @@ interface ProtectedText {
 
 /**
  * Replaces each term in `text` with a numbered placeholder, `{1}`, `{2}` and so on, in one pass
- * that prefers the longest source where two overlap.
+ * that takes the term starting first, and the longest of the terms starting at the same place.
  */
 function protect(text: string, terms: readonly GlossaryTerm[]): ProtectedText {
 	const found = terms

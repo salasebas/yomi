@@ -42,7 +42,7 @@ describe('translateWithTerms', () => {
 		return { calls, translate };
 	}
 
-	test('replaces the longest term first and puts each translation back', async () => {
+	test('of terms starting at the same place the longest wins, and each translation comes back', async () => {
 		const { calls, translate } = translator();
 		const result = await translateWithTerms({
 			texts: ['桜野ツバメとツバメ', '相川さん'],

@@ -12,6 +12,13 @@
 
 	const id = $props.id();
 	let text = $state(untrack(() => notes.text));
+	let textarea = $state<HTMLTextAreaElement | null>(null);
+
+	$effect(() => {
+		const saved = notes.text;
+		// A background tab keeps its activeElement, so only a focused document counts as typing.
+		if (!document.hasFocus() || document.activeElement !== textarea) text = saved;
+	});
 
 	const HONORIFIC_LABELS: Record<TranslationNotes['honorifics'], string> = {
 		auto: 'Let the model decide',
@@ -72,6 +79,7 @@
 		id="{id}-text"
 		maxlength={MAX_NOTES_LENGTH}
 		placeholder="Mizuki talks like a polite club president."
+		bind:ref={textarea}
 		bind:value={text}
 		oninput={() => onChange({ ...notes, text })}
 	/>
