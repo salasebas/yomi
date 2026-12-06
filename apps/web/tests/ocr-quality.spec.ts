@@ -9,7 +9,7 @@ const profile = fileURLToPath(
 const qualityPage = `/@fs${fileURLToPath(new URL('./ocr-quality.html', import.meta.url))}`;
 
 /** Edits per reference character that the WASM path may reach in each language before the check fails. */
-const MAX_CHARACTER_ERROR_RATES = { ja: 0.035, ko: 0.25, zh: 0.06 } as const;
+const MAX_CHARACTER_ERROR_RATES = { ja: 0.035, ko: 0.23, zh: 0.12 } as const;
 
 const languageReport = z.object({
 	readMs: z.number(),

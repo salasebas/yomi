@@ -1,32 +1,23 @@
 import {
+	allTextReaders,
 	DETECTOR,
 	detectExecutionProvider,
 	downloadModel,
 	PipelineModels,
 	readPage,
-	SOURCE_LANGUAGES,
-	textReader,
 	useOnnxRuntimeFiles,
 	type SourceLanguage
 } from '@yomi/engine';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
-import {
-	CHAPTERS,
-	COLOR,
-	DEGRADED,
-	HORIZONTAL,
-	OTHER_LANGUAGES,
-	PUBLISHED
-} from '../src/playground/samples';
+import { CHAPTERS, COLOR, DEGRADED, HORIZONTAL, PUBLISHED } from '../src/playground/samples';
 
 const samples = [
 	...PUBLISHED,
 	...CHAPTERS.flatMap(({ pages }) => pages),
 	...DEGRADED,
 	...COLOR,
-	...HORIZONTAL,
-	...OTHER_LANGUAGES
+	...HORIZONTAL
 ];
 
 function requireValue<T>(value: T | null | undefined, name: string): T {
@@ -66,7 +57,7 @@ function editDistance(a: string, b: string): number {
 }
 
 async function readSamples(): Promise<void> {
-	const models = [DETECTOR, ...SOURCE_LANGUAGES.map((language) => textReader(language, provider))];
+	const models = [DETECTOR, ...allTextReaders(provider)];
 	for (const model of models) {
 		status.textContent = `Preparing ${model.name}`;
 		await downloadModel(model);

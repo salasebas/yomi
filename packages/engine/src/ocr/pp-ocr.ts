@@ -1,9 +1,9 @@
 import { boxHeight, boxWidth, clampToImage, expand, type Box } from '../geometry';
 import type { ExecutionProvider } from '../gpu';
 import { readRegion, type PixelSource } from '../image';
-import { ppOcr, type PpOcrLanguage } from '../models';
+import { PP_OCR_LINES, ppOcr, type PpOcrLanguage } from '../models';
 import { createSession, ort } from '../onnx';
-import { loadModel, type ProgressListener } from '../storage/model-store';
+import { loadModel, type ModelDefinition, type ProgressListener } from '../storage/model-store';
 import { LINE_SEPARATORS } from '../translation/languages';
 import { decodeCtc, parseCtcLabels } from './ctc';
 import { findLines, isVertical, orderLines } from './lines';
@@ -49,13 +49,20 @@ export class PpOcr {
 		private readonly separator: string
 	) {}
 
-	/** The line detector always runs on WASM; the recognizer runs on `provider`. */
+	/**
+	 * Loads the line detector, which always runs on WASM, and the recognizer for `language`, which
+	 * runs on `provider`. `listen` gives the download listener of each model.
+	 */
 	static async load(
 		language: PpOcrLanguage,
 		provider: ExecutionProvider,
-		onProgress?: ProgressListener
+		listen: (model: ModelDefinition) => ProgressListener
 	): Promise<PpOcr> {
-		const [detector, recognizer, config] = await loadModel(ppOcr(language), onProgress);
+		const recognizerModel = ppOcr(language);
+		const [[detector], [recognizer, config]] = await Promise.all([
+			loadModel(PP_OCR_LINES, listen(PP_OCR_LINES)),
+			loadModel(recognizerModel, listen(recognizerModel))
+		]);
 		if (!detector || !recognizer || !config) throw new Error('PP-OCRv5 files are missing');
 		return new PpOcr(
 			await createSession(detector, 'wasm'),

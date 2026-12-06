@@ -5,16 +5,7 @@ import InPageReader from '../components/playground/InPageReader.svelte';
 import PlaygroundFilters from '../components/playground/PlaygroundFilters.svelte';
 import SampleFigure from '../components/playground/SampleFigure.astro';
 import Layout from '../layouts/Layout.astro';
-import {
-	CHAPTERS,
-	COLOR,
-	CREDITS,
-	DEGRADED,
-	HORIZONTAL,
-	OTHER_LANGUAGES,
-	PUBLISHED,
-	SERIES
-} from '../playground/samples';
+import { CHAPTERS, COLOR, CREDITS, DEGRADED, HORIZONTAL, PUBLISHED } from '../playground/samples';
 
 const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 ---
@@ -67,13 +58,14 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 				<div class="flex max-w-prose flex-col gap-1">
 					<h2 id="chapters" class="text-2xl font-semibold tracking-tight">Chapters</h2>
 					<p class="text-sm text-muted-foreground">
-						Four more pages from each series, to see how names and tone hold up across a chapter.
+						More pages from each series, to see how names and tone hold up across a chapter. The last
+						two run three pages in a row, lettered in Chinese and in Korean.
 					</p>
 				</div>
 				{
-					CHAPTERS.map(({ series, pages }) => (
+					CHAPTERS.map(({ title, pages }) => (
 						<div class="flex flex-col gap-3" data-filter-section>
-							<h3 class="text-base font-semibold tracking-tight">{SERIES[series]}</h3>
+							<h3 class="text-base font-semibold tracking-tight">{title}</h3>
 							<div class="grid grid-pages gap-x-6 gap-y-10">
 								{pages.map((sample) => (
 									<SampleFigure {sample} group="chapters" />
@@ -239,18 +231,6 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 							<img src="/samples/other/icon-64.png" width="64" height="64" alt="An icon" class="size-16" />
 						</div>
 					</EmbedCase>
-				</div>
-			</section>
-
-			<section class="flex flex-col gap-4" aria-labelledby="other-languages" data-filter-section>
-				<div class="flex max-w-prose flex-col gap-1">
-					<h2 id="other-languages" class="text-2xl font-semibold tracking-tight">Korean and Chinese</h2>
-					<p class="text-sm text-muted-foreground">
-						Choose Korean or Chinese under Translate from before translating these pages.
-					</p>
-				</div>
-				<div class="grid grid-pages gap-x-6 gap-y-10">
-					{OTHER_LANGUAGES.map((sample) => <SampleFigure {sample} group="other-languages" />)}
 				</div>
 			</section>
 		</div>

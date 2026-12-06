@@ -110,14 +110,22 @@ export function mangaOcr(provider: ExecutionProvider): ModelDefinition {
 	};
 }
 
-/** PP-OCRv5's text line detector, shared by the Korean and Chinese readers. */
-const PP_OCR_LINE_DETECTOR = huggingFace(
-	'PaddlePaddle/PP-OCRv5_mobile_det_onnx',
-	'e6f4fa85f00e168c862bc462aebca69eef9b3d3d',
-	'inference.onnx',
-	'a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d',
-	4_826_518
-);
+/** PP-OCRv5's text line detector, which splits text boxes into lines for the Korean and Chinese readers. */
+export const PP_OCR_LINES = {
+	id: 'pp-ocr-lines',
+	name: 'Line finder for Korean and Chinese (PP-OCRv5)',
+	license: 'Apache-2.0',
+	source: 'https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx',
+	files: [
+		huggingFace(
+			'PaddlePaddle/PP-OCRv5_mobile_det_onnx',
+			'e6f4fa85f00e168c862bc462aebca69eef9b3d3d',
+			'inference.onnx',
+			'a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d',
+			4_826_518
+		)
+	]
+} as const satisfies ModelDefinition;
 
 export type PpOcrLanguage = Exclude<SourceLanguage, 'ja'>;
 
@@ -165,7 +173,7 @@ const PP_OCR_RECOGNIZERS = {
 	})
 } satisfies Record<PpOcrLanguage, unknown>;
 
-/** PP-OCRv5 for `language`: line detector, recognizer and its configuration, in that order. */
+/** PP-OCRv5's recognizer for `language` and its configuration, in that order. */
 export function ppOcr(language: PpOcrLanguage): ModelDefinition {
 	const recognizer = PP_OCR_RECOGNIZERS[language];
 	return {
@@ -173,13 +181,21 @@ export function ppOcr(language: PpOcrLanguage): ModelDefinition {
 		name: `${LANGUAGE_NAMES[language]} text reader (PP-OCRv5)`,
 		license: 'Apache-2.0',
 		source: `https://huggingface.co/${recognizer.repo}`,
-		files: [PP_OCR_LINE_DETECTOR, ...recognizer.files]
+		files: recognizer.files
 	};
 }
 
-/** The model that reads `language`. */
-export function textReader(language: SourceLanguage, provider: ExecutionProvider): ModelDefinition {
-	return language === 'ja' ? mangaOcr(provider) : ppOcr(language);
+/** The models that read `language`. */
+export function textReaders(
+	language: SourceLanguage,
+	provider: ExecutionProvider
+): ModelDefinition[] {
+	return language === 'ja' ? [mangaOcr(provider)] : [PP_OCR_LINES, ppOcr(language)];
+}
+
+/** Every model that reads text on a device, each once. */
+export function allTextReaders(provider: ExecutionProvider): ModelDefinition[] {
+	return [mangaOcr(provider), PP_OCR_LINES, ppOcr('ko'), ppOcr('zh')];
 }
 
 export const INPAINTER = {
@@ -203,5 +219,5 @@ export function pipelineModels(
 	language: SourceLanguage,
 	provider: ExecutionProvider
 ): ModelDefinition[] {
-	return [DETECTOR, textReader(language, provider), INPAINTER];
+	return [DETECTOR, ...textReaders(language, provider), INPAINTER];
 }

@@ -1,10 +1,10 @@
 import { Detector } from './detection/detector';
-import { buildRegions, type TextRegion } from './detection/regions';
+import { buildRegions, readingDirection, type TextRegion } from './detection/regions';
 import type { Box } from './geometry';
 import { readPixels, type PixelSource } from './image';
 import { Inpainter, removeText, type Patch } from './inpainting/remove';
 import { detectExecutionProvider } from './gpu';
-import { DETECTOR, INPAINTER, mangaOcr, ppOcr } from './models';
+import { DETECTOR, INPAINTER, mangaOcr } from './models';
 import { MangaOcr } from './ocr/manga-ocr';
 import { PpOcr } from './ocr/pp-ocr';
 import type { DownloadProgress, ModelDefinition } from './storage/model-store';
@@ -52,7 +52,7 @@ export class PipelineModels {
 			reader = detectExecutionProvider().then((provider): Promise<TextReader> =>
 				language === 'ja'
 					? MangaOcr.load(provider, reportDownload(mangaOcr(provider), onEvent))
-					: PpOcr.load(language, provider, reportDownload(ppOcr(language), onEvent))
+					: PpOcr.load(language, provider, (model) => reportDownload(model, onEvent))
 			);
 			const loading = reader;
 			this.readers.set(language, loading);
@@ -101,7 +101,8 @@ export async function readPage(
 ): Promise<ReadPage> {
 	const detector = await models.getDetector(onEvent);
 	onEvent({ kind: 'stage', stage: 'detect' });
-	const regions = buildRegions(await timed('detect', () => detector.detect(image)));
+	const detections = await timed('detect', () => detector.detect(image));
+	const regions = buildRegions(detections, readingDirection(language, detections));
 	const reader = await models.getReader(language, onEvent);
 	onEvent({ kind: 'stage', stage: 'read' });
 	const texts = await timed('read', () =>

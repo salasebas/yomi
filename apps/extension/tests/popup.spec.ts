@@ -122,3 +122,34 @@ test('Settings reveals the new theme when the popup changes mode', async ({
 	]);
 	await expect(optionsMode).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('the popup sets the language of the site in the active tab', async ({
+	context,
+	extensionOrigin
+}) => {
+	const popup = await context.newPage();
+	// The popup opens here as a tab, so its own tab is the active one; report a comic site instead.
+	await popup.addInitScript(() => {
+		Object.assign(chrome.tabs, {
+			query: async () => [{ url: 'https://comics.example/chapter-1' }]
+		});
+	});
+	const options = await context.newPage();
+	await Promise.all([
+		popup.goto(`${extensionOrigin}/popup.html`),
+		options.goto(`${extensionOrigin}/options.html`)
+	]);
+	const sites = options
+		.locator('[data-slot="card"]')
+		.filter({ has: options.getByText('Sites', { exact: true }) });
+	await expect(sites.getByText('No sites yet.')).toBeVisible();
+
+	const language = popup.getByLabel('Language on this site');
+	await expect(language).toHaveValue('ja');
+	await language.selectOption({ label: 'Korean' });
+	await expect(sites.getByText('comics.example')).toBeVisible();
+	await expect(sites.getByText('Korean', { exact: true })).toBeVisible();
+
+	await language.selectOption({ label: 'Japanese' });
+	await expect(sites.getByText('No sites yet.')).toBeVisible();
+});

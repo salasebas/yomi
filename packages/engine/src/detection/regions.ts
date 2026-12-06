@@ -1,4 +1,14 @@
-import { area, boxHeight, coverage, intersection, iou, union, type Box } from '../geometry';
+import {
+	area,
+	boxHeight,
+	boxWidth,
+	coverage,
+	intersection,
+	iou,
+	union,
+	type Box
+} from '../geometry';
+import type { SourceLanguage } from '../translation/languages';
 
 export type DetectionKind = 'bubble' | 'text_bubble' | 'text_free';
 
@@ -15,6 +25,9 @@ export interface Detection {
 export type TextRegion =
 	| { readonly kind: 'bubble'; readonly bubble: Box; readonly texts: readonly Box[] }
 	| { readonly kind: 'free'; readonly texts: readonly Box[] };
+
+/** Which way the panels and bubbles of a row follow each other. */
+export type ReadingDirection = 'rtl' | 'ltr';
 
 const DUPLICATE_IOU = 0.5;
 const DUPLICATE_COVERAGE = 0.85;
@@ -47,10 +60,40 @@ function regionBox(region: TextRegion): Box {
 }
 
 /**
- * Sorts regions the way a manga page reads: rows from top to bottom, and inside a row from right
- * to left. A region joins the current row when at least half of its height overlaps the row.
+ * How a page in `language` reads. Manga reads right to left and Korean comics left to right.
+ * Chinese comics read right to left where their text runs in vertical columns, as in Taiwan and
+ * Hong Kong, and left to right where it runs in horizontal lines.
  */
-export function sortReadingOrder<T>(items: readonly T[], boxOf: (item: T) => Box): T[] {
+export function readingDirection(
+	language: SourceLanguage,
+	detections: readonly Detection[]
+): ReadingDirection {
+	switch (language) {
+		case 'ja':
+			return 'rtl';
+		case 'ko':
+			return 'ltr';
+		case 'zh': {
+			const texts = detections.filter(isText);
+			const vertical = texts.filter(({ box }) => boxHeight(box) > boxWidth(box)).length;
+			return vertical > texts.length / 2 ? 'rtl' : 'ltr';
+		}
+		default: {
+			const unknown: never = language;
+			throw new Error(`No reading direction for ${String(unknown)}`);
+		}
+	}
+}
+
+/**
+ * Sorts regions in reading order: rows from top to bottom, and inside a row in `direction`. A
+ * region joins the current row when at least half of its height overlaps the row.
+ */
+export function sortReadingOrder<T>(
+	items: readonly T[],
+	boxOf: (item: T) => Box,
+	direction: ReadingDirection
+): T[] {
 	const rows: { top: number; bottom: number; items: T[] }[] = [];
 	const byTop = [...items].sort((a, b) => boxOf(a).y1 - boxOf(b).y1);
 	for (const item of byTop) {
@@ -64,11 +107,18 @@ export function sortReadingOrder<T>(items: readonly T[], boxOf: (item: T) => Box
 			rows.push({ top: box.y1, bottom: box.y2, items: [item] });
 		}
 	}
-	return rows.flatMap((row) => row.items.sort((a, b) => boxOf(b).x2 - boxOf(a).x2));
+	return rows.flatMap((row) =>
+		row.items.sort((a, b) =>
+			direction === 'rtl' ? boxOf(b).x2 - boxOf(a).x2 : boxOf(a).x1 - boxOf(b).x1
+		)
+	);
 }
 
 /** Groups text boxes by the bubble that holds them and orders the result for reading. */
-export function buildRegions(detections: readonly Detection[]): TextRegion[] {
+export function buildRegions(
+	detections: readonly Detection[],
+	direction: ReadingDirection
+): TextRegion[] {
 	const bubbles = detections.filter((detection) => detection.kind === 'bubble');
 	const textsByBubble = new Map<Detection, Box[]>();
 	const free: TextRegion[] = [];
@@ -99,7 +149,7 @@ export function buildRegions(detections: readonly Detection[]): TextRegion[] {
 	const inBubbles: TextRegion[] = [...textsByBubble].map(([bubble, texts]) => ({
 		kind: 'bubble',
 		bubble: bubble.box,
-		texts: sortReadingOrder(texts, (box) => box)
+		texts: sortReadingOrder(texts, (box) => box, direction)
 	}));
-	return sortReadingOrder([...inBubbles, ...free], regionBox);
+	return sortReadingOrder([...inBubbles, ...free], regionBox, direction);
 }

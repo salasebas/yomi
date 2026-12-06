@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import type { Box } from '../geometry';
 import { tiles } from './tiles';
-import { buildRegions, sortReadingOrder, suppressDuplicates, type Detection } from './regions';
+import {
+	buildRegions,
+	readingDirection,
+	sortReadingOrder,
+	suppressDuplicates,
+	type Detection
+} from './regions';
 
 const box = (x1: number, y1: number, x2: number, y2: number): Box => ({ x1, y1, x2, y2 });
 
@@ -10,9 +16,20 @@ describe('sortReadingOrder', () => {
 		const topLeft = box(0, 0, 100, 100);
 		const topRight = box(200, 10, 300, 90);
 		const bottom = box(150, 300, 250, 400);
-		expect(sortReadingOrder([bottom, topLeft, topRight], (item) => item)).toEqual([
+		expect(sortReadingOrder([bottom, topLeft, topRight], (item) => item, 'rtl')).toEqual([
 			topRight,
 			topLeft,
+			bottom
+		]);
+	});
+
+	test('reads a row from left to right on a left-to-right page', () => {
+		const topLeft = box(0, 0, 100, 100);
+		const topRight = box(200, 10, 300, 90);
+		const bottom = box(150, 300, 250, 400);
+		expect(sortReadingOrder([bottom, topRight, topLeft], (item) => item, 'ltr')).toEqual([
+			topLeft,
+			topRight,
 			bottom
 		]);
 	});
@@ -20,7 +37,21 @@ describe('sortReadingOrder', () => {
 	test('a box that only grazes the row starts a new row', () => {
 		const tall = box(200, 0, 300, 200);
 		const lowerLeft = box(0, 180, 100, 400);
-		expect(sortReadingOrder([lowerLeft, tall], (item) => item)).toEqual([tall, lowerLeft]);
+		expect(sortReadingOrder([lowerLeft, tall], (item) => item, 'rtl')).toEqual([tall, lowerLeft]);
+	});
+});
+
+describe('readingDirection', () => {
+	const bubble: Detection = { kind: 'bubble', box: box(0, 0, 400, 100), score: 0.9 };
+	const column: Detection = { kind: 'text_bubble', box: box(0, 0, 40, 200), score: 0.9 };
+	const line: Detection = { kind: 'text_free', box: box(0, 0, 200, 40), score: 0.9 };
+
+	test('reads Chinese right to left when most of its text runs in columns', () => {
+		expect(readingDirection('zh', [bubble, column, column, line])).toBe('rtl');
+	});
+
+	test('reads Chinese left to right when most of its text runs in lines', () => {
+		expect(readingDirection('zh', [bubble, column, line, line])).toBe('ltr');
 	});
 });
 
@@ -31,7 +62,7 @@ describe('buildRegions', () => {
 			{ kind: 'text_bubble', box: box(560, 40, 640, 260), score: 0.9 },
 			{ kind: 'text_free', box: box(0, 0, 80, 200), score: 0.8 }
 		];
-		expect(buildRegions(detections)).toEqual([
+		expect(buildRegions(detections, 'rtl')).toEqual([
 			{ kind: 'bubble', bubble: box(500, 0, 700, 300), texts: [box(560, 40, 640, 260)] },
 			{ kind: 'free', texts: [box(0, 0, 80, 200)] }
 		]);
@@ -43,12 +74,14 @@ describe('buildRegions', () => {
 			{ kind: 'text_bubble', box: box(40, 40, 120, 260), score: 0.9 },
 			{ kind: 'text_bubble', box: box(160, 40, 240, 260), score: 0.9 }
 		];
-		const [region] = buildRegions(detections);
+		const [region] = buildRegions(detections, 'rtl');
 		expect(region?.texts).toEqual([box(160, 40, 240, 260), box(40, 40, 120, 260)]);
 	});
 
 	test('drops bubbles without text', () => {
-		expect(buildRegions([{ kind: 'bubble', box: box(0, 0, 100, 100), score: 0.9 }])).toEqual([]);
+		expect(buildRegions([{ kind: 'bubble', box: box(0, 0, 100, 100), score: 0.9 }], 'rtl')).toEqual(
+			[]
+		);
 	});
 });
 

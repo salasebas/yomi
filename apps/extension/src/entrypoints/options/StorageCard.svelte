@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		allTextReaders,
 		clearCachedPages,
 		clearSeriesContexts,
 		countCachedPages,
@@ -7,8 +8,6 @@
 		DETECTOR,
 		INPAINTER,
 		LOCAL_MODELS,
-		SOURCE_LANGUAGES,
-		textReader,
 		type ModelDefinition
 	} from '@yomi/engine';
 	import { Button } from '@yomi/svelte-ui/components/button';
@@ -22,13 +21,7 @@
 	let models = $state<ModelDefinition[]>([]);
 
 	void detectExecutionProvider().then(
-		(provider) =>
-			(models = [
-				DETECTOR,
-				...SOURCE_LANGUAGES.map((language) => textReader(language, provider)),
-				INPAINTER,
-				...LOCAL_MODELS
-			])
+		(provider) => (models = [DETECTOR, ...allTextReaders(provider), INPAINTER, ...LOCAL_MODELS])
 	);
 
 	async function refresh(): Promise<void> {
