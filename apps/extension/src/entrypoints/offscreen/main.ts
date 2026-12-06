@@ -3,6 +3,7 @@ import {
 	LOCAL_MODELS,
 	MODEL_LIBRARY_DIR,
 	pipelineModels,
+	putGlossaryTerms,
 	runningDownloads,
 	useOnnxRuntimeFiles,
 	watchDownloads
@@ -16,8 +17,10 @@ import {
 	ModelsRequest,
 	PAGE_PORT,
 	PageRequest,
+	SaveTerm,
 	type ModelsResponse,
-	type PageResponse
+	type PageResponse,
+	type SaveTermReply
 } from '@/lib/messages';
 
 type Port = Browser.runtime.Port;
@@ -106,6 +109,17 @@ function serveModels(port: Port): void {
 		);
 	});
 }
+
+browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+	const request = SaveTerm.safeParse(message);
+	if (!request.success) return;
+	putGlossaryTerms([request.data.term]).then(
+		() => sendResponse({ kind: 'saved' } satisfies SaveTermReply),
+		(error: unknown) =>
+			sendResponse({ kind: 'failed', message: String(error) } satisfies SaveTermReply)
+	);
+	return true;
+});
 
 browser.runtime.onConnect.addListener((port) => {
 	if (port.name === PAGE_PORT) servePage(port);

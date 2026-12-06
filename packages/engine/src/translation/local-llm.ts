@@ -1,5 +1,6 @@
 import type { MLCEngine, ModelRecord } from '@mlc-ai/web-llm';
 import { downloadModel, type ModelDefinition, type ProgressListener } from '../storage/model-store';
+import type { GlossaryTerm } from './glossary';
 import type { TargetLanguage } from './languages';
 import qwen3_4b from './local-models/Qwen3-4B-q4f16_1-MLC.json';
 import { QWEN3_4B_LIBRARY, type ModelLibrary } from './model-libraries';
@@ -9,6 +10,7 @@ import {
 	TranslationFormatError,
 	type PageAnswer
 } from './page-prompt';
+import type { TranslationNotes } from './notes';
 import { needsRefresh, type SeriesContext } from './series';
 
 /** A WebLLM model whose files are pinned and verified like every other model. */
@@ -104,6 +106,9 @@ export class LocalTranslator {
 		texts: readonly string[];
 		target: TargetLanguage;
 		context: SeriesContext;
+		/** The reader's terms that appear on the page, from `termsForPage`. */
+		terms: readonly GlossaryTerm[];
+		notes: TranslationNotes;
 	}): Promise<PageAnswer> {
 		const refresh = needsRefresh(input.context);
 		const prompt = buildPagePrompt({ ...input, refresh });

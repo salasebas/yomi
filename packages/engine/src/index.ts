@@ -22,10 +22,14 @@ export {
 	clearCachedPages,
 	clearSeriesContexts,
 	countCachedPages,
+	deleteGlossaryTerm,
 	getCachedPage,
 	getSeriesContext,
+	listGlossaryTerms,
 	putCachedPage,
+	putGlossaryTerms,
 	putSeriesContext,
+	watchGlossary,
 	type CachedPage
 } from './storage/database';
 export {
@@ -49,6 +53,17 @@ export {
 	type ChromeTranslatorAvailability
 } from './translation/chrome';
 export {
+	GlossaryFileError,
+	GlossaryTerm,
+	MAX_TERM_LENGTH,
+	MAX_TERM_NOTE_LENGTH,
+	parseGlossaryFile,
+	serializeGlossary,
+	termsForPage,
+	translateWithTerms,
+	type GlossaryTermKey
+} from './translation/glossary';
+export {
 	isTargetLanguage,
 	LANGUAGE_NAMES,
 	SOURCE_LANGUAGE,
@@ -63,9 +78,17 @@ export {
 } from './translation/local-llm';
 export { MODEL_LIBRARY_DIR } from './translation/model-libraries';
 export {
+	HONORIFICS,
+	MAX_NOTES_LENGTH,
+	NO_NOTES,
+	TONES,
+	TranslationNotes
+} from './translation/notes';
+export {
 	contextFor,
 	locateSeries,
 	recordPage,
+	withoutPage,
 	type SeriesContext,
 	type SeriesLocation
 } from './translation/series';

@@ -6,6 +6,7 @@
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
 	import type { ModelDownloads } from '@yomi/reader';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
+	import GlossaryCard from './GlossaryCard.svelte';
 	import SitesCard from './SitesCard.svelte';
 	import StorageCard from './StorageCard.svelte';
 	import Welcome from './Welcome.svelte';
@@ -41,6 +42,7 @@
 		</Card.Content>
 	</Card.Root>
 
+	<GlossaryCard {settings} />
 	<SitesCard {settings} />
 	<StorageCard {downloads} />
 </main>

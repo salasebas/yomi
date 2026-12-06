@@ -1,3 +1,4 @@
+import type { GlossaryTerm } from '@yomi/engine';
 import { base64ToBytes } from './base64';
 import type { ReaderHost, ReaderSettings } from './host';
 import type { EncodedPatch } from './job';
@@ -65,7 +66,7 @@ export class Reader {
 		private readonly host: ReaderHost,
 		settings: ReaderSettings
 	) {
-		this.settings = $state(settings);
+		this.settings = $state.raw(settings);
 	}
 
 	get fontUrl(): string {
@@ -74,6 +75,17 @@ export class Reader {
 
 	openSettings(): void {
 		this.host.openSettings();
+	}
+
+	/** The hostname a term added from this page can be limited to. */
+	get site(): string {
+		return location.hostname;
+	}
+
+	/** Saves `term` to the glossary, then translates `image` again with it. */
+	async addTerm(image: PageImage, term: GlossaryTerm): Promise<void> {
+		await this.host.saveTerm(term);
+		await this.translate(image, true);
 	}
 
 	get shown(): PageImage[] {
@@ -195,6 +207,7 @@ export class Reader {
 				targetLanguage: this.settings.targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
+				notes: this.settings.notes,
 				force
 			},
 			(update) => {

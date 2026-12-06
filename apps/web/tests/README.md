@@ -50,3 +50,16 @@ The test starts the dev server, or reuses one on port 4321. It hides WebGPU and 
 The report gives the total `yomi:read` and the character error rate against the reference text. Each reference line counts the edits to the closest text read on its page, so a line the detector missed counts as fully wrong. Compare two reports page by page through their `sources`. Also check the bottom-left ad of `ppc-literacy01`: its date uses placeholders, so a fully specified date is an OCR error.
 
 To read on WebGPU instead, start the dev server, open `tests/ocr-quality.html` under `/@fs` as in the translation benchmark, and select **Read every sample**.
+
+## Check glossary placeholders
+
+Run this check after changing how Chrome's translator gets glossary terms. It translates the 28 OpenMantra lines that contain one of ten names, in Japanese to Spanish and Japanese to English, and counts the lines whose placeholders all came back. Use desktop Google Chrome with both language packs.
+
+From `apps/web`, start the dev server and print the URL.
+
+```sh
+bunx astro dev --background
+printf 'http://localhost:4321/@fs%s/tests/glossary-placeholders.html\n' "$PWD"
+```
+
+Open the URL and select **Measure**. The click lets Chrome download a missing language pack. When the status reads **Complete**, the report lists `placeholdersKept` out of `texts` for each language and, for each line, the text sent with placeholders and the translation.

@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
+import { GlossaryTerm } from './glossary';
+import { NO_NOTES } from './notes';
 import { buildPagePrompt, parsePageAnswer, TranslationFormatError } from './page-prompt';
-import { contextFor, emptyContext, locateSeries, needsRefresh, recordPage } from './series';
+import {
+	contextFor,
+	emptyContext,
+	locateSeries,
+	needsRefresh,
+	recordPage,
+	withoutPage
+} from './series';
 
 describe('locateSeries', () => {
 	test('the series is the path before the first numbered segment', () => {
@@ -101,12 +110,93 @@ describe('parsePageAnswer', () => {
 
 	test('the prompt numbers the texts, its schema requires each one and asks for the summary only on refresh', () => {
 		const context = emptyContext(locateSeries('https://r.example/s/1'));
-		const prompt = buildPagePrompt({ texts: ['あ', 'い'], target: 'es', context, refresh: false });
+		const prompt = buildPagePrompt({
+			texts: ['あ', 'い'],
+			target: 'es',
+			context,
+			refresh: false,
+			terms: [],
+			notes: NO_NOTES
+		});
 		expect(prompt.user).toContain('1. あ\n2. い');
 		expect(JSON.parse(prompt.schema).properties.translations.required).toEqual(['1', '2']);
 		expect(prompt.schema).not.toContain('summary');
 		expect(
-			buildPagePrompt({ texts: ['あ'], target: 'es', context, refresh: true }).schema
+			buildPagePrompt({
+				texts: ['あ'],
+				target: 'es',
+				context,
+				refresh: true,
+				terms: [],
+				notes: NO_NOTES
+			}).schema
 		).toContain('summary');
+	});
+});
+
+describe('the reader glossary and notes in the prompt', () => {
+	const location = locateSeries('https://r.example/s/1');
+	const terms = [GlossaryTerm.parse({ source: '相川', target: 'Aikawa', note: 'the new member' })];
+	const notes = {
+		honorifics: 'keep',
+		tone: 'casual',
+		text: 'Sound effects stay in Japanese.'
+	} as const;
+
+	test('the reader term replaces the series glossary entries and previous lines that overlap it', () => {
+		const context = recordPage(
+			emptyContext(location),
+			[
+				{ source: '相川さん、おはよう', translation: 'Buenos días, Aikawa-chan' },
+				{ source: 'メルだ', translation: '¡Es Mel!' }
+			],
+			{
+				summary: 'S',
+				glossary: [
+					{ source: '相川さん', target: 'Aikawa-chan' },
+					{ source: 'メル', target: 'Mel' }
+				]
+			}
+		);
+		const { system } = buildPagePrompt({
+			texts: ['相川さん'],
+			target: 'es',
+			context,
+			refresh: false,
+			terms,
+			notes
+		});
+		expect(system).toContain('- 相川 → Aikawa (the new member)');
+		expect(system).toContain('- メル → Mel');
+		expect(system).toContain('メルだ → ¡Es Mel!');
+		expect(system).not.toContain('Aikawa-chan');
+		expect(system).toContain('Keep Japanese honorifics');
+		expect(system).toContain('Sound effects stay in Japanese.');
+	});
+
+	test('the system prompt is the same up to the series context while the terms and notes are', () => {
+		const first = emptyContext(location);
+		const later = recordPage(first, [{ source: '相川さん', translation: 'Aikawa-san' }], {
+			summary: 'Two students fill balloons.',
+			glossary: []
+		});
+		const prompt = (context: typeof first, texts: string[]) =>
+			buildPagePrompt({ texts, target: 'es', context, refresh: false, terms, notes }).system;
+		const before = prompt(first, ['相川さん']);
+		const after = prompt(later, ['相川?', 'いいの!?']);
+		const prefix = before.slice(0, before.indexOf('the new member)') + 'the new member)'.length);
+		expect(after.startsWith(prefix)).toBe(true);
+		expect(after).toContain('Story so far');
+	});
+});
+
+describe('withoutPage', () => {
+	test('a page translated again does not see its earlier translation, other pages stay', () => {
+		const location = locateSeries('https://r.example/s/1');
+		const earlier = [{ source: 'いいの!?', translation: 'Really?!' }];
+		const same = [{ source: '相川さん', translation: 'Aikawa-san' }];
+		const context = recordPage(recordPage(emptyContext(location), earlier), same);
+		expect(withoutPage(context, ['相川さん']).recentPages).toEqual([earlier]);
+		expect(withoutPage(context, ['相川さん', 'いいの!?']).recentPages).toEqual([earlier, same]);
 	});
 });

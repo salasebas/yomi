@@ -7,6 +7,7 @@ import {
 	findLocalModel,
 	getCachedPage,
 	getSeriesContext,
+	listGlossaryTerms,
 	locateSeries,
 	LocalTranslator,
 	modelSize,
@@ -14,8 +15,11 @@ import {
 	putCachedPage,
 	putSeriesContext,
 	recordPage,
+	termsForPage,
 	translateImage,
 	translateWithChrome,
+	translateWithTerms,
+	withoutPage,
 	type LocalModel,
 	type PageTranslate,
 	type Patch,
@@ -104,6 +108,15 @@ async function withImage<T>(url: string, use: (image: ImageBitmap) => Promise<T>
 	}
 }
 
+/** The reader's glossary terms that apply to the job's site and appear in `texts`. */
+async function pageTerms(job: TranslateJob, texts: readonly string[]) {
+	return termsForPage({
+		terms: await listGlossaryTerms(),
+		texts,
+		site: new URL(job.pageUrl).hostname
+	});
+}
+
 /**
  * Runs translation jobs one at a time: the models share one GPU and one WASM heap. Create one per
  * page or document. ONNX Runtime has a single WASM instance there, and two runners would run
@@ -175,7 +188,13 @@ export class JobRunner {
 					"Download Chrome's Japanese language pack in Yomi's settings."
 				);
 			}
-			return (texts) => (chrome?.translate ?? translateWithChrome)(texts, job.targetLanguage);
+			const translate = chrome?.translate ?? translateWithChrome;
+			return async (texts) =>
+				translateWithTerms({
+					texts,
+					terms: await pageTerms(job, texts),
+					translate: (protectedTexts) => translate(protectedTexts, job.targetLanguage)
+				});
 		}
 
 		const model = findLocalModel(job.localModel);
@@ -199,8 +218,17 @@ export class JobRunner {
 		const translator = await this.localTranslator(model, libraryUrl, report);
 		return async (texts) => {
 			const location = locateSeries(job.pageUrl);
-			const context = contextFor(await getSeriesContext(location.series), location);
-			const answer = await translator.translatePage({ texts, target: job.targetLanguage, context });
+			const context = withoutPage(
+				contextFor(await getSeriesContext(location.series), location),
+				texts
+			);
+			const answer = await translator.translatePage({
+				texts,
+				target: job.targetLanguage,
+				context,
+				terms: await pageTerms(job, texts),
+				notes: job.notes
+			});
 			const lines = texts.map((source, index) => ({
 				source,
 				translation: answer.translations[index] ?? ''

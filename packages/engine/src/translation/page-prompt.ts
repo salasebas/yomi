@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import type { GlossaryTerm } from './glossary';
 import { LANGUAGE_NAMES, type TargetLanguage } from './languages';
+import { notesLines, type TranslationNotes } from './notes';
 import { GlossaryEntry, type SeriesContext } from './series';
 
 /**
@@ -45,19 +47,44 @@ export class TranslationFormatError extends Error {
 	}
 }
 
-function contextBlock(context: SeriesContext): string {
+function notesBlock(notes: TranslationNotes): string {
+	const lines = notesLines(notes);
+	return lines.length > 0
+		? `How the reader wants it translated:\n${lines.map((line) => `- ${line}`).join('\n')}`
+		: '';
+}
+
+function termsBlock(terms: readonly GlossaryTerm[]): string {
+	if (terms.length === 0) return '';
+	return `The reader's glossary. Always translate these terms this way:\n${terms
+		.map((term) => `- ${term.source} → ${term.target}${term.note ? ` (${term.note})` : ''}`)
+		.join('\n')}`;
+}
+
+/**
+ * The series context, leaving out the glossary entries and the lines of previous pages that the
+ * reader's terms replace: those whose source contains a term or is part of one, such as
+ * `相川さん` for the term `相川`.
+ */
+function contextBlock(context: SeriesContext, terms: readonly GlossaryTerm[]): string {
+	const replaced = (source: string) =>
+		terms.some((term) => source.includes(term.source) || term.source.includes(source));
 	const parts: string[] = [];
 	if (context.summary) parts.push(`Story so far: ${context.summary}`);
-	if (context.glossary.length > 0) {
+	const glossary = context.glossary.filter((entry) => !replaced(entry.source));
+	if (glossary.length > 0) {
 		parts.push(
-			`Glossary (always translate these the same way):\n${context.glossary
+			`Glossary (always translate these the same way):\n${glossary
 				.map((entry) => `- ${entry.source} → ${entry.target}`)
 				.join('\n')}`
 		);
 	}
-	if (context.recentPages.length > 0) {
+	const recentPages = context.recentPages
+		.map((page) => page.filter((line) => !replaced(line.source)))
+		.filter((page) => page.length > 0);
+	if (recentPages.length > 0) {
 		parts.push(
-			`Previous pages:\n${context.recentPages
+			`Previous pages:\n${recentPages
 				.map((page) => page.map((line) => `${line.source} → ${line.translation}`).join('\n'))
 				.join('\n---\n')}`
 		);
@@ -71,12 +98,18 @@ const CONTEXT_TOKENS = 1024;
 /**
  * One request per page: the numbered texts in reading order, the series context, and a JSON
  * schema for the answer. `refresh` also asks for a new summary and glossary.
+ *
+ * The system prompt opens with what changes least: the instructions, the reader's notes, then
+ * the reader's terms that appear on the page, sorted. It stays the same up to the series context
+ * while those terms and notes do not change.
  */
 export function buildPagePrompt(input: {
 	texts: readonly string[];
 	target: TargetLanguage;
 	context: SeriesContext;
 	refresh: boolean;
+	terms: readonly GlossaryTerm[];
+	notes: TranslationNotes;
 }): PagePrompt {
 	const language = LANGUAGE_NAMES[input.target];
 	const system = [
@@ -85,7 +118,9 @@ export function buildPagePrompt(input: {
 			`spoken ${language} that fits a speech bubble. Keep the tone of each character, sound ` +
 			'effects as sound effects, and names consistent with the glossary. Answer with JSON only: ' +
 			'`translations` maps the number of every text to its translation.',
-		contextBlock(input.context)
+		notesBlock(input.notes),
+		termsBlock(input.terms),
+		contextBlock(input.context, input.terms)
 	]
 		.filter(Boolean)
 		.join('\n\n');

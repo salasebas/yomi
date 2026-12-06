@@ -1,3 +1,4 @@
+import type { GlossaryTerm } from '@yomi/engine';
 import type { ReaderHost } from '@yomi/reader';
 import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
 import type { Browser } from 'wxt/browser';
@@ -5,6 +6,7 @@ import {
 	ensureOffscreen,
 	openSettings,
 	PAGE_PORT,
+	saveTerm,
 	type PageRequest,
 	type PageResponse
 } from '@/lib/messages';
@@ -46,6 +48,10 @@ export class OffscreenConnection implements ReaderHost {
 		void this.port?.then((port) =>
 			port.postMessage({ kind: 'cancel', jobId } satisfies PageRequest)
 		);
+	}
+
+	saveTerm(term: GlossaryTerm): Promise<void> {
+		return saveTerm(term);
 	}
 
 	openSettings(): void {

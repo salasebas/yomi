@@ -1,4 +1,9 @@
-import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
+import {
+	chromeTranslatorAvailability,
+	putGlossaryTerms,
+	translateWithChrome,
+	type GlossaryTerm
+} from '@yomi/engine';
 import { Reader, ReaderLayer, type ReaderHost, type ReaderSettings } from '@yomi/reader';
 import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
 import { mount, unmount } from 'svelte';
@@ -31,6 +36,11 @@ class InPageHost implements ReaderHost {
 	private worker?: Worker;
 
 	constructor(readonly openSettings: () => void) {}
+
+	/** The worker that runs jobs shares this page's origin, so it reads the same glossary. */
+	saveTerm(term: GlossaryTerm): Promise<void> {
+		return putGlossaryTerms([term]);
+	}
 
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void {
 		this.jobs.set(jobId, listener);
