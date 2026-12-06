@@ -61,6 +61,7 @@ export {
 	LocalTranslator,
 	type LocalModel
 } from './translation/local-llm';
+export { TranslationFormatError } from './translation/page-prompt';
 export { MODEL_LIBRARY_DIR } from './translation/model-libraries';
 export {
 	contextFor,

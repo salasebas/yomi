@@ -6,6 +6,7 @@ import {
 	locateSeries,
 	MODEL_LIBRARY_DIR,
 	recordPage,
+	TranslationFormatError,
 	type SeriesContext
 } from '@yomi/engine';
 import { z } from 'zod';
@@ -88,6 +89,8 @@ function requests(): unknown[] {
 	});
 }
 
+let failedPages = 0;
+
 async function translateSeries(
 	translator: LocalTranslator,
 	pages: readonly (keyof typeof reference)[],
@@ -101,8 +104,16 @@ async function translateSeries(
 		const texts = lines.map(({ ja }) => ja);
 		performance.clearMeasures('yomi:local-model');
 		const start = performance.now();
-		const answer = await translator.translatePage({ texts, target, context });
+		const answer = await translator.translatePage({ texts, target, context }).catch((error) => {
+			if (error instanceof TranslationFormatError) return error;
+			throw error;
+		});
 		const ms = rounded(performance.now() - start);
+		if (answer instanceof TranslationFormatError) {
+			rows.push({ page, texts: texts.length, ms, requests: requests(), error: answer.message });
+			failedPages++;
+			continue;
+		}
 		context = recordPage(
 			context,
 			texts.map((source, index) => ({ source, translation: answer.translations[index] ?? '' })),
@@ -159,6 +170,7 @@ async function benchmark(): Promise<void> {
 			{
 				model: model.id,
 				userAgent: navigator.userAgent,
+				failedPages,
 				medianRoundMs: median(roundMs),
 				roundMs,
 				results
