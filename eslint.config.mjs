@@ -1,6 +1,5 @@
 import { plugin as shadcnExtra } from '@salasebas/shadcn-lint-extra';
 import { plugin as shadcn } from '@shadcn/lint';
-import limits from '@yomi/svelte-ui/limits' with { type: 'json' };
 import tsParser from '@typescript-eslint/parser';
 import svelte from 'eslint-plugin-svelte';
 import { defineConfig } from 'eslint/config';
@@ -66,8 +65,6 @@ export default defineConfig([
 					message: 'Use the matching component from @yomi/svelte-ui.'
 				}
 			],
-			'shadcn-extra/max-text-length': ['error', limits.maxTextLength],
-			'shadcn-extra/max-variant-uses': ['error', limits.maxVariantUses],
 			'shadcn-extra/require-item-group': [
 				'error',
 				{ componentImports: ['^@yomi/svelte-ui/components/'] }

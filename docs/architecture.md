@@ -135,7 +135,7 @@ The `unlimitedStorage` permission exempts all of it from quota and eviction. A m
 | `packages/engine`    | Framework-free TypeScript. One folder per stage under `src/`: `detection`, `ocr`, `translation`, `inpainting`, `rendering`, plus `storage`. |
 | `packages/reader`    | Svelte. The reader the extension and the playground share: `Reader`, the overlay, `JobRunner` and the Chrome language pack row.             |
 | `packages/theme`     | Framework-free CSS tokens shared by every UI package.                                                                                       |
-| `packages/svelte-ui` | shadcn-svelte components and their `limits.json`.                                                                                           |
+| `packages/svelte-ui` | shadcn-svelte components.                                                                                                                   |
 
 A stage moves to its own package only when it gets a second consumer or dependencies the other stages must not load.
 

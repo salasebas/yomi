@@ -59,4 +59,4 @@ Elevation is lightness: `background` → `card` → `popover`, each a step light
 - Do use the component from `svelte-ui` instead of a plain `<button>`, `<input>`, `<select>` or `<textarea>`.
 - Don't use raw colors (`text-white`, `bg-pink-500`, `bg-[#21201c]`), arbitrary values (`p-[13px]`) or inline styles; `bun run lint` reports them.
 - Don't add a second brand color; status colors come from `destructive` and the chart tokens.
-- Don't exceed a component's limits in `packages/svelte-ui/limits.json`: one `default` (primary) `Button` per file, and the most characters of text for buttons, badges, card titles, menu items and tabs. `bun run lint` reports them; shorten the copy or pick another variant instead of raising a limit.
+- Use one `default` (primary) `Button` per file, `Button` labels of up to 24 characters and tab labels of up to 20. Give every icon `Button` an `aria-label`. `bun run lint` reports each break through the `recommended` config of `@salasebas/shadcn-lint-extra`; shorten the copy or pick another variant instead of raising a limit.

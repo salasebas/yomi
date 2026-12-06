@@ -12,8 +12,7 @@
 		"./mode-toggle": "./src/components/mode-toggle/index.ts",
 		"./mode-toggle/storage-events": "./src/components/mode-toggle/storage-events.ts",
 		"./utils": "./src/utils.ts",
-		"./hooks/*": "./src/hooks/*.svelte.ts",
-		"./limits": "./limits.json"
+		"./hooks/*": "./src/hooks/*.svelte.ts"
 	},
 	"scripts": {
 		"check": "svelte-check --tsconfig ./tsconfig.json"
