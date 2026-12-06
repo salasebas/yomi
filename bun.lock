@@ -5,7 +5,7 @@
     "": {
       "name": "yomi",
       "devDependencies": {
-        "@salasebas/shadcn-lint-extra": "^0.1.0",
+        "@salasebas/shadcn-lint-extra": "^0.1.2",
         "@shadcn/lint": "^0.2.5",
         "@typescript-eslint/parser": "^8.74.0",
         "@yomi/svelte-ui": "workspace:*",
@@ -587,7 +587,7 @@
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.1", "", {}, "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA=="],
 
-    "@salasebas/shadcn-lint-extra": ["@salasebas/shadcn-lint-extra@0.1.0", "", { "peerDependencies": { "eslint": ">=9.0.0" }, "optionalPeers": ["eslint"] }, "sha512-iA6nTwQSuRLN/e5Xk8P4lsPljvV1Pz+Haj3fb1w1/Fg9EQnxowtfpIzFf+HNfDw1NCJ4KM5Wk5Ur3XP15LFTaw=="],
+    "@salasebas/shadcn-lint-extra": ["@salasebas/shadcn-lint-extra@0.1.2", "", { "peerDependencies": { "eslint": ">=9.0.0" }, "optionalPeers": ["eslint"] }, "sha512-cMNIGQrWVM7bFIry60/q4vJiTpu3VKFd7txhNT8/RR2CfEVyLM3Rz1ixEXjW1avWiqBGcObkqMZfbgRqlGl3TQ=="],
 
     "@shadcn-svelte/primitives": ["@shadcn-svelte/primitives@0.0.1", "", { "dependencies": { "@tanstack/virtual-core": "^3.17.10", "esm-env": "^1.1.2", "runed": "^0.37.1", "svelte-toolbelt": "^0.10.6" }, "peerDependencies": { "svelte": "^5.33.0" } }, "sha512-H5tu//yIA2icetFzS5gWGV91QzAsW1bTVjxKUHO+tZVFeFbTlVjESkfwYcfkPf6u0nuPJjAqC8kByiAVM2a8eA=="],
 

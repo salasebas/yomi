@@ -55,7 +55,8 @@ export default defineConfig([
 			parser: svelteParser,
 			parserOptions: { parser: tsParser }
 		},
-		plugins: { ...designSystem.plugins, svelte, 'shadcn-extra': shadcnExtra },
+		extends: [shadcnExtra.configs.recommended],
+		plugins: { ...designSystem.plugins, svelte },
 		rules: {
 			...designSystem.rules,
 			'svelte/no-restricted-html-elements': [
