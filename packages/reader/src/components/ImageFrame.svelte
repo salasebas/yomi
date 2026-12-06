@@ -44,15 +44,15 @@
 
 	{#if showsToolbar}
 		<div
-			class="pointer-events-auto absolute inset-e-2 inset-bs-2 flex max-w-80 flex-col items-end gap-2"
+			class="pointer-events-auto absolute inset-e-2 inset-bs-2 flex max-w-80 flex-col items-end gap-2 drop-shadow-md"
 		>
 			{#if image.status.kind === 'idle'}
-				<Button size="sm" class="shadow-md" onclick={() => reader.translate(image)}>
+				<Button size="sm" onclick={() => reader.translate(image)}>
 					<LanguagesIcon />
 					Translate
 				</Button>
 			{:else if image.status.kind === 'working'}
-				<Button size="sm" variant="secondary" class="shadow-md" disabled>
+				<Button size="sm" variant="secondary" disabled>
 					<Spinner />
 					{progressLabel(image.status.progress)}
 				</Button>
@@ -61,7 +61,6 @@
 					<Button
 						size="sm"
 						variant="secondary"
-						class="shadow-md"
 						aria-pressed={image.showOriginal}
 						onclick={() => (image.showOriginal = !image.showOriginal)}
 					>
@@ -76,7 +75,6 @@
 					<Button
 						size="icon-sm"
 						variant="secondary"
-						class="shadow-md"
 						aria-label="Translate again"
 						title="Translate again"
 						onclick={() => reader.translate(image, true)}
@@ -85,29 +83,19 @@
 					</Button>
 				</div>
 			{:else}
-				<Alert.Root variant="destructive" class="shadow-md">
+				<Alert.Root variant="destructive">
 					<CircleAlertIcon />
 					<Alert.Title>Could not translate</Alert.Title>
 					<Alert.Description>{image.status.error.message}</Alert.Description>
 				</Alert.Root>
 				<div class="flex gap-1">
 					{#if isFixedInSettings(image.status.error.code)}
-						<Button
-							size="sm"
-							variant="secondary"
-							class="shadow-md"
-							onclick={() => reader.openSettings()}
-						>
+						<Button size="sm" variant="secondary" onclick={() => reader.openSettings()}>
 							<SettingsIcon />
 							Settings
 						</Button>
 					{/if}
-					<Button
-						size="sm"
-						variant="secondary"
-						class="shadow-md"
-						onclick={() => reader.translate(image)}
-					>
+					<Button size="sm" variant="secondary" onclick={() => reader.translate(image)}>
 						<RotateCwIcon />
 						Try again
 					</Button>

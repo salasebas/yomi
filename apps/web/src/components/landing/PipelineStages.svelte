@@ -99,18 +99,17 @@
 
 	<div class="pipeline-scroll" class:scroll-enabled={canPin.current}>
 		<div class="pipeline-panel" bind:this={panel}>
-			<Tabs.Root bind:value={() => active, selectStage} activationMode="manual" class="gap-6">
-				<Tabs.List
-					aria-label="Pipeline stages"
-					class="flex-wrap justify-start rounded-2xl group-data-horizontal/tabs:h-auto"
-				>
-					{#each STAGES as stage, index (stage.id)}
-						<Tabs.Trigger value={stage.id}>
-							<span class="text-muted-foreground tabular-nums">{index + 1}</span>
-							{stage.tab}
-						</Tabs.Trigger>
-					{/each}
-				</Tabs.List>
+			<Tabs.Root bind:value={() => active, selectStage} activationMode="manual">
+				<div class="-mx-1 -mbs-1 mbe-3 overflow-fade-x p-1">
+					<Tabs.List aria-label="Pipeline stages">
+						{#each STAGES as stage, index (stage.id)}
+							<Tabs.Trigger value={stage.id}>
+								<span class="text-muted-foreground tabular-nums">{index + 1}</span>
+								{stage.tab}
+							</Tabs.Trigger>
+						{/each}
+					</Tabs.List>
+				</div>
 
 				{#each STAGES as stage (stage.id)}
 					{@const image =
@@ -119,56 +118,55 @@
 							: stage.id === 'letter'
 								? DEMO.translated.en
 								: DEMO.original}
-					<Tabs.Content
-						value={stage.id}
-						class="grid items-start gap-5 focus-visible:outline focus-visible:outline-ring md:grid-cols-2 md:gap-12"
-					>
-						<div class="flex flex-col gap-3 md:gap-5">
-							<h3 class="text-2xl font-semibold tracking-tight">{stage.title}</h3>
-							<p class="text-base text-pretty text-muted-foreground">{stage.body}</p>
-							<div class="flex flex-wrap gap-2">
-								{#each stage.facts as fact (fact)}
-									<Badge variant="secondary">{fact}</Badge>
-								{/each}
+					<Tabs.Content value={stage.id}>
+						<div class="grid items-start gap-5 md:grid-cols-2 md:gap-12">
+							<div class="flex flex-col gap-3 md:gap-5">
+								<h3 class="text-2xl font-semibold tracking-tight">{stage.title}</h3>
+								<p class="text-base text-pretty text-muted-foreground">{stage.body}</p>
+								<div class="flex flex-wrap gap-2">
+									{#each stage.facts as fact (fact)}
+										<Badge variant="secondary">{fact}</Badge>
+									{/each}
+								</div>
+
+								{#if stage.id === 'read' || stage.id === 'translate'}
+									<ol
+										class="flex max-h-24 flex-col gap-2 overflow-y-auto border-bs pe-2 pbs-3 md:max-h-56"
+									>
+										{#each DEMO.regions as region, index (index)}
+											<li class="flex items-start gap-3">
+												<span
+													class="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums"
+													>{index + 1}</span
+												>
+												<span class="flex flex-col gap-1 pbs-0.5">
+													<span lang="ja">{region.source}</span>
+													{#if stage.id === 'translate'}
+														<span class="text-muted-foreground">{region.translation.en}</span>
+													{/if}
+												</span>
+											</li>
+										{/each}
+									</ol>
+								{/if}
 							</div>
 
-							{#if stage.id === 'read' || stage.id === 'translate'}
-								<ol
-									class="flex max-h-24 flex-col gap-2 overflow-y-auto border-bs pe-2 pbs-3 md:max-h-56"
-								>
-									{#each DEMO.regions as region, index (index)}
-										<li class="flex items-start gap-3">
-											<span
-												class="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums"
-												>{index + 1}</span
-											>
-											<span class="flex flex-col gap-1 pbs-0.5">
-												<span lang="ja">{region.source}</span>
-												{#if stage.id === 'translate'}
-													<span class="text-muted-foreground">{region.translation.en}</span>
-												{/if}
-											</span>
-										</li>
-									{/each}
-								</ol>
-							{/if}
-						</div>
-
-						<div
-							class="-order-1 mx-auto w-fit max-w-full overflow-clip rounded-2xl border bg-card md:order-none"
-						>
-							<div class="relative">
-								<img
-									src={image}
-									width={DEMO.width}
-									height={DEMO.height}
-									alt="{DEMO.title} after the {stage.tab.toLowerCase()} step"
-									class="pipeline-preview h-auto w-auto max-w-full"
-									loading="lazy"
-								/>
-								{#if active === stage.id && (stage.id === 'detect' || stage.id === 'read')}
-									<RegionBoxes numbered={stage.id === 'read'} class="absolute inset-0" />
-								{/if}
+							<div
+								class="-order-1 mx-auto w-fit max-w-full overflow-clip rounded-2xl border bg-card md:order-none"
+							>
+								<div class="relative">
+									<img
+										src={image}
+										width={DEMO.width}
+										height={DEMO.height}
+										alt="{DEMO.title} after the {stage.tab.toLowerCase()} step"
+										class="pipeline-preview h-auto w-auto max-w-full"
+										loading="lazy"
+									/>
+									{#if active === stage.id && (stage.id === 'detect' || stage.id === 'read')}
+										<RegionBoxes numbered={stage.id === 'read'} class="absolute inset-0" />
+									{/if}
+								</div>
 							</div>
 						</div>
 					</Tabs.Content>

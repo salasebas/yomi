@@ -42,7 +42,7 @@
 	</SectionHeading>
 
 	<Card.Root>
-		<Card.Content class="overflow-fade-x">
+		<Card.Content>
 			<Table.Root>
 				<Table.Header>
 					<Table.Row>
@@ -55,11 +55,13 @@
 				<Table.Body>
 					{#each models as model (model.name)}
 						<Table.Row>
-							<Table.Cell class="text-muted-foreground">{model.step}</Table.Cell>
-							<Table.Cell class="font-medium">
-								<a class="underline-offset-4 hover:underline" href={model.url}>{model.name}</a>
+							<Table.Cell><span class="text-muted-foreground">{model.step}</span></Table.Cell>
+							<Table.Cell>
+								<a class="font-medium underline-offset-4 hover:underline" href={model.url}
+									>{model.name}</a
+								>
 							</Table.Cell>
-							<Table.Cell class="tabular-nums">{model.size}</Table.Cell>
+							<Table.Cell><span class="tabular-nums">{model.size}</span></Table.Cell>
 							<Table.Cell>{model.license}</Table.Cell>
 						</Table.Row>
 					{/each}

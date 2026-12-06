@@ -13,7 +13,6 @@ Read `DESIGN.md` before changing any interface.
 - Primitives first: build every Svelte interface from the shadcn-svelte primitives in `packages/svelte-ui`, composed and styled through their variants and the theme tokens in `packages/theme/theme.css`.
 - Components in `packages/svelte-ui/src/components/ui` stay as the shadcn-svelte registry generates them. Change their look through `packages/theme/theme.css` and `packages/svelte-ui/components.json`.
 - Write a custom component only when no primitive or composition of primitives covers the need. Build it from UI SDK (`@ui-sdk/svelte`, see the `ui-sdk` skill), not from bits-ui, and style it with the theme tokens.
-- Component limits (one primary `Button` per file, maximum text length) live in `packages/svelte-ui/limits.json`; the `yomi/component-limits` rule in `packages/eslint-plugin` enforces them.
 - A component more than one app can use goes in `packages/svelte-ui`, or in `packages/reader` when it needs the engine; a component only one app uses stays in that app.
 - `packages/theme` is framework-free CSS shared by every UI package; components for another framework get their own package (for example `react-ui`).
 

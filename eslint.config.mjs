@@ -1,5 +1,5 @@
+import { plugin as shadcnExtra } from '@salasebas/shadcn-lint-extra';
 import { plugin as shadcn } from '@shadcn/lint';
-import yomi from '@yomi/eslint-plugin';
 import limits from '@yomi/svelte-ui/limits' with { type: 'json' };
 import tsParser from '@typescript-eslint/parser';
 import svelte from 'eslint-plugin-svelte';
@@ -18,7 +18,16 @@ const designSystem = {
 	rules: {
 		'shadcn/no-raw-colors': ['error', { allow: [], deny: ['*-white', '*-black'] }],
 		'shadcn/no-arbitrary-values': 'error',
-		'shadcn/no-inline-styles': 'error'
+		'shadcn/no-inline-styles': 'error',
+		'shadcn/no-restyle': [
+			'error',
+			{
+				allow: ['layout'],
+				contracts: [{ pattern: '^Empty$', allow: ['layout', 'border'] }]
+			}
+		],
+		'shadcn/no-unknown-classes': 'error',
+		'shadcn/require-static-classes': 'error'
 	}
 };
 
@@ -46,7 +55,8 @@ export default defineConfig([
 			parser: svelteParser,
 			parserOptions: { parser: tsParser }
 		},
-		plugins: { ...designSystem.plugins, svelte, yomi },
+		extends: [shadcnExtra.configs.recommended],
+		plugins: { ...designSystem.plugins, svelte },
 		rules: {
 			...designSystem.rules,
 			'svelte/no-restricted-html-elements': [
@@ -56,9 +66,11 @@ export default defineConfig([
 					message: 'Use the matching component from @yomi/svelte-ui.'
 				}
 			],
-			'yomi/component-limits': ['error', limits],
-			'yomi/no-primitive-padding': ['error', { from: '@yomi/svelte-ui/components/' }],
-			'yomi/select-items-in-group': ['error', { module: '@yomi/svelte-ui/components/select' }]
+			'shadcn-extra/component-limits': ['error', limits],
+			'shadcn-extra/items-in-group': [
+				'error',
+				{ componentImports: ['^@yomi/svelte-ui/components/'] }
+			]
 		}
 	},
 	{

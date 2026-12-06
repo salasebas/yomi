@@ -128,15 +128,14 @@ The `unlimitedStorage` permission exempts all of it from quota and eviction. A m
 
 ## Repository layout
 
-| Path                     | Role                                                                                                                                                                                                                              |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/extension`         | WXT + Svelte. The extension, the product.                                                                                                                                                                                         |
-| `apps/web`               | Astro landing page, the privacy statement and the playground at `/playground`.                                                                                                                                                    |
-| `packages/engine`        | Framework-free TypeScript. One folder per stage under `src/`: `detection`, `ocr`, `translation`, `inpainting`, `rendering`, plus `storage`.                                                                                       |
-| `packages/reader`        | Svelte. The reader the extension and the playground share: `Reader`, the overlay, `JobRunner` and the Chrome language pack row.                                                                                                   |
-| `packages/theme`         | Framework-free CSS tokens shared by every UI package.                                                                                                                                                                             |
-| `packages/svelte-ui`     | shadcn-svelte components and their `limits.json`.                                                                                                                                                                                 |
-| `packages/eslint-plugin` | Design-system lint rules: `component-limits`; `no-primitive-padding`, which keeps padding classes off svelte-ui components; and `select-items-in-group`, which keeps each `Select.Item` in the `Select.Group` that pads the menu. |
+| Path                 | Role                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/extension`     | WXT + Svelte. The extension, the product.                                                                                                   |
+| `apps/web`           | Astro landing page, the privacy statement and the playground at `/playground`.                                                              |
+| `packages/engine`    | Framework-free TypeScript. One folder per stage under `src/`: `detection`, `ocr`, `translation`, `inpainting`, `rendering`, plus `storage`. |
+| `packages/reader`    | Svelte. The reader the extension and the playground share: `Reader`, the overlay, `JobRunner` and the Chrome language pack row.             |
+| `packages/theme`     | Framework-free CSS tokens shared by every UI package.                                                                                       |
+| `packages/svelte-ui` | shadcn-svelte components and their `limits.json`.                                                                                           |
 
 A stage moves to its own package only when it gets a second consumer or dependencies the other stages must not load.
 

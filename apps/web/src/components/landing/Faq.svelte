@@ -7,7 +7,7 @@
 <section class="content-column flex flex-col gap-12" aria-labelledby="faq">
 	<SectionHeading id="faq" eyebrow="FAQ" title="Questions before you install." />
 
-	<Accordion.Root type="single" class="max-w-3xl bg-card">
+	<Accordion.Root type="single" class="max-w-3xl">
 		<Accordion.Item value="privacy">
 			<Accordion.Trigger>Does Yomi upload the pages I read?</Accordion.Trigger>
 			<Accordion.Content>
