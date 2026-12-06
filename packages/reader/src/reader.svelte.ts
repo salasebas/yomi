@@ -2,7 +2,7 @@ import { base64ToBytes } from './base64';
 import { isTypingTarget, PEEK_KEY, type ReaderCommand } from './commands';
 import type { ReaderHost, ReaderSettings } from './host';
 import type { EncodedPatch } from './job';
-import { imageUrl, isMangaPage, PageImage, type DecodedPatch } from './page-image.svelte';
+import { imageUrl, isLoaded, isMangaPage, PageImage, type DecodedPatch } from './page-image.svelte';
 
 /** Jobs a tab keeps in flight while translating a site automatically. */
 const AUTO_CONCURRENCY = 2;
@@ -31,9 +31,13 @@ async function transferableUrl(url: string): Promise<string> {
 	});
 }
 
-function imageAt(x: number, y: number): HTMLImageElement | undefined {
+function imageAt(
+	x: number,
+	y: number,
+	accepts: (image: HTMLImageElement) => boolean
+): HTMLImageElement | undefined {
 	for (const element of document.elementsFromPoint(x, y)) {
-		if (element instanceof HTMLImageElement && isMangaPage(element)) return element;
+		if (element instanceof HTMLImageElement && accepts(element)) return element;
 	}
 	return undefined;
 }
@@ -64,6 +68,7 @@ export class Reader {
 	};
 	private running = false;
 	private measuring = false;
+	private hovering = false;
 	private pointer?: { x: number; y: number };
 
 	constructor(
@@ -100,14 +105,24 @@ export class Reader {
 	start(): () => void {
 		this.running = true;
 		const onPointerMove = (event: PointerEvent) => {
-			const scheduled = this.pointer !== undefined;
 			this.pointer = { x: event.clientX, y: event.clientY };
-			if (!scheduled) requestAnimationFrame(() => this.updateHover());
+			this.scheduleHover();
 		};
-		const onScroll = () => this.scheduleMeasure();
-		const onLeave = () => (this.hovered = undefined);
+		const onScroll = () => {
+			this.scheduleMeasure();
+			this.scheduleHover();
+		};
+		const onLeave = () => {
+			this.pointer = undefined;
+			this.hovered = undefined;
+		};
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === PEEK_KEY && !isTypingTarget(event.target)) this.peeking = true;
+			this.peeking =
+				event.key === PEEK_KEY &&
+				!event.altKey &&
+				!event.ctrlKey &&
+				!event.metaKey &&
+				!isTypingTarget(event.target);
 		};
 		const onKeyUp = (event: KeyboardEvent) => {
 			if (event.key === PEEK_KEY) this.peeking = false;
@@ -137,9 +152,9 @@ export class Reader {
 		};
 	}
 
-	/** The manga image drawn at a point of the viewport, such as where the user right-clicked. */
+	/** The image drawn at a point of the viewport, of any size, such as where the user right-clicked. */
 	imageAt(x: number, y: number): PageImage | undefined {
-		const element = imageAt(x, y);
+		const element = imageAt(x, y, isLoaded);
 		return element ? this.imageFor(element) : undefined;
 	}
 
@@ -187,10 +202,9 @@ export class Reader {
 	/** Translates every image of this page as it scrolls into view, until the page is left. */
 	translatePage(): void {
 		for (const image of this.images) image.showOriginal = false;
-		if (this.translatingPage) return;
-		const wasAuto = this.autoTranslate;
+		if (this.autoTranslate) return;
 		this.translatingPage = true;
-		if (this.running && !wasAuto) this.startAutoTranslate();
+		if (this.running) this.startAutoTranslate();
 	}
 
 	/** Shows every original while any translation shows, and every translation otherwise. */
@@ -200,11 +214,20 @@ export class Reader {
 		for (const image of translated) image.showOriginal = showOriginal;
 	}
 
+	private scheduleHover(): void {
+		if (this.hovering) return;
+		this.hovering = true;
+		requestAnimationFrame(() => {
+			this.hovering = false;
+			this.updateHover();
+		});
+	}
+
 	private updateHover(): void {
 		const pointer = this.pointer;
-		this.pointer = undefined;
 		if (!pointer) return;
-		const image = this.imageAt(pointer.x, pointer.y);
+		const element = imageAt(pointer.x, pointer.y, isMangaPage);
+		const image = element ? this.imageFor(element) : undefined;
 		if (image !== this.hovered) {
 			image?.measure();
 			this.hovered = image;

@@ -16,7 +16,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 2. Hovering a manga image shows a **Translate** button. Images smaller than a page, such as icons and avatars, are ignored: the image must be at least 300 pixels on its short side and shown at least 200 pixels.
 3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress.
 4. The translation appears in a layer over the image. The page's `<img>` is never modified, so **Original** only hides the layer.
-5. Right-clicking an image adds **Translate image** and **Show original** to Chrome's menu. The content script remembers the manga image under the right-click, because Chrome tells the service worker only the image's URL.
+5. Right-clicking an image adds **Translate image** and **Show original** to Chrome's menu. They work on an image of any size, because the user chose it. The content script remembers the image under the right-click, because Chrome tells the service worker only the image's URL.
 6. Holding Shift shows the original of the image under the pointer, and letting go shows the translation again.
 7. Three keyboard shortcuts come through Chrome's `commands`: Alt+Shift+Y translates the image under the pointer, Alt+Shift+P translates the page, and Alt+Shift+O switches every translated image between its original and its translation. The user remaps them at `chrome://extensions/shortcuts`. The popup and the options page list them.
 8. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport. Its **Translate this page** button, and Alt+Shift+P, do the same for the open page only, until the user leaves or reloads it.

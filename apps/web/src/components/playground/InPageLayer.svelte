@@ -7,7 +7,6 @@
 
 	let { reader }: { reader: Reader } = $props();
 
-	/** The image the user right-clicked, and where, while its menu is open. */
 	let menu = $state.raw<{ readonly image: PageImage; readonly x: number; readonly y: number }>();
 
 	function onContextMenu(event: MouseEvent): void {

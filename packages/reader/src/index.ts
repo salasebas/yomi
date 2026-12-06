@@ -1,10 +1,4 @@
-export {
-	COMMAND_SHORTCUTS,
-	isTypingTarget,
-	PEEK_KEY,
-	type CommandShortcut,
-	type ReaderCommand
-} from './commands';
+export { COMMAND_SHORTCUTS, isTypingTarget, type ReaderCommand } from './commands';
 export { default as ChromeLanguagePack } from './components/ChromeLanguagePack.svelte';
 export { default as ModelRow } from './components/ModelRow.svelte';
 export { default as ReaderLayer } from './components/ReaderLayer.svelte';
