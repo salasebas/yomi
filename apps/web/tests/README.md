@@ -33,3 +33,20 @@ Each run starts with a cold pass on the first image, then runs five pages with t
 Compare `ocrSha256` and `patchSha256` between runs to check the ordered OCR regions and encoded patches. For OCR changes, also check the bottom-left ad in the color sample `ppc-literacy01.jpg`. Its date uses placeholders, so a fully specified date is an OCR error.
 
 The benchmark runs the shared pipeline in a window on the Astro dev server. WASM runs on one thread there. Use the extension's offscreen document to confirm the results before keeping a change that depends on WASM threading, job scheduling, or worker transfers.
+
+## Check OCR quality
+
+Run this check after any change to detection or OCR. It reads every Japanese playground sample with a stand-in translator and compares the text with each sample's reference.
+
+From `apps/web`, start the dev server and print the page URL.
+
+```sh
+bunx astro dev --background
+printf 'http://localhost:4321/@fs%s/tests/ocr-quality.html\n' "$PWD"
+```
+
+Open the URL, select **Read every sample**, and save the JSON output when the status reads **Complete**.
+
+The report gives the total `yomi:read` and the character error rate against the reference text. Each reference line counts the edits to the closest text read on its page, so a line the detector missed counts as fully wrong. Compare two reports page by page through their `sources`. Also check the bottom-left ad of `ppc-literacy01`: its date uses placeholders, so a fully specified date is an OCR error.
+
+WASM runs on one thread on the dev server, as in the translation benchmark.

@@ -55,13 +55,34 @@ const MANGA_OCR_ENCODER_Q4F16 = huggingFace(
 	49_758_716
 );
 
-/** The int8 decoder; it runs on WASM on every device. */
-const MANGA_OCR_DECODER_INT8 = huggingFace(
-	MANGA_OCR_REPO,
-	MANGA_OCR_COMMIT,
-	'onnx/decoder_model_quantized.onnx',
-	'2e7177d2b0a59f1c612b694ed70c13971bee765cc2b2bc7bc9376e4753652f27',
-	29_627_936
+/** manga-ocr's decoder exported with cached attention state, by `packages/engine/scripts/export-manga-ocr-kv.py`. */
+const MANGA_OCR_KV_REPO = 'salasebas/manga-ocr-kv-cache-onnx';
+const MANGA_OCR_KV_COMMIT = '53b3013c4ff781a58508df1558398bbae7ed2e48';
+
+/** Projects the encoder output into each decoder layer's cross-attention keys and values, once per batch. */
+const MANGA_OCR_CROSS_KV_FP32 = huggingFace(
+	MANGA_OCR_KV_REPO,
+	MANGA_OCR_KV_COMMIT,
+	'onnx/cross_kv.onnx',
+	'26d390934ce96ad86b5a28dd54ae168b7ef3a278520f67acc311aca10054560f',
+	9_459_735
+);
+
+const MANGA_OCR_CROSS_KV_INT8 = huggingFace(
+	MANGA_OCR_KV_REPO,
+	MANGA_OCR_KV_COMMIT,
+	'onnx/cross_kv_int8.onnx',
+	'a62312b4e653d33e141520e1e9dd8963c9125f21b34148615a9ce9ea818d81da',
+	2_389_268
+);
+
+/** One int8 decoder step: the next token from the previous one and the cached keys and values. */
+const MANGA_OCR_DECODER_STEP_INT8 = huggingFace(
+	MANGA_OCR_KV_REPO,
+	MANGA_OCR_KV_COMMIT,
+	'onnx/decoder_step_int8.onnx',
+	'c0a6c8c8b14f8a5b7550b049e026d53bc2401c53c4ff7b883d6ac4d799701333',
+	27_161_998
 );
 
 const MANGA_OCR_VOCABULARY = huggingFace(
@@ -72,16 +93,17 @@ const MANGA_OCR_VOCABULARY = huggingFace(
 	24_072
 );
 
-/** manga-ocr's files for a device: encoder, decoder and vocabulary, in that order. */
+/** manga-ocr's files for a device: encoder, cross-attention projection, decoder step and vocabulary, in that order. */
 export function mangaOcr(provider: ExecutionProvider): ModelDefinition {
 	return {
 		id: provider === 'webgpu' ? 'manga-ocr-webgpu' : 'manga-ocr',
 		name: 'Japanese text reader (manga-ocr)',
 		license: 'Apache-2.0',
-		source: `https://huggingface.co/${MANGA_OCR_REPO}`,
+		source: 'https://huggingface.co/kha-white/manga-ocr-base',
 		files: [
 			provider === 'webgpu' ? MANGA_OCR_ENCODER_Q4F16 : MANGA_OCR_ENCODER_INT8,
-			MANGA_OCR_DECODER_INT8,
+			provider === 'webgpu' ? MANGA_OCR_CROSS_KV_FP32 : MANGA_OCR_CROSS_KV_INT8,
+			MANGA_OCR_DECODER_STEP_INT8,
 			MANGA_OCR_VOCABULARY
 		]
 	};

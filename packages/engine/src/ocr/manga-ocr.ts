@@ -23,20 +23,26 @@ const FULL_BATCH_STEPS = 24;
 export class MangaOcr {
 	private constructor(
 		private readonly encoder: ort.InferenceSession,
-		private readonly decoder: ort.InferenceSession,
+		private readonly crossKv: ort.InferenceSession,
+		private readonly decoderStep: ort.InferenceSession,
 		private readonly vocabulary: readonly string[]
 	) {}
 
 	/**
-	 * The encoder runs on `provider`. The decoder always runs on WASM: its int8 operators are faster
-	 * there, and the fp16 decoders in the repository fail to load in ONNX Runtime Web.
+	 * The encoder and the cross-attention projection run on `provider`. The decoder step always runs
+	 * on WASM: its int8 operators are faster there than its tiny steps are on WebGPU.
 	 */
 	static async load(provider: ExecutionProvider, onProgress?: ProgressListener): Promise<MangaOcr> {
-		const [encoder, decoder, vocabulary] = await loadModel(mangaOcr(provider), onProgress);
-		if (!encoder || !decoder || !vocabulary) throw new Error('manga-ocr files are missing');
+		const [encoder, crossKv, decoderStep, vocabulary] = await loadModel(
+			mangaOcr(provider),
+			onProgress
+		);
+		if (!encoder || !crossKv || !decoderStep || !vocabulary)
+			throw new Error('manga-ocr files are missing');
 		return new MangaOcr(
 			await createSession(encoder, provider),
-			await createSession(decoder, 'wasm'),
+			await createSession(crossKv, provider),
+			await createSession(decoderStep, 'wasm'),
 			parseVocabulary(new TextDecoder().decode(vocabulary))
 		);
 	}
@@ -64,63 +70,73 @@ export class MangaOcr {
 				input[offset + 2 * plane + index] = gray;
 			}
 		});
-		const encoded = await this.encoder.run({
+		const { last_hidden_state: hidden } = await this.encoder.run({
 			pixel_values: new ort.Tensor('float32', input, [count, 3, INPUT_SIZE, INPUT_SIZE])
 		});
-		const hidden = encoded.last_hidden_state;
-		if (!(hidden?.data instanceof Float32Array))
-			throw new Error('manga-ocr encoder returned no float32 hidden state');
-		const hiddenData = hidden.data;
-		const hiddenRowSize = hiddenData.length / count;
-		let encoderHiddenStates = hidden;
+		if (!hidden) throw new Error('manga-ocr encoder returned no hidden state');
+		let { cross_kv: crossKv } = await this.crossKv.run({ encoder_hidden_states: hidden });
+		if (!crossKv) throw new Error('manga-ocr returned no cross-attention keys and values');
+		const [, layers = 0, pair = 0, heads = 0, , headSize = 0] = crossKv.dims;
+		let selfKv: ort.Tensor = new ort.Tensor('float32', new Float32Array(0), [
+			count,
+			layers,
+			pair,
+			heads,
+			0,
+			headSize
+		]);
 
 		const sequences = boxes.map(() => [START_TOKEN]);
 		let active = sequences;
 		for (let length = 1; length < MAX_TOKENS && active.length > 0; length++) {
-			const ids = new BigInt64Array(active.length * length);
-			active.forEach((sequence, item) => {
-				sequence.forEach((token, position) => (ids[item * length + position] = BigInt(token)));
-			});
-			const decoded = await this.decoder.run({
-				input_ids: new ort.Tensor('int64', ids, [active.length, length]),
-				encoder_hidden_states: encoderHiddenStates
+			const ids = BigInt64Array.from(active, (sequence) => BigInt(sequence.at(-1) ?? END_TOKEN));
+			const decoded = await this.decoderStep.run({
+				input_ids: new ort.Tensor('int64', ids, [active.length, 1]),
+				self_kv: selfKv,
+				cross_kv: crossKv
 			});
 			const logits = decoded.logits?.data;
-			if (!(logits instanceof Float32Array))
+			const present = decoded.present_self_kv;
+			if (!(logits instanceof Float32Array) || !present)
 				throw new Error('manga-ocr decoder returned no logits');
-			const vocabularySize = logits.length / (active.length * length);
-			const compact = length >= FULL_BATCH_STEPS;
+			selfKv = present;
+			const vocabularySize = logits.length / active.length;
+			const unfinished: number[] = [];
 			const remaining: number[][] = [];
 			active.forEach((sequence, item) => {
-				const last = (item * length + length - 1) * vocabularySize;
 				const token =
 					sequence.at(-1) === END_TOKEN
 						? END_TOKEN
-						: pickToken(logits.subarray(last, last + vocabularySize), bannedTokens(sequence));
+						: pickToken(
+								logits.subarray(item * vocabularySize, (item + 1) * vocabularySize),
+								bannedTokens(sequence)
+							);
 				sequence.push(token);
 				if (token === END_TOKEN) return;
-
-				const nextItem = remaining.length;
-				if (compact && nextItem !== item) {
-					hiddenData.copyWithin(
-						nextItem * hiddenRowSize,
-						item * hiddenRowSize,
-						(item + 1) * hiddenRowSize
-					);
-				}
+				unfinished.push(item);
 				remaining.push(sequence);
 			});
-			if (remaining.length === 0) break;
-			if (!compact) continue;
-			if (remaining.length < active.length) {
-				encoderHiddenStates = new ort.Tensor(
-					'float32',
-					hiddenData.subarray(0, remaining.length * hiddenRowSize),
-					[remaining.length, ...hidden.dims.slice(1)]
-				);
-			}
+			if (unfinished.length === 0) break;
+			if (length < FULL_BATCH_STEPS || unfinished.length === active.length) continue;
+			selfKv = keepBatchItems(selfKv, unfinished);
+			crossKv = keepBatchItems(crossKv, unfinished);
 			active = remaining;
 		}
 		return sequences.map((sequence) => decodeTokens(sequence, this.vocabulary));
 	}
+}
+
+/** Keeps the batch items at `items`, in ascending order, moving them to the front of the buffer. */
+function keepBatchItems(tensor: ort.Tensor, items: readonly number[]): ort.Tensor {
+	const { data } = tensor;
+	const [batch = 0, ...rest] = tensor.dims;
+	if (!(data instanceof Float32Array)) throw new Error('expected a float32 tensor');
+	const itemSize = data.length / batch;
+	items.forEach((item, index) => {
+		if (item !== index) data.copyWithin(index * itemSize, item * itemSize, (item + 1) * itemSize);
+	});
+	return new ort.Tensor('float32', data.subarray(0, items.length * itemSize), [
+		items.length,
+		...rest
+	]);
 }
