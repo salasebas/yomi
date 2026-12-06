@@ -81,9 +81,9 @@ function marks(mask: Mask, x: number, y: number): boolean {
 }
 
 describe('letterMask', () => {
-	// A dark letter at (20, 20) and a dark outline along column 23 that crosses the text box.
 	const letter = (x: number, y: number) => Math.abs(x - 20) <= 1 && Math.abs(y - 20) <= 1;
-	const page = image(40, 40, (x, y) => (letter(x, y) || x === 23 ? 0 : 255));
+	const outline = (x: number) => x === 23;
+	const page = image(40, 40, (x, y) => (letter(x, y) || outline(x) ? 0 : 255));
 	const strokes = textStrokes(page, box, 2);
 	const letters = letterMask(strokes, pageMask(40, letter), 2);
 
@@ -105,6 +105,13 @@ describe('uniformBandColor', () => {
 		const page = image(40, 40, (x, y) => (letter(x, y) ? 0 : 250));
 		const letters = letterMask(textStrokes(page, box, 2), pageMask(40, letter), 2);
 		expect(uniformBandColor(page, letters)).toEqual([250, 250, 250]);
+	});
+
+	test('fills letters whose text box also holds a piece of the outline', () => {
+		const page = image(40, 40, (x, y) => (letter(x, y) || x >= 28 ? 0 : 255));
+		const letters = letterMask(textStrokes(page, box, 2), pageMask(40, letter), 2);
+		expect(uniformRingColor(page, box)).toBeUndefined();
+		expect(uniformBandColor(page, letters)).toEqual([255, 255, 255]);
 	});
 
 	test('rejects letters over screentone', () => {

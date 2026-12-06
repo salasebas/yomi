@@ -18,7 +18,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 4. The translation appears in a layer over the image. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
 6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-7. The popup and the options page hold the target language and the translator. The options page also lists the sites that translate as you scroll, the downloaded models and the saved translations.
+7. The popup and the options page hold the target language and the translator. The options page also holds the text removal method and lists the sites that translate as you scroll, the downloaded models and the saved translations.
 
 ## Pipeline
 
@@ -313,7 +313,7 @@ The six passes took 16.7 s with standard and 12.4 s with text mask. On six more 
 
 Standard kept the same patch bytes as before the change on all six passes. Text mask changes the patches, so each cleaned page was checked by eye against standard. MI-GAN's smudges inside bubbles are gone and the outlines stay whole. The scan page keeps one small vertical stroke of a letter.
 
-Without WebGPU, the text mask takes 0.69 s per page on 4 WASM threads, against about 0.86 s per MI-GAN crop. The peak GPU memory of a page with text mask was not measured on its own. The model adds one session of 66 MB of weights next to MI-GAN.
+With WebGPU, the whole warm `yomi:clean` of Tojime 004, segmentation included, took 0.12 s. Without WebGPU, the text mask takes 0.69 s per page on 4 WASM threads, against about 0.86 s per MI-GAN crop, so it runs on WebGPU when available, like MI-GAN. The peak GPU memory of a page with text mask was not measured on its own. The model adds one session of 66 MB of weights next to MI-GAN.
 
 #### What to optimize
 
