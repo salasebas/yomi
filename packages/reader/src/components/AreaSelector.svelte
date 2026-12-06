@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import { Kbd } from '@yomi/svelte-ui/components/kbd';
-	import { dragRect, MIN_AREA_SIDE, type ViewportRect } from '../area';
+	import { boxBetween, MIN_AREA_SIDE, type ViewportRect } from '../area';
 
 	let { onSelect, onCancel }: { onSelect: (rect: ViewportRect) => void; onCancel: () => void } =
 		$props();
@@ -21,7 +21,7 @@
 	function onpointermove(event: PointerEvent): void {
 		if (!start) return;
 		const viewport = { width: window.innerWidth, height: window.innerHeight };
-		rect = dragRect(start, { x: event.clientX, y: event.clientY }, viewport);
+		rect = boxBetween(start, { x: event.clientX, y: event.clientY }, viewport);
 	}
 
 	function onpointerup(): void {
@@ -49,7 +49,7 @@
 	}
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window onkeydowncapture={onkeydown} />
 
 <div
 	popover="manual"

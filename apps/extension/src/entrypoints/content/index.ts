@@ -3,6 +3,8 @@ import { mount, unmount } from 'svelte';
 import { AreaRequest } from '@/lib/messages';
 import { loadSettings, readerSettings, watchSettings, type Settings } from '@/lib/settings';
 import App from './App.svelte';
+import { OffscreenConnection } from './connection';
+import '@/lib/styles.css';
 
 /**
  * WXT's shadow root reset, `:host { all: initial !important }`, also clears the position and
@@ -17,8 +19,6 @@ const HOST_CSS = `:host {
 	height: 0 !important;
 	overflow: visible !important;
 }`;
-import { OffscreenConnection } from './connection';
-import '@/lib/styles.css';
 
 export default defineContentScript({
 	matches: ['<all_urls>'],

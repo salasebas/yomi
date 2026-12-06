@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { captureRegion, dragRect } from './area';
+import { boxBetween, captureRegion } from './area';
 
 describe('captureRegion', () => {
 	test('scales the area to device pixels', () => {
@@ -21,11 +21,11 @@ describe('captureRegion', () => {
 	});
 });
 
-describe('dragRect', () => {
+describe('boxBetween', () => {
 	const viewport = { width: 800, height: 600 };
 
 	test('a drag up and to the left selects the same rectangle as one down and to the right', () => {
-		expect(dragRect({ x: 300, y: 400 }, { x: 100, y: 150 }, viewport)).toEqual({
+		expect(boxBetween({ x: 300, y: 400 }, { x: 100, y: 150 }, viewport)).toEqual({
 			x: 100,
 			y: 150,
 			width: 200,
@@ -34,7 +34,7 @@ describe('dragRect', () => {
 	});
 
 	test('a drag past the edge of the viewport stops at the edge', () => {
-		expect(dragRect({ x: 100, y: 400 }, { x: 900, y: 700 }, viewport)).toEqual({
+		expect(boxBetween({ x: 100, y: 400 }, { x: 900, y: 700 }, viewport)).toEqual({
 			x: 100,
 			y: 400,
 			width: 700,

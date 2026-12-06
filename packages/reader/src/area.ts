@@ -17,10 +17,10 @@ export interface Size {
 export const MIN_AREA_SIDE = 16;
 
 /**
- * The rectangle from one corner of a drag to the other, whichever way it went, cut to the
- * viewport: the capture shows nothing past its edges.
+ * The box between two corners, in either order, cut to the viewport: the capture shows nothing
+ * past its edges.
  */
-export function dragRect(
+export function boxBetween(
 	from: { x: number; y: number },
 	to: { x: number; y: number },
 	viewport: Size

@@ -52,9 +52,14 @@ export default defineBackground(() => {
 			return;
 		}
 		if (CaptureTab.safeParse(message).success) {
-			const windowId = sender.tab?.windowId;
-			if (windowId === undefined) return;
-			void captureVisibleTab(windowId).then(sendResponse);
+			if (!sender.tab?.active) {
+				sendResponse({
+					kind: 'failed',
+					message: 'Switch back to this tab and try again.'
+				} satisfies CaptureTabResponse);
+				return;
+			}
+			void captureVisibleTab(sender.tab.windowId).then(sendResponse);
 			return true;
 		}
 		if (!EnsureOffscreen.safeParse(message).success) return;

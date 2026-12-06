@@ -1,4 +1,4 @@
-import { cropCapture, type ViewportRect } from './area';
+import { boxBetween, cropCapture, MIN_AREA_SIDE, type ViewportRect } from './area';
 import { base64ToBytes, blobToDataUrl } from './base64';
 import type { ReaderHost, ReaderSettings, TabCapture } from './host';
 import type { CacheMode, EncodedPatch } from './job';
@@ -292,18 +292,34 @@ export class Reader {
 		}
 	}
 
+	/** Captures the part of `area` inside the viewport and translates it, replacing its last job. */
 	private async translateArea(area: PageArea, capture: TabCapture): Promise<void> {
+		if (area.status.kind === 'working') this.host.cancel(area.status.jobId);
 		const jobId = crypto.randomUUID();
 		area.status = { kind: 'working', jobId, progress: { kind: 'queued' } };
 		area.showOriginal = false;
-		area.measure();
+		const shown = area.viewportRect();
+		const rect = boxBetween(
+			shown,
+			{ x: shown.x + shown.width, y: shown.y + shown.height },
+			{ width: window.innerWidth, height: window.innerHeight }
+		);
+		if (rect.width < MIN_AREA_SIDE || rect.height < MIN_AREA_SIDE) {
+			capture.stop();
+			area.status = {
+				kind: 'failed',
+				error: { code: 'failed', message: 'Scroll the area into view to translate it again.' }
+			};
+			return;
+		}
+		area.pin(rect);
 		let url: string;
 		this.capturing = true;
 		try {
 			await afterPaint();
 			const frame = await capture.frame();
 			try {
-				url = await cropCapture(frame, area.rect);
+				url = await cropCapture(frame, rect);
 			} finally {
 				frame.close();
 			}

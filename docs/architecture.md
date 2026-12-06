@@ -44,14 +44,14 @@ Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`,
 | Content script     | Finds manga images, shows the button, lets the user select an area, observes the viewport and renders the overlay inside a shadow root.                |
 | Service worker     | Routes messages and shortcuts, captures the visible tab and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
 | Offscreen document | Steps 0 to 5: fetching, every model and the Translator API. It has no lifetime limit.                                                                  |
-| Popup              | The target language, the translator and the switch for the current site.                                                                               |
+| Popup              | The target language, the translator, the switch for the current site and **Select area**.                                                              |
 | Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                                                             |
 
 Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and resumes from the first missing one.
 
 The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
 
-A selected area has no image URL. The content script hides everything Yomi draws, waits for the next paint and asks the service worker for `chrome.tabs.captureVisibleTab`, which returns the viewport at device pixels. The content script cuts the box out of it and sends it as a PNG `data:` URL. The job runs with the cache off, so the capture is never stored, and the box stays where it was in the document as the page scrolls.
+A selected area has no image URL. The content script hides everything Yomi draws, waits for the next paint and asks the service worker for `chrome.tabs.captureVisibleTab`, which returns the viewport at device pixels. The content script cuts the box out of it and sends it as a PNG `data:` URL. The job runs with the cache off, so neither the capture nor its result is saved, and the box stays where it was in the document as the page scrolls. Translating it again captures the part of the box inside the viewport.
 
 The content script and the offscreen document get their code from `packages/reader`. Its `Reader` finds the manga images, shows the buttons and draws the overlay, and hands each job to a `ReaderHost`. In the extension, the host is the port to the offscreen document, where `JobRunner` runs steps 0 to 5. `JobRunner` runs one job at a time, and a page or document holds a single runner: ONNX Runtime has one WASM instance per page, and two runners would run models on it at the same time.
 
@@ -130,11 +130,11 @@ The series context comes from the page URL: the series is the host and the path 
 
 ## Storage
 
-| Store                  | Holds                                                                                                                                         |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                                                       |
-| IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts. Areas of the tab are not saved. |
-| `chrome.storage.local` | Settings. Never `storage.sync`.                                                                                                               |
+| Store                  | Holds                                                                                                                                                                                                                 |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                                                                                                                               |
+| IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts. A selected area saves no result; with the local model, its text joins the series context like any page. |
+| `chrome.storage.local` | Settings. Never `storage.sync`.                                                                                                                                                                                       |
 
 The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 

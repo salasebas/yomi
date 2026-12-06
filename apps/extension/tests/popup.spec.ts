@@ -54,9 +54,11 @@ test('the popup pauses and resumes translation in open tabs', async ({
 	await expect(first.getByText(extensionMessage)).toBeVisible();
 	await expect(second.getByText(extensionMessage)).toBeVisible();
 	await first.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
-	await expect(
-		first.locator('yomi-reader').getByRole('button', { name: 'Translate', exact: true })
-	).toBeVisible();
+	const translate = first
+		.locator('yomi-reader')
+		.getByRole('button', { name: 'Translate', exact: true });
+	await expect(translate).toBeVisible();
+	await translate.click({ trial: true, timeout: 5_000 });
 });
 
 test('the popup and Settings use the same control surface in both modes', async ({
