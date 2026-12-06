@@ -1,8 +1,11 @@
-import { chromium, expect, test as base } from '@playwright/test';
+import { chromium, expect, test as base, type Worker } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const extension = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
 const playground = 'http://localhost:4321/playground';
+
+/** A page the reader translates, has translated or failed to translate; a hovered page is `idle`. */
+const started = 'yomi-reader [data-yomi-frame]:not([data-yomi-frame="idle"])';
 
 const test = base.extend<{ extensionOrigin: string }>({
 	context: async ({ headless }, use) => {
@@ -121,4 +124,63 @@ test('Settings reveals the new theme when the popup changes mode', async ({
 		popup.getByRole('button', { name: 'Dark mode' }).click()
 	]);
 	await expect(optionsMode).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('the popup translates the open page without turning on its site', async ({
+	context,
+	extensionOrigin
+}) => {
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const popup = await context.newPage();
+	await popup.goto(`${extensionOrigin}/popup.html`);
+	await page.bringToFront();
+	await popup.reload();
+
+	const closed = popup.waitForEvent('close');
+	await popup.getByRole('button', { name: 'Translate this page' }).click();
+	await closed;
+	await expect(page.locator(started).first()).toBeAttached();
+
+	const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+	const stored = await worker.evaluate(() => chrome.storage.local.get('settings'));
+	expect(stored.settings?.autoTranslateSites ?? []).not.toContain('localhost');
+});
+
+/** Fires a Chrome event in the service worker as if the user clicked the image menu or pressed a shortcut. */
+async function fire(worker: Worker, event: 'image-menu' | 'command', id: string): Promise<void> {
+	await worker.evaluate(
+		async ({ event, id }) => {
+			const [tab] = await chrome.tabs.query({ url: 'http://localhost/*' });
+			if (!tab) throw new Error('The playground tab is missing');
+			const target =
+				event === 'image-menu' ? chrome.contextMenus.onClicked : chrome.commands.onCommand;
+			const args =
+				event === 'image-menu'
+					? [{ menuItemId: id, frameId: 0, editable: false, pageUrl: tab.url ?? '' }, tab]
+					: [id, tab];
+			const dispatch: unknown = Reflect.get(target, 'dispatch');
+			if (typeof dispatch !== 'function') throw new Error('Chrome no longer exposes dispatch');
+			Reflect.apply(dispatch, target, args);
+		},
+		{ event, id }
+	);
+}
+
+test('shortcuts and the image menu reach the page under them', async ({ context }) => {
+	const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const frames = page.locator(started);
+
+	await page
+		.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true })
+		.click({ button: 'right' });
+	await fire(worker, 'image-menu', 'translate');
+	await expect(frames).toHaveCount(1);
+
+	await fire(worker, 'command', 'translate-page');
+	await expect.poll(() => frames.count()).toBeGreaterThan(1);
 });

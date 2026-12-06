@@ -15,6 +15,7 @@
 
 	let { image, reader, hovered }: { image: PageImage; reader: Reader; hovered: boolean } = $props();
 
+	const peeked = $derived(hovered && reader.peeking);
 	const showsToolbar = $derived(
 		hovered || image.status.kind === 'working' || image.status.kind === 'failed'
 	);
@@ -32,7 +33,7 @@
 	data-yomi-frame={image.status.kind}
 	{@attach place}
 >
-	{#if image.status.kind === 'done' && !image.showOriginal}
+	{#if image.status.kind === 'done' && !image.showOriginal && !peeked}
 		<Overlay
 			page={image.status.page}
 			patches={image.status.patches}

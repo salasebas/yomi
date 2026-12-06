@@ -5,6 +5,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./commands": "./src/commands.ts",
 		"./job": "./src/job.ts",
 		"./run-job": "./src/run-job.ts",
 		"./styles.css": "./src/styles.css"

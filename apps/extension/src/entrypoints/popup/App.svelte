@@ -1,19 +1,30 @@
 <script lang="ts">
+	import KeyboardIcon from '@lucide/svelte/icons/keyboard';
+	import LanguagesIcon from '@lucide/svelte/icons/languages';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Field from '@yomi/svelte-ui/components/field';
+	import * as Popover from '@yomi/svelte-ui/components/popover';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
 	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { ModeWatcher } from 'mode-watcher';
+	import Shortcuts from '@/lib/components/Shortcuts.svelte';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
+	import type { TabRequest } from '@/lib/messages';
 	import type { ModelDownloads } from '@yomi/reader';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 
 	let {
 		settings,
 		downloads,
-		site
-	}: { settings: SettingsState; downloads: ModelDownloads; site: string | undefined } = $props();
+		site,
+		tabId
+	}: {
+		settings: SettingsState;
+		downloads: ModelDownloads;
+		site: string | undefined;
+		tabId: number | undefined;
+	} = $props();
 
 	const autoTranslate = $derived(
 		site !== undefined && settings.current.autoTranslateSites.includes(site)
@@ -33,6 +44,22 @@
 		}
 	}
 
+	let pageError = $state(false);
+
+	async function translatePage(): Promise<void> {
+		if (tabId === undefined) return;
+		pageError = false;
+		try {
+			await browser.tabs.sendMessage(tabId, {
+				type: 'command',
+				command: 'translate-page'
+			} satisfies TabRequest);
+			window.close();
+		} catch {
+			pageError = true;
+		}
+	}
+
 	function setAutoTranslate(enabled: boolean): void {
 		if (!site) return;
 		const others = settings.current.autoTranslateSites.filter((other) => other !== site);
@@ -42,10 +69,25 @@
 
 <ModeWatcher synchronousModeChanges />
 
-<main class="flex w-80 flex-col gap-4 p-4">
+<main class="flex w-96 flex-col gap-4 p-4">
 	<header class="flex items-center justify-between gap-2">
 		<h1 class="text-base font-semibold tracking-tight">Yomi</h1>
 		<div class="flex items-center gap-1">
+			<Popover.Root>
+				<Popover.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} variant="ghost" size="icon-sm" aria-label="Shortcuts">
+							<KeyboardIcon />
+						</Button>
+					{/snippet}
+				</Popover.Trigger>
+				<Popover.Content align="end">
+					<Popover.Header>
+						<Popover.Title>Shortcuts</Popover.Title>
+					</Popover.Header>
+					<Shortcuts />
+				</Popover.Content>
+			</Popover.Root>
 			<ModeToggle size="icon-sm" animateExternalChanges />
 			<Button
 				variant="ghost"
@@ -84,6 +126,18 @@
 			<Field.Content>
 				<Field.Label for="yomi-auto-translate">Translate this site as I scroll</Field.Label>
 				<Field.Description>{site ?? 'Not available on this page.'}</Field.Description>
+				<Button
+					class="mbs-2 self-start"
+					size="sm"
+					disabled={!site || tabId === undefined || !settings.current.enabled || autoTranslate}
+					onclick={translatePage}
+				>
+					<LanguagesIcon />
+					Translate this page
+				</Button>
+				{#if pageError}
+					<Field.Error>Reload the page, then try again.</Field.Error>
+				{/if}
 			</Field.Content>
 			<Switch
 				id="yomi-auto-translate"

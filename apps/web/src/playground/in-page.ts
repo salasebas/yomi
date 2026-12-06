@@ -1,7 +1,8 @@
 import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
-import { Reader, ReaderLayer, type ReaderHost, type ReaderSettings } from '@yomi/reader';
+import { Reader, type ReaderHost, type ReaderSettings } from '@yomi/reader';
 import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
 import { mount, unmount } from 'svelte';
+import InPageLayer from '../components/playground/InPageLayer.svelte';
 import type {
 	ChromeReply,
 	ChromeRequest,
@@ -99,7 +100,7 @@ export function startInPageReader(
 	target.className = 'absolute inset-s-0 inset-bs-0 z-0';
 	target.dataset.yomiInPage = '';
 	document.body.append(target);
-	const layer = mount(ReaderLayer, { target, props: { reader } });
+	const layer = mount(InPageLayer, { target, props: { reader } });
 	const stopReader = reader.start();
 	return {
 		reader,

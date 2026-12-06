@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LanguagesIcon from '@lucide/svelte/icons/languages';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import {
 		detectExecutionProvider,
@@ -7,9 +8,16 @@
 		LOCAL_MODELS,
 		TARGET_LANGUAGES
 	} from '@yomi/engine';
-	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
+	import {
+		ChromeLanguagePack,
+		COMMAND_SHORTCUTS,
+		ModelRow,
+		ShortcutList,
+		type ReaderSettings
+	} from '@yomi/reader';
 	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
+	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as Select from '@yomi/svelte-ui/components/select';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
@@ -17,6 +25,7 @@
 	import { startInPageReader, type InPageSession } from '../../playground/in-page';
 	import { inPageDownloads } from '../../playground/in-page-downloads';
 	import { loadPreferences, savePreferences } from '../../playground/in-page-preferences';
+	import { shortcutKeys } from '../../playground/shortcuts';
 
 	let { onShowSettings }: { onShowSettings: () => void } = $props();
 
@@ -35,6 +44,11 @@
 		localModel: localModel?.id ?? '',
 		autoTranslate
 	});
+
+	const shortcuts = COMMAND_SHORTCUTS.map(({ description, key }) => ({
+		description,
+		keys: shortcutKeys(key)
+	}));
 
 	onMount(() => {
 		const updateReader = () => {
@@ -148,5 +162,31 @@
 			</Field.Content>
 			<Switch id="in-page-auto" bind:checked={autoTranslate} />
 		</Field.Field>
+
+		<Field.Field orientation="horizontal">
+			<Field.Content>
+				<Field.Title>Only this visit</Field.Title>
+				<Field.Description>
+					Each page translates when it enters the viewport, until you leave or reload.
+				</Field.Description>
+			</Field.Content>
+			<Button
+				disabled={!session || autoTranslate || session.reader.translatingPage}
+				onclick={() => session?.reader.translatePage()}
+			>
+				<LanguagesIcon />
+				Translate this page
+			</Button>
+		</Field.Field>
+
+		<Field.Separator />
+
+		<Field.Set>
+			<Field.Legend variant="label">Shortcuts</Field.Legend>
+			<Field.Description
+				>Right-click a page to translate it or to show its original.</Field.Description
+			>
+			<ShortcutList {shortcuts} />
+		</Field.Set>
 	</Field.Group>
 {/if}
