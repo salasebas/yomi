@@ -1,7 +1,7 @@
-import type { SourceLanguage } from '@yomi/engine';
+import type { Language } from './samples';
 
 export interface ReadingAccuracy {
-	readonly language: SourceLanguage;
+	readonly language: Language;
 	/** Characters in the reference text of the playground's pages in this language. */
 	readonly characters: number;
 	/** Characters added, dropped or changed to turn what Yomi read into the reference. */

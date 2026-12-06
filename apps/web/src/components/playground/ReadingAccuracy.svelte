@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { LANGUAGE_NAMES } from '@yomi/engine';
 	import * as Table from '@yomi/svelte-ui/components/table';
 	import { LINKS } from '../../landing/links';
 	import { READING_ACCURACY } from '../../playground/reading-accuracy';
+	import { LANGUAGES } from '../../playground/samples';
 
 	const errorRate = (edits: number, characters: number) =>
 		`${((edits / characters) * 100).toFixed(2)}%`;
@@ -23,7 +23,7 @@
 	<Table.Body>
 		{#each READING_ACCURACY as { language, characters, edits } (language)}
 			<Table.Row>
-				<Table.Cell>{LANGUAGE_NAMES[language]}</Table.Cell>
+				<Table.Cell>{LANGUAGES[language]}</Table.Cell>
 				<Table.Cell class="text-end">
 					<span class="tabular-nums">{errorRate(edits, characters)}</span>
 				</Table.Cell>
