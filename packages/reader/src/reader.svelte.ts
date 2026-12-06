@@ -154,7 +154,7 @@ export class Reader {
 
 	/** The image drawn at a point of the viewport, of any size, such as where the user right-clicked. */
 	imageAt(x: number, y: number): PageImage | undefined {
-		const element = imageAt(x, y, isLoaded);
+		const element = imageAt(x, y, isMangaPage) ?? imageAt(x, y, isLoaded);
 		return element ? this.imageFor(element) : undefined;
 	}
 
@@ -226,7 +226,11 @@ export class Reader {
 	private updateHover(): void {
 		const pointer = this.pointer;
 		if (!pointer) return;
-		const element = imageAt(pointer.x, pointer.y, isMangaPage);
+		const element = imageAt(
+			pointer.x,
+			pointer.y,
+			(image) => isMangaPage(image) || this.images.some((known) => known.element === image)
+		);
 		const image = element ? this.imageFor(element) : undefined;
 		if (image !== this.hovered) {
 			image?.measure();
