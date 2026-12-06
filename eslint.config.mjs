@@ -66,8 +66,9 @@ export default defineConfig([
 					message: 'Use the matching component from @yomi/svelte-ui.'
 				}
 			],
-			'shadcn-extra/component-limits': ['error', limits],
-			'shadcn-extra/items-in-group': [
+			'shadcn-extra/max-text-length': ['error', limits.maxTextLength],
+			'shadcn-extra/max-variant-uses': ['error', limits.maxVariantUses],
+			'shadcn-extra/require-item-group': [
 				'error',
 				{ componentImports: ['^@yomi/svelte-ui/components/'] }
 			]
