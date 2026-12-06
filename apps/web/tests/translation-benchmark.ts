@@ -8,7 +8,9 @@ import {
 	MODEL_LIBRARY_DIR,
 	modelSize,
 	pipelineModels,
-	useOnnxRuntimeFiles
+	TEXT_SEGMENTER,
+	useOnnxRuntimeFiles,
+	type TextRemoval
 } from '@yomi/engine';
 import type { TranslatorKind } from '@yomi/reader/job';
 import { JobRunner } from '@yomi/reader/run-job';
@@ -36,6 +38,10 @@ const prepare = requireValue(
 );
 const chrome = requireValue(document.querySelector<HTMLButtonElement>('#chrome'), 'Chrome button');
 const qwen = requireValue(document.querySelector<HTMLButtonElement>('#qwen'), 'Qwen button');
+const textMask = requireValue(
+	document.querySelector<HTMLInputElement>('#text-mask'),
+	'text mask checkbox'
+);
 const status = requireValue(document.querySelector('[role="status"]'), 'status');
 const output = requireValue(document.querySelector('pre'), 'output');
 const model = requireValue(
@@ -45,7 +51,7 @@ const model = requireValue(
 
 useOnnxRuntimeFiles({ mjs: ortMjs, wasm: ortWasm });
 const provider = await detectExecutionProvider();
-const models = pipelineModels(provider);
+const models = [...pipelineModels(provider), TEXT_SEGMENTER];
 
 function milliseconds(duration: number): number {
 	return Math.round(duration * 100) / 100;
@@ -64,7 +70,7 @@ async function verifyModels(includeQwen: boolean): Promise<void> {
 	}
 }
 
-async function benchmark(translator: TranslatorKind): Promise<void> {
+async function benchmark(translator: TranslatorKind, textRemoval: TextRemoval): Promise<void> {
 	await verifyModels(translator === 'local');
 	const bubbleMs: number[] = [];
 	let chromeSession: Promise<Translator> | undefined;
@@ -96,6 +102,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 	const started = performance.now();
 	const environment = {
 		translator,
+		textRemoval,
 		targetLanguage,
 		provider,
 		crossOriginIsolated,
@@ -121,6 +128,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 					targetLanguage,
 					translator,
 					localModel: model.id,
+					textRemoval,
 					force: true
 				},
 				() => {}
@@ -180,8 +188,12 @@ prepare.addEventListener('click', () =>
 		}
 	}, 'Models prepared. Reload to run a benchmark.')
 );
-chrome.addEventListener('click', () => start(() => benchmark('chrome'), 'Complete'));
-qwen.addEventListener('click', () => start(() => benchmark('local'), 'Complete'));
+function removal(): TextRemoval {
+	return textMask.checked ? 'text-mask' : 'standard';
+}
+
+chrome.addEventListener('click', () => start(() => benchmark('chrome', removal()), 'Complete'));
+qwen.addEventListener('click', () => start(() => benchmark('local', removal()), 'Complete'));
 prepare.disabled = chrome.disabled = false;
 qwen.disabled = provider !== 'webgpu';
 status.textContent = 'Ready';

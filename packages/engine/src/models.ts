@@ -125,6 +125,23 @@ export const INPAINTER = {
 	]
 } as const satisfies ModelDefinition;
 
+/** comic-text-detector's text mask head, exported by `packages/engine/scripts/export-text-segmenter.py`. */
+export const TEXT_SEGMENTER = {
+	id: 'text-segmenter',
+	name: 'Text mask (comic-text-detector)',
+	license: 'GPL-3.0',
+	source: 'https://github.com/dmMaze/comic-text-detector',
+	files: [
+		huggingFace(
+			'salasebas/comic-text-detector-seg-onnx',
+			'dd5d1dab270ec7721a1a95c12d0f7bd7f746f7cd',
+			'comic-text-detector-seg.onnx',
+			'b9bbd5a6b23884c373173a0dab856e940339f3afa6f90ff3affa54fbb59a4b68',
+			65_568_537
+		)
+	]
+} as const satisfies ModelDefinition;
+
 /** Models every Japanese translation needs on a device, whatever the translator. */
 export function pipelineModels(provider: ExecutionProvider): ModelDefinition[] {
 	return [DETECTOR, mangaOcr(provider), INPAINTER];

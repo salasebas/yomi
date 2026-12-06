@@ -1,9 +1,16 @@
 import { Detector } from './detection/detector';
 import { buildRegions, type TextRegion } from './detection/regions';
 import { readPixels, type PixelSource } from './image';
-import { Inpainter, removeText, type Patch } from './inpainting/remove';
+import {
+	Inpainter,
+	removeLetters,
+	removeText,
+	type Patch,
+	type TextRemoval
+} from './inpainting/remove';
+import { TextSegmenter } from './inpainting/text-segmenter';
 import { detectExecutionProvider } from './gpu';
-import { DETECTOR, INPAINTER, mangaOcr } from './models';
+import { DETECTOR, INPAINTER, mangaOcr, TEXT_SEGMENTER } from './models';
 import { MangaOcr } from './ocr/manga-ocr';
 import type { DownloadProgress, ModelDefinition } from './storage/model-store';
 
@@ -31,6 +38,7 @@ export class PipelineModels {
 	private detector?: Promise<Detector>;
 	private ocr?: Promise<MangaOcr>;
 	private inpainter?: Promise<Inpainter>;
+	private textSegmenter?: Promise<TextSegmenter>;
 
 	getDetector(onEvent: PipelineListener): Promise<Detector> {
 		this.detector ??= Detector.load(reportDownload(DETECTOR, onEvent));
@@ -52,6 +60,14 @@ export class PipelineModels {
 		);
 		this.inpainter.catch(() => (this.inpainter = undefined));
 		return this.inpainter;
+	}
+
+	getTextSegmenter(onEvent: PipelineListener): Promise<TextSegmenter> {
+		this.textSegmenter ??= detectExecutionProvider().then((provider) =>
+			TextSegmenter.load(provider, reportDownload(TEXT_SEGMENTER, onEvent))
+		);
+		this.textSegmenter.catch(() => (this.textSegmenter = undefined));
+		return this.textSegmenter;
 	}
 }
 
@@ -101,20 +117,26 @@ export async function readPage(
 }
 
 /** Step 5: removes the source text of every region. */
-export async function cleanPage(
-	image: PixelSource,
-	regions: readonly TextRegion[],
-	models: PipelineModels,
-	onEvent: PipelineListener
-): Promise<Patch[]> {
+export async function cleanPage(input: {
+	image: PixelSource;
+	regions: readonly TextRegion[];
+	models: PipelineModels;
+	removal: TextRemoval;
+	onEvent: PipelineListener;
+}): Promise<Patch[]> {
+	const { image, regions, models, onEvent } = input;
 	return timed('clean', async () => {
 		const pixels = readPixels(image, { x1: 0, y1: 0, x2: image.width, y2: image.height });
-		const patches: Patch[] = [];
-		for (const region of regions) {
-			for (const box of region.texts) {
-				patches.push(await removeText(image, pixels, box, () => models.getInpainter(onEvent)));
-			}
+		const inpainter = () => models.getInpainter(onEvent);
+		const boxes = regions.flatMap((region) => region.texts);
+		if (input.removal === 'standard' || boxes.length === 0) {
+			const patches: Patch[] = [];
+			for (const box of boxes) patches.push(await removeText(image, pixels, box, inpainter));
+			return patches;
 		}
+		const text = await (await models.getTextSegmenter(onEvent)).segment(image);
+		const patches: Patch[] = [];
+		for (const box of boxes) patches.push(await removeLetters(image, pixels, box, text, inpainter));
 		return patches;
 	});
 }
@@ -124,6 +146,7 @@ export async function translateImage(input: {
 	image: PixelSource;
 	models: PipelineModels;
 	translate: PageTranslate;
+	removal: TextRemoval;
 	onEvent: PipelineListener;
 }): Promise<{ page: TranslatedPage; patches: Patch[] }> {
 	const { image, models, onEvent } = input;
@@ -133,7 +156,7 @@ export async function translateImage(input: {
 		read.regions.length > 0
 			? timed('translate', () => input.translate(read.regions.map((region) => region.source)))
 			: Promise.resolve([]),
-		cleanPage(image, read.regions, models, onEvent)
+		cleanPage({ image, regions: read.regions, models, removal: input.removal, onEvent })
 	]);
 	if (translations.length !== read.regions.length) {
 		throw new Error(
