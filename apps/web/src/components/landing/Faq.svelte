@@ -38,8 +38,9 @@
 			<Accordion.Trigger>Which languages does it read and write?</Accordion.Trigger>
 			<Accordion.Content>
 				<p>
-					It reads Japanese, vertical or horizontal, and writes English or Spanish. Korean and
-					Chinese are next, in <a href={issue(4)}>issue #4</a>.
+					It reads Japanese, Korean and Chinese, vertical or horizontal, and writes English or
+					Spanish. Japanese is the default. Set Korean or Chinese for a site from Yomi's toolbar
+					button.
 				</p>
 			</Accordion.Content>
 		</Accordion.Item>

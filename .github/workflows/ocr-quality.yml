@@ -8,6 +8,7 @@ on:
       - apps/web/src/playground/samples.ts
       - apps/web/src/playground/openmantra-text.json
       - apps/web/public/samples/ja/**
+      - apps/web/public/samples/other/**
       - apps/web/playwright.config.ts
       - bun.lock
       - .github/workflows/ocr-quality.yml

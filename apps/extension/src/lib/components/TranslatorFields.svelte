@@ -4,7 +4,8 @@
 		findLocalModel,
 		isTargetLanguage,
 		LANGUAGE_NAMES,
-		TARGET_LANGUAGES
+		TARGET_LANGUAGES,
+		type SourceLanguage
 	} from '@yomi/engine';
 	import { ChromeLanguagePack, ModelRow, type ModelDownloads } from '@yomi/reader';
 	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
@@ -12,7 +13,16 @@
 	import type { SettingsState } from '../settings-state.svelte';
 	import PlatformSelect from './PlatformSelect.svelte';
 
-	let { settings, downloads }: { settings: SettingsState; downloads: ModelDownloads } = $props();
+	let {
+		settings,
+		downloads,
+		sources
+	}: {
+		settings: SettingsState;
+		downloads: ModelDownloads;
+		/** The languages to translate from, each with a row for Chrome's language pack. */
+		sources: readonly SourceLanguage[];
+	} = $props();
 
 	const current = $derived(settings.current);
 	const localModel = $derived(findLocalModel(current.localModel));
@@ -74,7 +84,9 @@
 </Field.Field>
 
 {#if current.translator === 'chrome'}
-	<ChromeLanguagePack target={current.targetLanguage} />
+	{#each sources as source (source)}
+		<ChromeLanguagePack {source} target={current.targetLanguage} />
+	{/each}
 {:else if localModel}
 	<ModelRow model={localModel} {downloads} />
 {/if}

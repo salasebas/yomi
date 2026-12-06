@@ -59,6 +59,16 @@ describe('suppressDuplicates', () => {
 		const bubble: Detection = { kind: 'bubble', box: box(0, 0, 100, 200), score: 0.5 };
 		expect(suppressDuplicates([weak, bubble, strong])).toEqual([strong, bubble]);
 	});
+
+	test('keeps one text box where the detector marks the same text inside and outside a bubble', () => {
+		const inBubble: Detection = {
+			kind: 'text_bubble',
+			box: box(904, 1022, 1151, 1103),
+			score: 0.73
+		};
+		const free: Detection = { kind: 'text_free', box: box(904, 1022, 1151, 1103), score: 0.58 };
+		expect(suppressDuplicates([free, inBubble])).toEqual([inBubble]);
+	});
 });
 
 describe('tiles', () => {

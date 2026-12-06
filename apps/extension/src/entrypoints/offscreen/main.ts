@@ -4,6 +4,7 @@ import {
 	MODEL_LIBRARY_DIR,
 	pipelineModels,
 	runningDownloads,
+	SOURCE_LANGUAGES,
 	useOnnxRuntimeFiles,
 	watchDownloads
 } from '@yomi/engine';
@@ -74,7 +75,13 @@ function servePage(port: Port): void {
 	});
 }
 
-const ALL_MODELS = [...pipelineModels('webgpu'), ...pipelineModels('wasm'), ...LOCAL_MODELS];
+const ALL_MODELS = [
+	...SOURCE_LANGUAGES.flatMap((language) => [
+		...pipelineModels(language, 'webgpu'),
+		...pipelineModels(language, 'wasm')
+	]),
+	...LOCAL_MODELS
+];
 
 /** A download reports every network chunk; a page redraws its progress bar at most this often. */
 const PROGRESS_INTERVAL_MS = 100;

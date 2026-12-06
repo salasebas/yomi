@@ -24,7 +24,7 @@ The reference text in `apps/web/src/playground/openmantra-text.json` is the data
 
 ## Pepper&Carrot
 
-`ja/peppercarrot-*.jpg` and `other/peppercarrot-*.jpg` come from [Pepper&Carrot](https://www.peppercarrot.com/) episodes 1 to 4, by David Revoy and the Pepper&Carrot translators, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The `-1200`, `-ko` and `-zh` files are the site's 1200 px `low-res` pages and `-2481` is its `hi-res` page, all unchanged. The Chinese pages are the site's Simplified Chinese (`cn`) edition.
+`ja/peppercarrot-*.jpg` and `other/peppercarrot-*.jpg` come from [Pepper&Carrot](https://www.peppercarrot.com/) episodes 1 to 4, by David Revoy and the Pepper&Carrot translators, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The `-1200`, `-ko` and `-zh` files are the site's 1200 px `low-res` pages and `-2481` is its `hi-res` page, all unchanged. The Korean pages are the site's `kr` edition, and the Chinese pages are its Simplified Chinese (`cn`) edition. The reference text of the Korean and Chinese pages comes from each page's SVG source in [Pepper&Carrot's webcomics repository](https://framagit.org/peppercarrot/webcomics).
 
 ## Icon
 

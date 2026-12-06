@@ -192,6 +192,7 @@ export class Reader {
 			{
 				imageUrl: url,
 				pageUrl: location.href,
+				sourceLanguage: this.settings.sourceLanguage,
 				targetLanguage: this.settings.targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,

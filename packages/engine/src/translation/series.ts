@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const GlossaryEntry = z.object({
-	source: z.string().describe('Name or term as written in Japanese'),
+	source: z.string().describe('Name or term as written on the page'),
 	target: z.string().describe('Its translation, used every time it appears')
 });
 

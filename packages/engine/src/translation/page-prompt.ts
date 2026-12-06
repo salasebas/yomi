@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LANGUAGE_NAMES, type TargetLanguage } from './languages';
+import { LANGUAGE_NAMES, type SourceLanguage, type TargetLanguage } from './languages';
 import { GlossaryEntry, type SeriesContext } from './series';
 
 /**
@@ -65,6 +65,13 @@ function contextBlock(context: SeriesContext): string {
 	return parts.join('\n\n');
 }
 
+/** What the comics of each source language are called. */
+const COMICS: Record<SourceLanguage, string> = {
+	ja: 'Japanese manga',
+	ko: 'Korean manhwa',
+	zh: 'Chinese manhua'
+};
+
 /** Room for the refreshed summary and a full glossary. */
 const CONTEXT_TOKENS = 1024;
 
@@ -74,13 +81,14 @@ const CONTEXT_TOKENS = 1024;
  */
 export function buildPagePrompt(input: {
 	texts: readonly string[];
+	source: SourceLanguage;
 	target: TargetLanguage;
 	context: SeriesContext;
 	refresh: boolean;
 }): PagePrompt {
 	const language = LANGUAGE_NAMES[input.target];
 	const system = [
-		`You translate Japanese manga into ${language}.`,
+		`You translate ${COMICS[input.source]} into ${language}.`,
 		'You receive the numbered texts of one page in reading order. Translate every text into natural, ' +
 			`spoken ${language} that fits a speech bubble. Keep the tone of each character, sound ` +
 			'effects as sound effects, and names consistent with the glossary. Answer with JSON only: ' +

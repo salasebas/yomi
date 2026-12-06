@@ -27,7 +27,8 @@ export const SERIES = {
 export type Series = keyof typeof SERIES;
 
 export interface ReferenceLine {
-	readonly ja: string;
+	/** The text as the page writes it. */
+	readonly source: string;
 	readonly en: string;
 }
 
@@ -48,7 +49,7 @@ export interface Sample {
 type ReferenceKey = keyof typeof reference;
 
 function lines(...pages: ReferenceKey[]): ReferenceLine[] {
-	return pages.flatMap((page) => reference[page].map(({ ja, en }) => ({ ja, en })));
+	return pages.flatMap((page) => reference[page].map(({ ja, en }) => ({ source: ja, en })));
 }
 
 function openMantra(book: Book, page: string): Sample {
@@ -214,10 +215,13 @@ function pepperCarrot({
 	};
 }
 
-/** Japanese from the page; English from the official English edition of the same page. */
+/**
+ * The speech and captions of each edition as Pepper&Carrot's source files write them, and the
+ * official English edition of the same page. Hand-drawn sound effects are left out.
+ */
 const PEPPER_CARROT_E01P02: readonly ReferenceLine[] = [
-	{ ja: 'うん…カンペキ', en: 'ha... perfect.' },
-	{ ja: 'ダメ！そんなことしちゃだめなんだから', en: "NO! Don't even think about it." }
+	{ source: 'うん…カンペキ', en: 'ha... perfect.' },
+	{ source: 'ダメ！そんなことしちゃだめなんだから', en: "NO! Don't even think about it." }
 ];
 
 export const HORIZONTAL: readonly Sample[] = [
@@ -266,15 +270,121 @@ export const HORIZONTAL: readonly Sample[] = [
 	}
 ];
 
-const SIMPLIFIED_CHINESE = ['Simplified Chinese', 'Not supported yet'];
-
 export const OTHER_LANGUAGES: readonly Sample[] = [
-	pepperCarrot({ episode: 1, page: 2, language: 'ko', notes: ['Korean', 'Not supported yet'] }),
-	pepperCarrot({ episode: 1, page: 1, language: 'zh', notes: SIMPLIFIED_CHINESE }),
-	pepperCarrot({ episode: 1, page: 2, language: 'zh', notes: SIMPLIFIED_CHINESE }),
-	pepperCarrot({ episode: 2, page: 1, language: 'zh', notes: SIMPLIFIED_CHINESE }),
-	pepperCarrot({ episode: 3, page: 1, language: 'zh', notes: SIMPLIFIED_CHINESE }),
-	pepperCarrot({ episode: 4, page: 1, language: 'zh', notes: SIMPLIFIED_CHINESE })
+	pepperCarrot({
+		episode: 1,
+		page: 2,
+		language: 'ko',
+		notes: ['Korean', 'Two-line bubbles'],
+		reference: [
+			{ source: '하... 완벽해', en: 'ha... perfect.' },
+			{ source: '안 돼! 꿈도 꾸지 마!', en: "NO! Don't even think about it." }
+		]
+	}),
+	pepperCarrot({
+		episode: 1,
+		page: 1,
+		language: 'ko',
+		notes: ['Korean', 'Sound effects'],
+		reference: [
+			{ source: '... 그리고 마지막으로!', en: '...and the last touch.' },
+			{ source: '음... 아무래도 좀 약한가 보네.', en: '...mmm probably not strong enough.' }
+		]
+	}),
+	pepperCarrot({
+		episode: 3,
+		page: 1,
+		language: 'ko',
+		notes: ['Korean', 'Caption box', 'Footnote'],
+		reference: [
+			{ source: '코모나 시 장날', en: 'Komona City; Market day' },
+			{
+				source: '안녕하세요, 호박별 8개 좀 주실래요?',
+				en: 'Good morning Sir, I would like eight pumpkinstars, please.'
+			},
+			{ source: '여기 있어요, 60콤*입니다.', en: "Here you are, that's 60Ko.*" },
+			{ source: '...이런', en: '...Oh dear.' },
+			{ source: '* 콤 = 코모나의 화폐 단위', en: '* Ko = the Komona currency unit' }
+		]
+	}),
+	pepperCarrot({
+		episode: 4,
+		page: 1,
+		language: 'ko',
+		notes: ['Korean', 'Caption', 'Shout outside a bubble'],
+		reference: [
+			{
+				source: '포션 대회 전날 밤 오전 2월',
+				en: 'The night before the Potion challenge, 2:00 AM'
+			},
+			{
+				source: '드디어 ... 이 포션이면, 사프란도, 아니 아무도 나를 이길 수 없어!',
+				en: 'Finally... With this potion, no one, not even Saffron, can match my skill!'
+			},
+			{
+				source: '이제 누구한테 실험을 해봐야 하는데 ...',
+				en: 'I do need to test it on someone...'
+			},
+			{ source: '다아아앙~ ~그으으은아아아아!!!', en: 'CAAAAAAAA~~AAARROT!!!' }
+		]
+	}),
+	pepperCarrot({
+		episode: 1,
+		page: 1,
+		language: 'zh',
+		notes: ['Simplified Chinese', 'Sound effects'],
+		reference: [
+			{ source: '…最后一项配料', en: '...and the last touch.' },
+			{ source: '嗯……估计是用量不足', en: '...mmm probably not strong enough.' }
+		]
+	}),
+	pepperCarrot({
+		episode: 1,
+		page: 2,
+		language: 'zh',
+		notes: ['Simplified Chinese', 'Tinted bubbles'],
+		reference: [
+			{ source: '哈…成功了！', en: 'ha... perfect.' },
+			{ source: '不行！想都别想！', en: "NO! Don't even think about it." }
+		]
+	}),
+	pepperCarrot({
+		episode: 2,
+		page: 1,
+		language: 'zh',
+		notes: ['Simplified Chinese', 'Sound effects only']
+	}),
+	pepperCarrot({
+		episode: 3,
+		page: 1,
+		language: 'zh',
+		notes: ['Simplified Chinese', 'Caption box', 'Footnote'],
+		reference: [
+			{ source: '科魔那市中心集市上', en: 'Komona City; Market day' },
+			{
+				source: '老板您好，请帮我拿八个星葫芦！',
+				en: 'Good morning Sir, I would like eight pumpkinstars, please.'
+			},
+			{ source: '好嘞，一共60珂*。', en: "Here you are, that's 60Ko.*" },
+			{ source: '糟糕……', en: '...Oh dear.' },
+			{ source: '*珂 = 科魔那城市货币单位', en: '* Ko = the Komona currency unit' }
+		]
+	}),
+	pepperCarrot({
+		episode: 4,
+		page: 1,
+		language: 'zh',
+		notes: ['Simplified Chinese', 'Caption', 'Shout outside a bubble'],
+		reference: [
+			{ source: '魔药大赛前夜凌晨2点……', en: 'The night before the Potion challenge, 2:00 AM' },
+			{
+				source: '总算做完了……有了这瓶魔药，就算是藏红花也无法与我一比高下！',
+				en: 'Finally... With this potion, no one, not even Saffron, can match my skill!'
+			},
+			{ source: '接下来只要小试一下', en: 'I do need to test it on someone...' },
+			{ source: '萝卜头～～～！', en: 'CAAAAAAAA~~AAARROT!!!' }
+		]
+	})
 ];
 
 export const CREDITS = {

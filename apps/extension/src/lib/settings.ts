@@ -1,4 +1,10 @@
-import { LOCAL_MODELS, TARGET_LANGUAGES } from '@yomi/engine';
+import {
+	DEFAULT_SOURCE_LANGUAGE,
+	LOCAL_MODELS,
+	SOURCE_LANGUAGES,
+	TARGET_LANGUAGES,
+	type SourceLanguage
+} from '@yomi/engine';
 import type { ReaderSettings } from '@yomi/reader';
 import { TRANSLATORS } from '@yomi/reader/job';
 import { z } from 'zod';
@@ -14,6 +20,8 @@ export const Settings = z.object({
 	localModel: z.string().catch(DEFAULT_LOCAL_MODEL),
 	/** Hostnames where images translate as they scroll into view. */
 	autoTranslateSites: z.array(z.string()).catch([]),
+	/** The language of each site whose comics are not in Japanese, by hostname. */
+	siteLanguages: z.record(z.string(), z.enum(SOURCE_LANGUAGES)).catch({}),
 	onboarded: z.boolean().catch(false)
 });
 
@@ -45,9 +53,32 @@ export function isAutoTranslated(settings: Settings, hostname: string): boolean 
 	return settings.autoTranslateSites.includes(hostname);
 }
 
+export function siteLanguage(settings: Settings, hostname: string): SourceLanguage {
+	return settings.siteLanguages[hostname] ?? DEFAULT_SOURCE_LANGUAGE;
+}
+
+/** `siteLanguages` with `hostname` set to `language`; Japanese, the default, is not stored. */
+export function withSiteLanguage(
+	settings: Settings,
+	hostname: string,
+	language: SourceLanguage
+): Settings['siteLanguages'] {
+	const { [hostname]: _, ...others } = settings.siteLanguages;
+	return language === DEFAULT_SOURCE_LANGUAGE ? others : { ...others, [hostname]: language };
+}
+
+/** The languages Yomi reads on some site: Japanese, and each language a site is set to. */
+export function languagesInUse(settings: Settings): SourceLanguage[] {
+	const used = new Set<SourceLanguage>(Object.values(settings.siteLanguages));
+	return SOURCE_LANGUAGES.filter(
+		(language) => language === DEFAULT_SOURCE_LANGUAGE || used.has(language)
+	);
+}
+
 /** What the reader on `hostname` works with. */
 export function readerSettings(settings: Settings, hostname: string): ReaderSettings {
 	return {
+		sourceLanguage: siteLanguage(settings, hostname),
 		targetLanguage: settings.targetLanguage,
 		translator: settings.translator,
 		localModel: settings.localModel,

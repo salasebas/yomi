@@ -1,7 +1,7 @@
 export type { Box, Size } from './geometry';
 export type { DetectionKind, TextRegion } from './detection/regions';
 export type { Patch } from './inpainting/remove';
-export { DETECTOR, INPAINTER, mangaOcr, pipelineModels } from './models';
+export { DETECTOR, INPAINTER, mangaOcr, pipelineModels, ppOcr, textReader } from './models';
 export { detectExecutionProvider, type ExecutionProvider } from './gpu';
 export { useOnnxRuntimeFiles } from './onnx';
 export {
@@ -15,6 +15,7 @@ export {
 	type PipelineListener,
 	type PipelineStage,
 	type ReadPage,
+	type TextReader,
 	type TranslatedPage
 } from './pipeline';
 export { drawLayout, layoutPage } from './rendering/draw';
@@ -46,13 +47,17 @@ export {
 	chromeTranslatorAvailability,
 	createChromeTranslator,
 	translateWithChrome,
-	type ChromeTranslatorAvailability
+	type ChromeTranslatorAvailability,
+	type LanguagePair
 } from './translation/chrome';
 export {
+	DEFAULT_SOURCE_LANGUAGE,
+	isSourceLanguage,
 	isTargetLanguage,
 	LANGUAGE_NAMES,
-	SOURCE_LANGUAGE,
+	SOURCE_LANGUAGES,
 	TARGET_LANGUAGES,
+	type SourceLanguage,
 	type TargetLanguage
 } from './translation/languages';
 export {

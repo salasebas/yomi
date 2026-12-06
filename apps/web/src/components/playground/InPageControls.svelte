@@ -2,9 +2,11 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import {
 		detectExecutionProvider,
+		isSourceLanguage,
 		isTargetLanguage,
 		LANGUAGE_NAMES,
 		LOCAL_MODELS,
+		SOURCE_LANGUAGES,
 		TARGET_LANGUAGES
 	} from '@yomi/engine';
 	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
@@ -22,6 +24,7 @@
 
 	const localModel = LOCAL_MODELS[0];
 	const initial = loadPreferences();
+	let sourceLanguage = $state(initial.sourceLanguage);
 	let targetLanguage = $state(initial.targetLanguage);
 	let translator = $state(initial.translator);
 	let autoTranslate = $state(initial.autoTranslate);
@@ -30,6 +33,7 @@
 	let webGpu = $state<boolean | undefined>();
 
 	const settings: ReaderSettings = $derived({
+		sourceLanguage,
 		targetLanguage,
 		translator,
 		localModel: localModel?.id ?? '',
@@ -63,8 +67,12 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({ targetLanguage, translator, autoTranslate });
+		savePreferences({ sourceLanguage, targetLanguage, translator, autoTranslate });
 	});
+
+	function setSource(value: string): void {
+		if (isSourceLanguage(value)) sourceLanguage = value;
+	}
 
 	function setTarget(value: string): void {
 		if (isTargetLanguage(value)) targetLanguage = value;
@@ -87,6 +95,22 @@
 {:else}
 	<Field.Group>
 		<div class="grid grid-steps items-start gap-6">
+			<Field.Field>
+				<Field.Label for="in-page-source">Translate from</Field.Label>
+				<Select.Root type="single" bind:value={() => sourceLanguage, setSource}>
+					<Select.Trigger id="in-page-source" class="w-full">
+						{LANGUAGE_NAMES[sourceLanguage]}
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Group>
+							{#each SOURCE_LANGUAGES as language (language)}
+								<Select.Item value={language} label={LANGUAGE_NAMES[language]} />
+							{/each}
+						</Select.Group>
+					</Select.Content>
+				</Select.Root>
+			</Field.Field>
+
 			<Field.Field>
 				<Field.Label for="in-page-language">Translate into</Field.Label>
 				<Select.Root type="single" bind:value={() => targetLanguage, setTarget}>
@@ -134,7 +158,7 @@
 		</div>
 
 		{#if translator === 'chrome'}
-			<ChromeLanguagePack target={targetLanguage} />
+			<ChromeLanguagePack source={sourceLanguage} target={targetLanguage} />
 		{:else if localModel}
 			<ModelRow model={localModel} downloads={inPageDownloads} />
 		{/if}

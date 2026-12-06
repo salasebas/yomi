@@ -1,6 +1,6 @@
 import type { MLCEngine, ModelRecord } from '@mlc-ai/web-llm';
 import { downloadModel, type ModelDefinition, type ProgressListener } from '../storage/model-store';
-import type { TargetLanguage } from './languages';
+import type { SourceLanguage, TargetLanguage } from './languages';
 import qwen3_4b from './local-models/Qwen3-4B-q4f16_1-MLC.json';
 import { QWEN3_4B_LIBRARY, type ModelLibrary } from './model-libraries';
 import {
@@ -102,6 +102,7 @@ export class LocalTranslator {
 
 	async translatePage(input: {
 		texts: readonly string[];
+		source: SourceLanguage;
 		target: TargetLanguage;
 		context: SeriesContext;
 	}): Promise<PageAnswer> {

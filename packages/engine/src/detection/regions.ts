@@ -20,13 +20,20 @@ const DUPLICATE_IOU = 0.5;
 const DUPLICATE_COVERAGE = 0.85;
 const TEXT_IN_BUBBLE = 0.5;
 
-/** Removes overlapping detections of the same kind, keeping the highest score. */
+function isText(detection: Detection): boolean {
+	return detection.kind !== 'bubble';
+}
+
+/**
+ * Removes overlapping detections of the same thing, keeping the highest score. A text box the
+ * detector marks both inside and outside a bubble is one text, so it is read once.
+ */
 export function suppressDuplicates(detections: readonly Detection[]): Detection[] {
 	const kept: Detection[] = [];
 	for (const detection of [...detections].sort((a, b) => b.score - a.score)) {
 		const duplicate = kept.some(
 			(other) =>
-				other.kind === detection.kind &&
+				isText(other) === isText(detection) &&
 				(iou(other.box, detection.box) > DUPLICATE_IOU ||
 					coverage(detection.box, other.box) > DUPLICATE_COVERAGE)
 		);

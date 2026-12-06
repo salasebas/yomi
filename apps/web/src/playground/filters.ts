@@ -7,7 +7,7 @@ export const GROUPS = {
 	quality: 'Quality',
 	horizontal: 'Horizontal',
 	embeds: 'Embeds',
-	'other-languages': 'Other languages'
+	'other-languages': 'Korean and Chinese'
 } as const;
 
 export type Group = keyof typeof GROUPS;

@@ -47,7 +47,7 @@ const credit = CREDITS[sample.credit];
 				<ol class="flex list-decimal flex-col gap-1 ps-5 pbs-2">
 					{sample.reference.map((line) => (
 						<li>
-							<span lang="ja">{line.ja}</span>
+							<span lang={sample.language}>{line.source}</span>
 							<span class="text-muted-foreground"> {line.en}</span>
 						</li>
 					))}

@@ -8,16 +8,20 @@ const profile = fileURLToPath(
 );
 const qualityPage = `/@fs${fileURLToPath(new URL('./ocr-quality.html', import.meta.url))}`;
 
-/** Edits per reference character that the WASM path may reach before the check fails. */
-const MAX_CHARACTER_ERROR_RATE = 0.045;
+/** Edits per reference character that the WASM path may reach in each language before the check fails. */
+const MAX_CHARACTER_ERROR_RATES = { ja: 0.035, ko: 0.25, zh: 0.06 } as const;
+
+const languageReport = z.object({
+	readMs: z.number(),
+	referenceCharacters: z.number().positive(),
+	edits: z.number(),
+	characterErrorRate: z.number()
+});
 
 const report = z.object({
 	provider: z.literal('wasm'),
 	crossOriginIsolated: z.literal(true),
-	readMs: z.number(),
-	referenceCharacters: z.number().positive(),
-	edits: z.number(),
-	characterErrorRate: z.number(),
+	languages: z.object({ ja: languageReport, ko: languageReport, zh: languageReport }),
 	pages: z.array(z.object({ id: z.string(), readMs: z.number(), sources: z.array(z.string()) }))
 });
 
@@ -52,9 +56,7 @@ const test = base.extend({
 	}
 });
 
-test('manga-ocr reads the playground samples as their reference text', async ({
-	page
-}, testInfo) => {
+test('Yomi reads the playground samples as their reference text', async ({ page }, testInfo) => {
 	test.setTimeout(40 * 60_000);
 	await page.goto(qualityPage);
 	const status = page.getByRole('status');
@@ -67,5 +69,9 @@ test('manga-ocr reads the playground samples as their reference text', async ({
 	await writeFile(reportPath, output ?? '');
 	await testInfo.attach('ocr-quality.json', { path: reportPath, contentType: 'application/json' });
 	const result = report.parse(JSON.parse(output ?? ''));
-	expect(result.characterErrorRate).toBeLessThanOrEqual(MAX_CHARACTER_ERROR_RATE);
+	for (const language of ['ja', 'ko', 'zh'] as const) {
+		expect(result.languages[language].characterErrorRate, language).toBeLessThanOrEqual(
+			MAX_CHARACTER_ERROR_RATES[language]
+		);
+	}
 });

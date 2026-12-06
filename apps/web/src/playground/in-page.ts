@@ -15,8 +15,8 @@ async function replyToChromeRequest(request: ChromeRequest, port: MessagePort): 
 	try {
 		const value =
 			request.kind === 'chrome-availability'
-				? await chromeTranslatorAvailability(request.target)
-				: await translateWithChrome(request.texts, request.target);
+				? await chromeTranslatorAvailability(request.pair)
+				: await translateWithChrome(request.texts, request.pair);
 		reply = { kind: 'done', value };
 	} catch (error) {
 		reply = { kind: 'failed', message: error instanceof Error ? error.message : String(error) };

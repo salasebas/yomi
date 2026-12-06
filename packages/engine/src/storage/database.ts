@@ -1,17 +1,18 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { TranslatedPage } from '../pipeline';
-import type { TargetLanguage } from '../translation/languages';
+import type { SourceLanguage, TargetLanguage } from '../translation/languages';
 import type { SeriesContext } from '../translation/series';
 
 /** A translated page: boxes, source text and translations, never the image itself. */
 export interface CachedPage extends TranslatedPage {
 	readonly imageUrl: string;
+	readonly source: SourceLanguage;
 	readonly target: TargetLanguage;
 	readonly savedAt: number;
 }
 
 interface YomiDatabase extends DBSchema {
-	pages: { key: [string, TargetLanguage]; value: CachedPage };
+	pages: { key: [string, SourceLanguage, TargetLanguage]; value: CachedPage };
 	series: { key: string; value: SeriesContext };
 }
 
@@ -19,10 +20,13 @@ let database: Promise<IDBPDatabase<YomiDatabase>> | undefined;
 
 function open(): Promise<IDBPDatabase<YomiDatabase>> {
 	if (database) return database;
-	const opening = openDB<YomiDatabase>('yomi', 1, {
-		upgrade(db) {
-			db.createObjectStore('pages', { keyPath: ['imageUrl', 'target'] });
-			db.createObjectStore('series', { keyPath: 'series' });
+	const opening = openDB<YomiDatabase>('yomi', 2, {
+		async upgrade(db, oldVersion, _newVersion, transaction) {
+			if (oldVersion < 1) db.createObjectStore('series', { keyPath: 'series' });
+			const japanesePages = oldVersion === 1 ? await transaction.objectStore('pages').getAll() : [];
+			if (oldVersion === 1) db.deleteObjectStore('pages');
+			const pages = db.createObjectStore('pages', { keyPath: ['imageUrl', 'source', 'target'] });
+			for (const page of japanesePages) await pages.put({ ...page, source: 'ja' });
 		},
 		// An open connection blocks another extension page from upgrading or deleting the
 		// database until it closes; close it and reopen on the next call.
@@ -40,9 +44,10 @@ function open(): Promise<IDBPDatabase<YomiDatabase>> {
 
 export async function getCachedPage(
 	imageUrl: string,
+	source: SourceLanguage,
 	target: TargetLanguage
 ): Promise<CachedPage | undefined> {
-	return (await open()).get('pages', [imageUrl, target]);
+	return (await open()).get('pages', [imageUrl, source, target]);
 }
 
 export async function putCachedPage(page: CachedPage): Promise<void> {

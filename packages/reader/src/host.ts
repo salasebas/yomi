@@ -1,8 +1,10 @@
-import type { TargetLanguage } from '@yomi/engine';
+import type { SourceLanguage, TargetLanguage } from '@yomi/engine';
 import type { JobUpdate, TranslateJob, TranslatorKind } from './job';
 
 /** The settings a reader works with, for the page it runs on. */
 export interface ReaderSettings {
+	/** The language the page's comics are written in. */
+	readonly sourceLanguage: SourceLanguage;
 	readonly targetLanguage: TargetLanguage;
 	readonly translator: TranslatorKind;
 	readonly localModel: string;

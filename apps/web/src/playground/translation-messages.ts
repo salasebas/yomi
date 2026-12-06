@@ -1,4 +1,4 @@
-import type { ChromeTranslatorAvailability, TargetLanguage } from '@yomi/engine';
+import type { ChromeTranslatorAvailability, LanguagePair } from '@yomi/engine';
 import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
 
 export type TranslationRequest =
@@ -6,10 +6,10 @@ export type TranslationRequest =
 	| { readonly kind: 'cancel'; readonly jobId: string };
 
 export type ChromeRequest =
-	| { readonly kind: 'chrome-availability'; readonly target: TargetLanguage }
+	| { readonly kind: 'chrome-availability'; readonly pair: LanguagePair }
 	| {
 			readonly kind: 'chrome-translate';
-			readonly target: TargetLanguage;
+			readonly pair: LanguagePair;
 			readonly texts: readonly string[];
 	  };
 

@@ -6,6 +6,7 @@ const strip = document.querySelector('img');
 if (!button || !output || !strip) throw new Error('Missing test controls');
 
 const settings = {
+	sourceLanguage: 'ja',
 	targetLanguage: 'es',
 	translator: 'chrome',
 	localModel: '',

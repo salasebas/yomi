@@ -35,8 +35,8 @@ const runner = new JobRunner({
 	modelLibraryUrl: (model) =>
 		new URL(`/${MODEL_LIBRARY_DIR}/${model.library.file}`, location.origin).href,
 	chromeTranslator: {
-		availability: (target) => askPage({ kind: 'chrome-availability', target }),
-		translate: (texts, target) => askPage({ kind: 'chrome-translate', texts, target })
+		availability: (pair) => askPage({ kind: 'chrome-availability', pair }),
+		translate: (texts, pair) => askPage({ kind: 'chrome-translate', texts, pair })
 	}
 });
 const jobs = new Map<string, AbortController>();

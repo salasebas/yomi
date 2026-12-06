@@ -1,4 +1,5 @@
 import {
+	SOURCE_LANGUAGES,
 	TARGET_LANGUAGES,
 	type Box,
 	type DownloadProgress,
@@ -23,6 +24,7 @@ export function isTranslatorKind(value: unknown): value is TranslatorKind {
 export const TranslateJob = z.object({
 	imageUrl: z.url({ protocol: /^(https?|data|blob)$/ }),
 	pageUrl: z.url(),
+	sourceLanguage: z.enum(SOURCE_LANGUAGES),
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
 	localModel: z.string(),

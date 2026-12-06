@@ -36,7 +36,7 @@ The benchmark runs the shared pipeline in a window on the Astro dev server. WASM
 
 ## Check OCR quality
 
-Run this check after any change to detection or OCR. It detects and reads every Japanese playground sample and compares the text with each sample's reference. The **OCR quality** workflow runs it on every pull request that changes the engine or the samples.
+Run this check after any change to detection or OCR. It detects and reads every playground sample in its language and compares the text with each sample's reference. The **OCR quality** workflow runs it on every pull request that changes the engine or the samples.
 
 From `apps/web`, run the Playwright test.
 
@@ -45,8 +45,8 @@ bunx playwright install chromium
 bun run test:ocr-quality
 ```
 
-The test starts the dev server, or reuses one on port 4321. It hides WebGPU and adds cross-origin isolation headers, so the models run on the WASM path with several threads, as on a device without a GPU. It fails when the character error rate passes 4.5%. On `main` with the cached decoder, the rate is 3.64%. The test saves its report as `ocr-quality.json` under `node_modules/.cache/playwright-results`.
+The test starts the dev server, or reuses one on port 4321. It hides WebGPU and adds cross-origin isolation headers, so the models run on the WASM path with several threads, as on a device without a GPU. It fails when the character error rate passes 3.5% for Japanese, 6% for Chinese or 25% for Korean. The rates measured when these limits were set are 2.52%, 3.14% and 20.93%. The test saves its report as `ocr-quality.json` under `node_modules/.cache/playwright-results`.
 
-The report gives the total `yomi:read` and the character error rate against the reference text. Each reference line counts the edits to the closest text read on its page, so a line the detector missed counts as fully wrong. Compare two reports page by page through their `sources`. Also check the bottom-left ad of `ppc-literacy01`: its date uses placeholders, so a fully specified date is an OCR error.
+The report gives the total `yomi:read` and the character error rate against the reference text for each language. Each reference line counts the edits to the closest text read on its page, so a line the detector missed counts as fully wrong. Compare two reports page by page through their `sources`. Also check the bottom-left ad of `ppc-literacy01`: its date uses placeholders, so a fully specified date is an OCR error.
 
 To read on WebGPU instead, start the dev server, open `tests/ocr-quality.html` under `/@fs` as in the translation benchmark, and select **Read every sample**.

@@ -6,6 +6,7 @@ import {
 	downloadedBytes,
 	findLocalModel,
 	getCachedPage,
+	LANGUAGE_NAMES,
 	getSeriesContext,
 	locateSeries,
 	LocalTranslator,
@@ -129,7 +130,9 @@ export class JobRunner {
 	/** Steps 0 to 5 for one image, or, for a cached page, only the text removal under its boxes. */
 	private async runNow(job: TranslateJob, report: Report): Promise<JobResult> {
 		const onEvent = reportPipeline(report);
-		const cached = job.force ? undefined : await getCachedPage(job.imageUrl, job.targetLanguage);
+		const cached = job.force
+			? undefined
+			: await getCachedPage(job.imageUrl, job.sourceLanguage, job.targetLanguage);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
@@ -142,6 +145,7 @@ export class JobRunner {
 		return withImage(job.imageUrl, async (image) => {
 			const { page, patches } = await translateImage({
 				image,
+				language: job.sourceLanguage,
 				models: this.models,
 				translate,
 				onEvent
@@ -149,6 +153,7 @@ export class JobRunner {
 			await putCachedPage({
 				...page,
 				imageUrl: job.imageUrl,
+				source: job.sourceLanguage,
 				target: job.targetLanguage,
 				savedAt: Date.now()
 			});
@@ -160,9 +165,8 @@ export class JobRunner {
 	private async prepareTranslator(job: TranslateJob, report: Report): Promise<PageTranslate> {
 		if (job.translator === 'chrome') {
 			const chrome = this.options.chromeTranslator;
-			const availability = await (chrome?.availability ?? chromeTranslatorAvailability)(
-				job.targetLanguage
-			);
+			const pair = { source: job.sourceLanguage, target: job.targetLanguage };
+			const availability = await (chrome?.availability ?? chromeTranslatorAvailability)(pair);
 			if (availability === 'unsupported' || availability === 'unavailable') {
 				throw new JobFailure(
 					'chrome-translator-unsupported',
@@ -172,10 +176,10 @@ export class JobRunner {
 			if (availability !== 'available') {
 				throw new JobFailure(
 					'chrome-translator-download',
-					"Download Chrome's Japanese language pack in Yomi's settings."
+					`Download Chrome's ${LANGUAGE_NAMES[job.sourceLanguage]} language pack in Yomi's settings.`
 				);
 			}
-			return (texts) => (chrome?.translate ?? translateWithChrome)(texts, job.targetLanguage);
+			return (texts) => (chrome?.translate ?? translateWithChrome)(texts, pair);
 		}
 
 		const model = findLocalModel(job.localModel);
@@ -200,7 +204,12 @@ export class JobRunner {
 		return async (texts) => {
 			const location = locateSeries(job.pageUrl);
 			const context = contextFor(await getSeriesContext(location.series), location);
-			const answer = await translator.translatePage({ texts, target: job.targetLanguage, context });
+			const answer = await translator.translatePage({
+				texts,
+				source: job.sourceLanguage,
+				target: job.targetLanguage,
+				context
+			});
 			const lines = texts.map((source, index) => ({
 				source,
 				translation: answer.translations[index] ?? ''

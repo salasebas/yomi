@@ -1,10 +1,11 @@
-import { TARGET_LANGUAGES } from '@yomi/engine';
+import { DEFAULT_SOURCE_LANGUAGE, SOURCE_LANGUAGES, TARGET_LANGUAGES } from '@yomi/engine';
 import { TRANSLATORS } from '@yomi/reader/job';
 import { z } from 'zod';
 
 const KEY = 'yomi-playground:in-page-settings';
 
 const Preferences = z.object({
+	sourceLanguage: z.enum(SOURCE_LANGUAGES).catch(DEFAULT_SOURCE_LANGUAGE),
 	targetLanguage: z
 		.enum(TARGET_LANGUAGES)
 		.catch(() => (navigator.language.startsWith('es') ? 'es' : 'en')),
