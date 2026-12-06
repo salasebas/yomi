@@ -134,7 +134,13 @@ export class JobRunner {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
 				report({ kind: 'stage', stage: 'repaint' });
-				const patches = await cleanPage(image, page.regions, this.models, onEvent);
+				const patches = await cleanPage({
+					image,
+					regions: page.regions,
+					models: this.models,
+					removal: job.textRemoval,
+					onEvent
+				});
 				return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: true };
 			});
 		}
@@ -144,6 +150,7 @@ export class JobRunner {
 				image,
 				models: this.models,
 				translate,
+				removal: job.textRemoval,
 				onEvent
 			});
 			await putCachedPage({

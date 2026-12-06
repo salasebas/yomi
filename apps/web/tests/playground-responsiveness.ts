@@ -9,6 +9,7 @@ const settings = {
 	targetLanguage: 'es',
 	translator: 'chrome',
 	localModel: '',
+	textRemoval: 'standard',
 	autoTranslate: false
 } as const;
 const session = startInPageReader(settings, () => {});

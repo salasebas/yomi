@@ -75,8 +75,24 @@ function dilate(data: Uint8Array, width: number, height: number, radius: number)
  * strokes are then grown by `dilation` pixels.
  */
 export function textMask(image: RgbaImage, textBox: Box, dilation: number): Mask {
+	return grow(textStrokes(image, textBox, dilation), dilation);
+}
+
+/** Grows the marked pixels of `mask` by `radius` pixels, inside its box. */
+export function grow(mask: Mask, radius: number): Mask {
+	return {
+		box: mask.box,
+		data: dilate(mask.data, boxWidth(mask.box), boxHeight(mask.box), radius)
+	};
+}
+
+/**
+ * The strokes `textMask` marks, before they grow, on `textBox` grown by `margin` pixels so there
+ * is room to grow them.
+ */
+export function textStrokes(image: RgbaImage, textBox: Box, margin: number): Mask {
 	const inner = clampToImage(textBox, image);
-	const box = clampToImage(expand(textBox, dilation), image);
+	const box = clampToImage(expand(textBox, margin), image);
 	const width = boxWidth(box);
 	const height = boxHeight(box);
 	const histogram = new Uint32Array(256);
@@ -98,7 +114,29 @@ export function textMask(image: RgbaImage, textBox: Box, dilation: number): Mask
 			if (isDark === darkIsText) strokes[(y - box.y1) * width + (x - box.x1)] = 1;
 		}
 	}
-	return { box, data: dilate(strokes, width, height, dilation) };
+	return { box, data: strokes };
+}
+
+/**
+ * The pixels to repaint so the letters among `strokes` disappear: the strokes that `text` marks,
+ * grown by `dilation`, without the other strokes. The other strokes belong to the artwork, such as
+ * a bubble outline that crosses the text box, so they keep their pixels.
+ */
+export function letterMask(strokes: Mask, text: Mask, dilation: number): Mask {
+	const width = boxWidth(strokes.box);
+	const isText = (index: number) => {
+		const x = (index % width) + strokes.box.x1 - text.box.x1;
+		const y = Math.floor(index / width) + strokes.box.y1 - text.box.y1;
+		return text.data[y * boxWidth(text.box) + x] === 1;
+	};
+	const letters = strokes.data.map((isStroke, index) => (isStroke && isText(index) ? 1 : 0));
+	const grown = grow({ box: strokes.box, data: letters }, dilation).data;
+	return {
+		box: strokes.box,
+		data: grown.map((marked, index) =>
+			marked && !(strokes.data[index] && !letters[index]) ? 1 : 0
+		)
+	};
 }
 
 /**
@@ -108,28 +146,60 @@ export function textMask(image: RgbaImage, textBox: Box, dilation: number): Mask
 export function uniformRingColor(image: RgbaImage, area: Box): Rgb | undefined {
 	const inner = clampToImage(area, image);
 	const outer = clampToImage(expand(area, RING_WIDTH), image);
-	const channels: [number[], number[], number[]] = [[], [], []];
+	const offsets: number[] = [];
 	for (let y = outer.y1; y < outer.y2; y++) {
 		for (let x = outer.x1; x < outer.x2; x++) {
 			if (x >= inner.x1 && x < inner.x2 && y >= inner.y1 && y < inner.y2) continue;
-			const offset = (y * image.width + x) * 4;
-			channels[0].push(image.data[offset] ?? 0);
-			channels[1].push(image.data[offset + 1] ?? 0);
-			channels[2].push(image.data[offset + 2] ?? 0);
+			offsets.push((y * image.width + x) * 4);
 		}
 	}
-	const count = channels[0].length;
+	return dominantColor(image, offsets);
+}
+
+/**
+ * The color of the band just outside the marked pixels of `mask` when nearly all of it is one
+ * color, which is the case for letters on a plain bubble. Undefined when the band has texture or
+ * lines, or when `mask` marks nothing.
+ */
+export function uniformBandColor(image: RgbaImage, mask: Mask): Rgb | undefined {
+	const outer = clampToImage(expand(mask.box, RING_WIDTH), image);
+	const width = boxWidth(outer);
+	const marked = new Uint8Array(width * boxHeight(outer));
+	const maskWidth = boxWidth(mask.box);
+	mask.data.forEach((isMarked, index) => {
+		if (!isMarked) return;
+		const x = (index % maskWidth) + mask.box.x1 - outer.x1;
+		const y = Math.floor(index / maskWidth) + mask.box.y1 - outer.y1;
+		marked[y * width + x] = 1;
+	});
+	const band = dilate(marked, width, boxHeight(outer), RING_WIDTH);
+	const offsets: number[] = [];
+	band.forEach((inBand, index) => {
+		if (!inBand || marked[index]) return;
+		const x = (index % width) + outer.x1;
+		const y = Math.floor(index / width) + outer.y1;
+		offsets.push((y * image.width + x) * 4);
+	});
+	return dominantColor(image, offsets);
+}
+
+/** The median color of the pixels at `offsets` when nearly all of them are close to it. */
+function dominantColor(image: RgbaImage, offsets: readonly number[]): Rgb | undefined {
+	const count = offsets.length;
 	if (count === 0) return undefined;
-	const median = channels.map(
-		(values) => [...values].sort((a, b) => a - b)[Math.floor(count / 2)] ?? 0
+	const median = [0, 1, 2].map(
+		(channel) =>
+			offsets.map((offset) => image.data[offset + channel] ?? 0).sort((a, b) => a - b)[
+				Math.floor(count / 2)
+			] ?? 0
 	);
 	const [r = 0, g = 0, b = 0] = median;
 	let close = 0;
-	for (let index = 0; index < count; index++) {
+	for (const offset of offsets) {
 		const near =
-			Math.abs((channels[0][index] ?? 0) - r) <= RING_TOLERANCE &&
-			Math.abs((channels[1][index] ?? 0) - g) <= RING_TOLERANCE &&
-			Math.abs((channels[2][index] ?? 0) - b) <= RING_TOLERANCE;
+			Math.abs((image.data[offset] ?? 0) - r) <= RING_TOLERANCE &&
+			Math.abs((image.data[offset + 1] ?? 0) - g) <= RING_TOLERANCE &&
+			Math.abs((image.data[offset + 2] ?? 0) - b) <= RING_TOLERANCE;
 		if (near) close += 1;
 	}
 	return close / count >= RING_UNIFORM_SHARE ? [r, g, b] : undefined;
