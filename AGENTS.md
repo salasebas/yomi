@@ -28,7 +28,7 @@ Read `DESIGN.md` before changing any interface.
 
 ## Extension (MV3)
 
-- Models run in the offscreen document. The service worker only routes messages; the content script only finds images and renders.
+- Models run in the offscreen document. The service worker only routes messages and captures the visible tab; the content script only finds images, lets the user select an area and renders.
 - Bundle every JavaScript and WASM file, including ONNX Runtime's `.wasm` and `.mjs` files and each WebLLM model library. Only model weights download at runtime.
 
 ## Dev server

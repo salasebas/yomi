@@ -28,8 +28,9 @@
 					its short side, so icons and thumbnails get no button.
 				</p>
 				<p>
-					Readers that draw the page on a canvas or as a CSS background are not covered yet;
-					translating any area of the tab is planned in <a href={issue(17)}>issue #17</a>.
+					For readers that draw the page on a canvas, use a CSS background or block the image,
+					choose Select area in Yomi’s popup and drag over the page. Yomi translates what the screen
+					shows there, on your device.
 				</p>
 			</Accordion.Content>
 		</Accordion.Item>

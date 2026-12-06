@@ -9,6 +9,19 @@ export const MODELS_PORT = 'yomi:models';
 
 export const EnsureOffscreen = z.object({ type: z.literal('ensure-offscreen') });
 export const OpenSettings = z.object({ type: z.literal('open-settings') });
+export const CaptureTab = z.object({ type: z.literal('capture-tab') });
+
+/** What the visible part of the sender's tab shows, as a PNG `data:` URL at device pixels. */
+export type CaptureTabResponse =
+	| { readonly kind: 'done'; readonly dataUrl: string }
+	| { readonly kind: 'failed'; readonly message: string };
+
+/** The shortcuts the manifest declares, and what each asks the tab's reader to do. */
+export const AREA_COMMANDS = ['select-area', 'repeat-area'] as const;
+
+/** Sent to a tab's content script, from a shortcut or the popup. */
+export const AreaRequest = z.object({ type: z.literal('area'), command: z.enum(AREA_COMMANDS) });
+export type AreaRequest = z.infer<typeof AreaRequest>;
 
 export const PageRequest = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('translate'), jobId: z.string(), job: TranslateJob }),
@@ -43,4 +56,18 @@ export async function openSettings(): Promise<void> {
 	await browser.runtime.sendMessage({ type: 'open-settings' } satisfies z.infer<
 		typeof OpenSettings
 	>);
+}
+
+/** Captures the visible part of the content script's tab, through the service worker. */
+export async function captureTab(): Promise<string> {
+	const response: CaptureTabResponse = await browser.runtime.sendMessage({
+		type: 'capture-tab'
+	} satisfies z.infer<typeof CaptureTab>);
+	if (response.kind === 'failed') throw new Error(response.message);
+	return response.dataUrl;
+}
+
+/** Asks the reader in `tabId` to start or repeat an area translation. */
+export async function sendAreaRequest(tabId: number, request: AreaRequest): Promise<void> {
+	await browser.tabs.sendMessage(tabId, request);
 }

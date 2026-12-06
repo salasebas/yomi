@@ -17,6 +17,16 @@ export default defineConfig({
 		},
 		cross_origin_embedder_policy: { value: 'require-corp' },
 		cross_origin_opener_policy: { value: 'same-origin' },
+		commands: {
+			'select-area': {
+				suggested_key: { default: 'Alt+Shift+Y' },
+				description: 'Select an area of the tab to translate'
+			},
+			'repeat-area': {
+				suggested_key: { default: 'Alt+Shift+R' },
+				description: 'Translate the last area again'
+			}
+		},
 		web_accessible_resources: [
 			{ resources: ['fonts/comic-neue-bold.woff2'], matches: ['<all_urls>'] }
 		]

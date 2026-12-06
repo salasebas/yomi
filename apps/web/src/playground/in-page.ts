@@ -1,5 +1,11 @@
 import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
-import { Reader, ReaderLayer, type ReaderHost, type ReaderSettings } from '@yomi/reader';
+import {
+	Reader,
+	ReaderLayer,
+	type ReaderHost,
+	type ReaderSettings,
+	type TabCapture
+} from '@yomi/reader';
 import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
 import { mount, unmount } from 'svelte';
 import type {
@@ -25,8 +31,61 @@ async function replyToChromeRequest(request: ChromeRequest, port: MessagePort): 
 	port.close();
 }
 
+/** Tab capture sends a frame only when the tab repaints, so a still tab sends none. */
+const FRAME_WAIT_MS = 500;
+
+function nextVideoFrame(video: HTMLVideoElement): Promise<void> {
+	return new Promise((resolve) => {
+		const timeout = setTimeout(resolve, FRAME_WAIT_MS);
+		video.requestVideoFrameCallback(() => {
+			clearTimeout(timeout);
+			resolve();
+		});
+	});
+}
+
+/**
+ * Chrome offers the current tab first with `preferCurrentTab`, which TypeScript's DOM types do not
+ * list. https://developer.chrome.com/docs/web-platform/screen-sharing-controls#preferCurrentTab
+ */
+interface ThisTabCaptureOptions extends DisplayMediaStreamOptions {
+	readonly preferCurrentTab: boolean;
+}
+
+const THIS_TAB: ThisTabCaptureOptions = {
+	video: { displaySurface: 'browser' },
+	audio: false,
+	preferCurrentTab: true
+};
+
+/** A page cannot capture itself without asking: the browser asks the user to share this tab. */
+async function captureThisTab(): Promise<TabCapture> {
+	const stream = await navigator.mediaDevices.getDisplayMedia(THIS_TAB);
+	const video = document.createElement('video');
+	video.muted = true;
+	video.srcObject = stream;
+	const stop = () => {
+		for (const track of stream.getTracks()) track.stop();
+		video.srcObject = null;
+	};
+	try {
+		await video.play();
+	} catch (error) {
+		stop();
+		throw error;
+	}
+	return {
+		async frame() {
+			await nextVideoFrame(video);
+			return createImageBitmap(video);
+		},
+		stop
+	};
+}
+
 class InPageHost implements ReaderHost {
 	readonly fontUrl = '/fonts/comic-neue-bold.woff2';
+	readonly captureTab = captureThisTab;
 	private readonly jobs = new Map<string, (update: JobUpdate) => void>();
 	private worker?: Worker;
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { drawLayout, layoutPage, type TranslatedPage } from '@yomi/engine';
 	import { LETTERING_FONT, loadLetteringFont } from '../font';
-	import type { DecodedPatch } from '../page-image.svelte';
+	import type { DecodedPatch } from '../translation.svelte';
 
 	/** The backing store never grows past this many pixels per side. */
 	const MAX_CANVAS_SIDE = 4096;
