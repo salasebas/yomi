@@ -28,7 +28,7 @@
 		},
 		{
 			step: 'Clean',
-			name: 'Text mask (optional)',
+			name: 'Text mask (experimental)',
 			url: 'https://huggingface.co/salasebas/comic-text-detector-seg-onnx',
 			size: '66 MB',
 			license: 'GPL-3.0'
