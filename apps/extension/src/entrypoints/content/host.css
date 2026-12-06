@@ -1,0 +1,12 @@
+/*
+ * WXT resets the shadow host with `:host { all: initial !important }`, which overrides the
+ * `position` and `z-index` that `createShadowRootUi` sets inline on the same host. Without them the
+ * reader paints under any stacking context the page creates, and the page takes its clicks. The
+ * host stays at the document's top-left corner, where the reader places each overlay in physical pixels.
+ */
+:host {
+	position: absolute !important;
+	top: 0 !important;
+	left: 0 !important;
+	z-index: 2147483647 !important;
+}

@@ -65,6 +65,16 @@ function contextBlock(context: SeriesContext): string {
 	return parts.join('\n\n');
 }
 
+function systemPrompt(target: TargetLanguage, context: SeriesContext, task: string): string {
+	return [
+		`You translate Japanese manga into ${LANGUAGE_NAMES[target]}.`,
+		task,
+		contextBlock(context)
+	]
+		.filter(Boolean)
+		.join('\n\n');
+}
+
 /** Room for the refreshed summary and a full glossary. */
 const CONTEXT_TOKENS = 1024;
 
@@ -78,17 +88,14 @@ export function buildPagePrompt(input: {
 	context: SeriesContext;
 	refresh: boolean;
 }): PagePrompt {
-	const language = LANGUAGE_NAMES[input.target];
-	const system = [
-		`You translate Japanese manga into ${language}.`,
+	const system = systemPrompt(
+		input.target,
+		input.context,
 		'You receive the numbered texts of one page in reading order. Translate every text into natural, ' +
-			`spoken ${language} that fits a speech bubble. Keep the tone of each character, sound ` +
+			`spoken ${LANGUAGE_NAMES[input.target]} that fits a speech bubble. Keep the tone of each character, sound ` +
 			'effects as sound effects, and names consistent with the glossary. Answer with JSON only: ' +
-			'`translations` maps the number of every text to its translation.',
-		contextBlock(input.context)
-	]
-		.filter(Boolean)
-		.join('\n\n');
+			'`translations` maps the number of every text to its translation.'
+	);
 	const user = [
 		input.texts.map((text, index) => `${index + 1}. ${text}`).join('\n'),
 		input.refresh
@@ -157,4 +164,60 @@ export function parsePageAnswer(
 				? { summary: data.summary, glossary: data.glossary }
 				: undefined
 	};
+}
+
+const BubbleOutput = z.object({ translation: z.string().min(1) });
+
+/**
+ * One request for text `index` of a page: every text of the page with its current translation, so
+ * the model keeps names and tone consistent with the rest of the page.
+ */
+export function buildBubblePrompt(input: {
+	texts: readonly string[];
+	translations: readonly string[];
+	index: number;
+	target: TargetLanguage;
+	context: SeriesContext;
+}): PagePrompt {
+	const language = LANGUAGE_NAMES[input.target];
+	const number = input.index + 1;
+	const system = systemPrompt(
+		input.target,
+		input.context,
+		'You receive the numbered texts of one page in reading order, each with its current translation. ' +
+			`The reader asked for a new translation of one text. Translate it into natural, spoken ${language} ` +
+			'that fits a speech bubble and the rest of the page. Keep the tone of its character and names ' +
+			'consistent with the glossary. Answer with JSON only: `translation` is the new translation.'
+	);
+	const user = [
+		input.texts
+			.map((text, index) => `${index + 1}. ${text} → ${input.translations[index] || '(none yet)'}`)
+			.join('\n'),
+		`Translate text ${number} again.`
+	].join('\n\n');
+	const source = input.texts[input.index] ?? '';
+	return {
+		system,
+		user,
+		schema: JSON.stringify(z.toJSONSchema(BubbleOutput)),
+		maxTokens: 32 + 4 * source.length
+	};
+}
+
+/** Parses the model's answer to `buildBubblePrompt` for the text `source`. */
+export function parseBubbleAnswer(raw: string, source: string): string {
+	let json: unknown;
+	try {
+		json = JSON.parse(raw.replace(LEADING_REASONING, ''));
+	} catch {
+		throw new TranslationFormatError('The model did not answer with JSON');
+	}
+	const parsed = BubbleOutput.safeParse(json);
+	if (!parsed.success)
+		throw new TranslationFormatError(`Unexpected answer: ${parsed.error.message}`);
+	const translation = parsed.data.translation.trim();
+	if (!translation) throw new TranslationFormatError('The model left the text out');
+	if (translation.length > maxTranslationLength(source))
+		throw new TranslationFormatError('The translation ran away');
+	return translation;
 }

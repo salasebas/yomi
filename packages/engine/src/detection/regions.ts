@@ -60,6 +60,11 @@ export function sortReadingOrder<T>(items: readonly T[], boxOf: (item: T) => Box
 	return rows.flatMap((row) => row.items.sort((a, b) => boxOf(b).x2 - boxOf(a).x2));
 }
 
+/** Where `region` belongs among `regions`, which are in reading order, so it keeps that order. */
+export function readingIndex(regions: readonly TextRegion[], region: TextRegion): number {
+	return sortReadingOrder([...regions, region], regionBox).indexOf(region);
+}
+
 /** Groups text boxes by the bubble that holds them and orders the result for reading. */
 export function buildRegions(detections: readonly Detection[]): TextRegion[] {
 	const bubbles = detections.filter((detection) => detection.kind === 'bubble');

@@ -1,5 +1,5 @@
 import type { DownloadEvent, ModelDownload } from '@yomi/engine';
-import { TranslateJob, type JobUpdate } from '@yomi/reader/job';
+import { Job, type JobUpdate } from '@yomi/reader/job';
 import { z } from 'zod';
 
 /** Port from a content script to the offscreen document, one per tab. */
@@ -11,7 +11,7 @@ export const EnsureOffscreen = z.object({ type: z.literal('ensure-offscreen') })
 export const OpenSettings = z.object({ type: z.literal('open-settings') });
 
 export const PageRequest = z.discriminatedUnion('kind', [
-	z.object({ kind: z.literal('translate'), jobId: z.string(), job: TranslateJob }),
+	z.object({ kind: z.literal('run'), jobId: z.string(), job: Job }),
 	z.object({ kind: z.literal('cancel'), jobId: z.string() })
 ]);
 

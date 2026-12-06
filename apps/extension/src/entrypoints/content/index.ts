@@ -4,6 +4,7 @@ import { loadSettings, readerSettings, watchSettings, type Settings } from '@/li
 import App from './App.svelte';
 import { OffscreenConnection } from './connection';
 import '@/lib/styles.css';
+import './host.css';
 
 export default defineContentScript({
 	matches: ['<all_urls>'],

@@ -66,7 +66,7 @@ function servePage(port: Port): void {
 				(result) => channel.send({ kind: 'done', jobId, result }),
 				(error: unknown) => {
 					if (controller.signal.aborted) return;
-					console.error('Yomi job failed', { imageUrl: job.imageUrl, error });
+					console.error('Yomi job failed', { kind: job.kind, error });
 					channel.send({ kind: 'failed', jobId, error: toJobError(error) });
 				}
 			)

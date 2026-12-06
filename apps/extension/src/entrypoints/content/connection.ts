@@ -1,5 +1,5 @@
 import type { ReaderHost } from '@yomi/reader';
-import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
+import type { Job, JobUpdate } from '@yomi/reader/job';
 import type { Browser } from 'wxt/browser';
 import {
 	ensureOffscreen,
@@ -17,12 +17,12 @@ export class OffscreenConnection implements ReaderHost {
 	private port?: Promise<Browser.runtime.Port>;
 	private readonly listeners = new Map<string, Listener>();
 
-	translate(jobId: string, job: TranslateJob, listener: Listener): void {
+	run(jobId: string, job: Job, listener: Listener): void {
 		this.listeners.set(jobId, listener);
 		this.connect().then(
 			(port) => {
 				if (this.listeners.has(jobId)) {
-					port.postMessage({ kind: 'translate', jobId, job } satisfies PageRequest);
+					port.postMessage({ kind: 'run', jobId, job } satisfies PageRequest);
 				}
 			},
 			(error: unknown) => {
