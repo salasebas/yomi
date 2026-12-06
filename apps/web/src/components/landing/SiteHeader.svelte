@@ -6,6 +6,13 @@
 
 	let { current }: { current?: 'playground' } = $props();
 	let scrollY = $state(0);
+	let header = $state<HTMLElement>();
+
+	const divided = $derived.by(() => {
+		if (scrollY <= 0 || !header) return false;
+		const dock = document.querySelector('[data-header-dock]');
+		return !dock || dock.getBoundingClientRect().top > header.getBoundingClientRect().bottom;
+	});
 
 	const sections = [
 		{ href: '/#how-it-works', label: 'How it works' },
@@ -19,8 +26,9 @@
 <svelte:window bind:scrollY />
 
 <header
+	bind:this={header}
 	class="sticky inset-bs-0 z-30 content-grid border-be bg-background/80 backdrop-blur-md"
-	class:scrolled={scrollY > 0}
+	class:divided
 >
 	<div class="flex h-14 items-center gap-3 md:gap-6">
 		<a href="/" class="rounded-lg" aria-label="Yomi home"><Wordmark /></a>
@@ -51,7 +59,7 @@
 		border-block-end-color: transparent;
 	}
 
-	header.scrolled {
+	header.divided {
 		border-block-end-color: var(--border);
 	}
 

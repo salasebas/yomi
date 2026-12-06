@@ -95,6 +95,7 @@
 
 <div
 	bind:this={bar}
+	data-header-dock
 	class="sticky inset-bs-14 z-20 full-width border-be bg-background/80 backdrop-blur-md"
 >
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-2 pbs-2 pbe-2">
