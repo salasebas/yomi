@@ -43,7 +43,7 @@
 		</Card.Description>
 	</Card.Header>
 	<Card.Content>
-		<Item.Group class="gap-2">
+		<Item.Group>
 			{#each models as model (model.id)}
 				<ModelRow {model} {downloads} removable />
 			{/each}

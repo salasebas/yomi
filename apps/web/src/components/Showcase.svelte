@@ -90,61 +90,63 @@
 					<Card.Title>Translation settings</Card.Title>
 					<Card.Description>Default, hover, focus and selected states.</Card.Description>
 				</Card.Header>
-				<Card.Content class="flex flex-col gap-6">
-					<div class="flex flex-wrap gap-2">
-						<Button variant="secondary">Secondary</Button>
-						<Button variant="outline">Outline</Button>
-						<Button variant="ghost">Ghost</Button>
-						<Button variant="destructive">Destructive</Button>
-						<Button variant="link">Link</Button>
-					</div>
-
-					<div class="flex flex-wrap gap-2">
-						<Badge>Default</Badge>
-						<Badge variant="secondary">Secondary</Badge>
-						<Badge variant="outline">Outline</Badge>
-						<Badge variant="destructive">Destructive</Badge>
-					</div>
-
-					<div class="grid gap-2 sm:max-w-sm">
-						<Label for="source">Source language</Label>
-						<Input id="source" placeholder="Japanese" />
-					</div>
-
-					<div class="flex flex-wrap items-center gap-6">
-						<div class="flex items-center gap-2">
-							<Switch id="auto" checked />
-							<Label for="auto">Translate automatically</Label>
+				<Card.Content>
+					<div class="flex flex-col gap-6">
+						<div class="flex flex-wrap gap-2">
+							<Button variant="secondary">Secondary</Button>
+							<Button variant="outline">Outline</Button>
+							<Button variant="ghost">Ghost</Button>
+							<Button variant="destructive">Destructive</Button>
+							<Button variant="link">Link</Button>
 						</div>
-						<div class="flex items-center gap-2">
-							<Checkbox id="sfx" />
-							<Label for="sfx">Translate sound effects</Label>
+
+						<div class="flex flex-wrap gap-2">
+							<Badge>Default</Badge>
+							<Badge variant="secondary">Secondary</Badge>
+							<Badge variant="outline">Outline</Badge>
+							<Badge variant="destructive">Destructive</Badge>
 						</div>
-					</div>
 
-					<div class="flex flex-wrap items-center gap-4">
-						<Tabs.Root value="page">
-							<Tabs.List>
-								<Tabs.Trigger value="page">Page</Tabs.Trigger>
-								<Tabs.Trigger value="chapter">Chapter</Tabs.Trigger>
-								<Tabs.Trigger value="series">Series</Tabs.Trigger>
-							</Tabs.List>
-						</Tabs.Root>
+						<div class="grid gap-2 sm:max-w-sm">
+							<Label for="source">Source language</Label>
+							<Input id="source" placeholder="Japanese" />
+						</div>
 
-						<DropdownMenu.Root>
-							<DropdownMenu.Trigger>
-								{#snippet child({ props })}
-									<Button {...props} variant="outline">Target language</Button>
-								{/snippet}
-							</DropdownMenu.Trigger>
-							<DropdownMenu.Content align="start">
-								<DropdownMenu.Item>Spanish</DropdownMenu.Item>
-								<DropdownMenu.Item>English</DropdownMenu.Item>
-								<DropdownMenu.Item>Portuguese</DropdownMenu.Item>
-								<DropdownMenu.Separator />
-								<DropdownMenu.Item variant="destructive">Clear history</DropdownMenu.Item>
-							</DropdownMenu.Content>
-						</DropdownMenu.Root>
+						<div class="flex flex-wrap items-center gap-6">
+							<div class="flex items-center gap-2">
+								<Switch id="auto" checked />
+								<Label for="auto">Translate automatically</Label>
+							</div>
+							<div class="flex items-center gap-2">
+								<Checkbox id="sfx" />
+								<Label for="sfx">Translate sound effects</Label>
+							</div>
+						</div>
+
+						<div class="flex flex-wrap items-center gap-4">
+							<Tabs.Root value="page">
+								<Tabs.List>
+									<Tabs.Trigger value="page">Page</Tabs.Trigger>
+									<Tabs.Trigger value="chapter">Chapter</Tabs.Trigger>
+									<Tabs.Trigger value="series">Series</Tabs.Trigger>
+								</Tabs.List>
+							</Tabs.Root>
+
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<Button {...props} variant="outline">Target language</Button>
+									{/snippet}
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content align="start">
+									<DropdownMenu.Item>Spanish</DropdownMenu.Item>
+									<DropdownMenu.Item>English</DropdownMenu.Item>
+									<DropdownMenu.Item>Portuguese</DropdownMenu.Item>
+									<DropdownMenu.Separator />
+									<DropdownMenu.Item variant="destructive">Clear history</DropdownMenu.Item>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						</div>
 					</div>
 				</Card.Content>
 			</Card.Root>

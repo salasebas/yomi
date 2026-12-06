@@ -23,9 +23,9 @@
 >
 	<div class="flex h-14 items-center gap-3 md:gap-6">
 		<a href="/" class="rounded-lg" aria-label="Yomi home"><Wordmark /></a>
-		<nav aria-label="Sections" class="flex items-center gap-1 max-md:hidden">
+		<nav aria-label="Sections" class="flex items-center gap-1 text-muted-foreground max-md:hidden">
 			{#each sections as section (section.href)}
-				<Button variant="ghost" size="sm" href={section.href} class="text-muted-foreground">
+				<Button variant="ghost" size="sm" href={section.href}>
 					{section.label}
 				</Button>
 			{/each}

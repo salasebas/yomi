@@ -164,3 +164,10 @@
 		@apply font-sans;
 	}
 }
+
+/* The registry's TabsContent sets `outline-none`, which also zeroes `--tw-outline-style`, so the panel's focus ring names its style and lives in the utilities layer to win over it. */
+@layer utilities {
+	[data-slot='tabs-content']:focus-visible {
+		@apply outline-1 outline-ring outline-solid;
+	}
+}

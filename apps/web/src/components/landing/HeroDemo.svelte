@@ -158,14 +158,14 @@
 			</div>
 		{/if}
 
-		<div class="absolute inset-e-3 inset-bs-3 flex gap-1">
+		<div class="absolute inset-e-3 inset-bs-3 flex gap-1 drop-shadow-md">
 			{#if phase.kind === 'idle'}
-				<Button size="sm" class="shadow-md" onclick={translate}>
+				<Button size="sm" onclick={translate}>
 					<LanguagesIcon />
 					Translate
 				</Button>
 			{:else if phase.kind === 'working'}
-				<Button size="sm" variant="secondary" class="shadow-md" disabled>
+				<Button size="sm" variant="secondary" disabled>
 					<Spinner />
 					{STAGE_LABELS[phase.stage]}
 				</Button>
@@ -173,7 +173,6 @@
 				<Button
 					size="sm"
 					variant="secondary"
-					class="shadow-md"
 					aria-pressed={split === 0}
 					onclick={() => (split = split === 0 ? 100 : 0)}
 				>
@@ -185,13 +184,7 @@
 						Original
 					{/if}
 				</Button>
-				<Button
-					size="icon-sm"
-					variant="secondary"
-					class="shadow-md"
-					aria-label="Translate again"
-					onclick={translate}
-				>
+				<Button size="icon-sm" variant="secondary" aria-label="Translate again" onclick={translate}>
 					<RotateCwIcon />
 				</Button>
 			{/if}

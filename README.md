@@ -15,14 +15,13 @@ bun run lint    # oxlint and the design-system rules
 bun run test
 ```
 
-| Path                     | What it is                   |
-| ------------------------ | ---------------------------- |
-| `apps/extension`         | The extension (WXT + Svelte) |
-| `apps/web`               | Landing page (Astro)         |
-| `packages/engine`        | The translation pipeline     |
-| `packages/theme`         | Design tokens                |
-| `packages/svelte-ui`     | shadcn-svelte components     |
-| `packages/eslint-plugin` | Design-system lint rules     |
+| Path                 | What it is                   |
+| -------------------- | ---------------------------- |
+| `apps/extension`     | The extension (WXT + Svelte) |
+| `apps/web`           | Landing page (Astro)         |
+| `packages/engine`    | The translation pipeline     |
+| `packages/theme`     | Design tokens                |
+| `packages/svelte-ui` | shadcn-svelte components     |
 
 ## License
 

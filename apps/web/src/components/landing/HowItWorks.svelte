@@ -15,8 +15,8 @@
 	<ol class="grid grid-steps gap-4">
 		<li class="flex flex-col gap-5 rounded-3xl border bg-card p-6">
 			<div aria-hidden="true" class="grid h-28 place-items-center rounded-2xl bg-muted">
-				<div class="flex items-end gap-1">
-					<Button size="sm" tabindex={-1} class="shadow-md">
+				<div class="flex items-end gap-1 drop-shadow-md">
+					<Button size="sm" tabindex={-1}>
 						<LanguagesIcon />
 						Translate
 					</Button>
@@ -34,10 +34,12 @@
 		</li>
 		<li class="flex flex-col gap-5 rounded-3xl border bg-card p-6">
 			<div aria-hidden="true" class="grid h-28 place-items-center rounded-2xl bg-muted">
-				<Button size="sm" variant="secondary" tabindex={-1} class="shadow-md" disabled>
-					<Spinner />
-					Reading
-				</Button>
+				<div class="drop-shadow-md">
+					<Button size="sm" variant="secondary" tabindex={-1} disabled>
+						<Spinner />
+						Reading
+					</Button>
+				</div>
 			</div>
 			<div class="flex flex-col gap-2">
 				<h3 class="font-semibold tracking-tight">
@@ -50,10 +52,12 @@
 		</li>
 		<li class="flex flex-col gap-5 rounded-3xl border bg-card p-6">
 			<div aria-hidden="true" class="grid h-28 place-items-center rounded-2xl bg-muted">
-				<Button size="sm" variant="secondary" tabindex={-1} class="shadow-md">
-					<EyeOffIcon />
-					Original
-				</Button>
+				<div class="drop-shadow-md">
+					<Button size="sm" variant="secondary" tabindex={-1}>
+						<EyeOffIcon />
+						Original
+					</Button>
+				</div>
 			</div>
 			<div class="flex flex-col gap-2">
 				<h3 class="font-semibold tracking-tight">
@@ -69,10 +73,7 @@
 	<Item.Root variant="muted" class="max-w-3xl">
 		<Item.Content>
 			<Item.Title>Reading a whole chapter?</Item.Title>
-			<Item.Description class="line-clamp-none">
-				Turn on Translate this site as I scroll in the popup. Yomi translates each page as it comes
-				into view.
-			</Item.Description>
+			<Item.Description>In the popup, turn on Translate this site as I scroll.</Item.Description>
 		</Item.Content>
 		<Item.Actions aria-hidden="true">
 			<Switch checked tabindex={-1} />
