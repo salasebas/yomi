@@ -1,4 +1,9 @@
-import type { MLCEngine, ModelRecord } from '@mlc-ai/web-llm';
+import type {
+	ChatCompletionFinishReason,
+	CompletionUsage,
+	MLCEngine,
+	ModelRecord
+} from '@mlc-ai/web-llm';
 import { downloadModel, type ModelDefinition, type ProgressListener } from '../storage/model-store';
 import type { TargetLanguage } from './languages';
 import qwen3_4b from './local-models/Qwen3-4B-q4f16_1-MLC.json';
@@ -69,22 +74,36 @@ function sri(sha256Hex: string): string {
 	return `sha256-${btoa(String.fromCharCode(...bytes))}`;
 }
 
+/** One answer from the model, with WebLLM's token counts and speeds. */
+export interface LocalModelReply {
+	readonly attempt: number;
+	readonly ms: number;
+	readonly finishReason: ChatCompletionFinishReason | undefined;
+	readonly usage: CompletionUsage | undefined;
+	readonly answer: string | null | undefined;
+}
+
+export type ReplyListener = (reply: LocalModelReply) => void;
+
 /** Translates a whole page per request with a local LLM on WebGPU through WebLLM. */
 export class LocalTranslator {
 	private constructor(
 		readonly model: LocalModel,
-		private readonly engine: MLCEngine
+		private readonly engine: MLCEngine,
+		private readonly onReply: ReplyListener | undefined
 	) {}
 
 	/**
 	 * Downloads and verifies the weights into the caches WebLLM reads, then loads the model.
-	 * `libraryUrl` is where the app serves `model.library.file`.
+	 * `libraryUrl` is where the app serves `model.library.file`. `onReply` receives every answer
+	 * the model gives, for measuring it.
 	 */
 	static async load(
 		model: LocalModel,
 		libraryUrl: string,
-		onProgress?: ProgressListener
+		listeners: { onProgress?: ProgressListener; onReply?: ReplyListener } = {}
 	): Promise<LocalTranslator> {
+		const { onProgress, onReply } = listeners;
 		await downloadModel(model, { onProgress });
 		const { MLCEngine } = await import('@mlc-ai/web-llm');
 		const record: ModelRecord = {
@@ -97,7 +116,7 @@ export class LocalTranslator {
 		};
 		const engine = new MLCEngine({ appConfig: { model_list: [record] } });
 		await engine.reload(model.id);
-		return new LocalTranslator(model, engine);
+		return new LocalTranslator(model, engine, onReply);
 	}
 
 	async translatePage(input: {
@@ -109,6 +128,7 @@ export class LocalTranslator {
 		const prompt = buildPagePrompt({ ...input, refresh });
 		let lastError: unknown;
 		for (let attempt = 0; attempt < 2; attempt++) {
+			const start = performance.now();
 			const reply = await this.engine.chat.completions.create({
 				messages: [
 					{ role: 'system', content: prompt.system },
@@ -120,6 +140,13 @@ export class LocalTranslator {
 				extra_body: { enable_thinking: false }
 			});
 			const choice = reply.choices[0];
+			this.onReply?.({
+				attempt,
+				ms: performance.now() - start,
+				finishReason: choice?.finish_reason,
+				usage: reply.usage,
+				answer: choice?.message.content
+			});
 			try {
 				return parsePageAnswer(choice?.message.content ?? '', input.texts, refresh);
 			} catch (error) {

@@ -9,7 +9,8 @@
 		"preview": "astro preview",
 		"astro": "astro",
 		"check": "astro check",
-		"test:ocr-quality": "playwright test"
+		"test:ocr-quality": "playwright test ocr-quality",
+		"bench:local-translation": "playwright test local-translation"
 	},
 	"dependencies": {
 		"@astrojs/svelte": "^9.1.6",

@@ -34,6 +34,21 @@ Compare `ocrSha256` and `patchSha256` between runs to check the ordered OCR regi
 
 The benchmark runs the shared pipeline in a window on the Astro dev server. WASM runs on one thread there. Use the extension's offscreen document to confirm the results before keeping a change that depends on WASM threading, job scheduling, or worker transfers.
 
+## Measure the local model
+
+Run this benchmark after any change to the local model's prompt, answer format, or series context. It translates the reference Japanese text of nine OpenMantra pages with Qwen3 4B, three pages for each of three series in reading order, so OCR does not change the input. The run needs WebGPU, so it runs only on a machine with a GPU, not in CI.
+
+From `apps/web`, run the Playwright test.
+
+```sh
+bunx playwright install chromium
+bun run bench:local-translation
+```
+
+The test starts the dev server, or reuses one on port 4321. Set `PORT` to use another port, for example when another checkout's server already uses 4321. The first run downloads the model, about 2.3 GB, into a profile under `node_modules/.cache/local-translation-profile`. Later runs reuse it. One round takes about a minute after the model loads. Set `ROUNDS` to run more rounds, because sampling makes each round differ by a few percent.
+
+The test saves its report as `local-translation.json` under `node_modules/.cache/playwright-results`. For each page, the report gives the time, the translations next to OpenMantra's English text, and one entry per request to the model with its prompt and completion tokens, time to first token, and decoding speed, and the answer itself when it did not finish. A page that fails both attempts appears with its `error`, the run goes on without adding it to the series context, and the test fails at the end. The test also fails when the dev server reloads the page during a run.
+
 ## Check OCR quality
 
 Run this check after any change to detection or OCR. It detects and reads every Japanese playground sample and compares the text with each sample's reference. The **OCR quality** workflow runs it on every pull request that changes the engine or the samples.

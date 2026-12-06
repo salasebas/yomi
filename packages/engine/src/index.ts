@@ -59,8 +59,10 @@ export {
 	findLocalModel,
 	LOCAL_MODELS,
 	LocalTranslator,
-	type LocalModel
+	type LocalModel,
+	type LocalModelReply
 } from './translation/local-llm';
+export { TranslationFormatError } from './translation/page-prompt';
 export { MODEL_LIBRARY_DIR } from './translation/model-libraries';
 export {
 	contextFor,
