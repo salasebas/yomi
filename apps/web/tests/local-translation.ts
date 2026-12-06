@@ -145,11 +145,15 @@ async function benchmark(): Promise<void> {
 	);
 	try {
 		status.textContent = 'Warming up';
-		await translator.translatePage({
-			texts: reference[warmUpPage].map(({ ja }) => ja),
-			target,
-			context: contextFor(undefined, locateSeries('https://benchmark.test/warm-up/1'))
-		});
+		await translator
+			.translatePage({
+				texts: reference[warmUpPage].map(({ ja }) => ja),
+				target,
+				context: contextFor(undefined, locateSeries('https://benchmark.test/warm-up/1'))
+			})
+			.catch((error: unknown) => {
+				if (!(error instanceof TranslationFormatError)) throw error;
+			});
 		const results = [];
 		for (let round = 0; round < rounds; round++) {
 			const pages = [];
