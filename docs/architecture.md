@@ -67,21 +67,37 @@ Each weight file is pinned to a Hugging Face commit and checked against its SHA-
 | Stage  | Model                                                              | License    | Size                                         |
 | ------ | ------------------------------------------------------------------ | ---------- | -------------------------------------------- |
 | Detect | `ogkalu/comic-text-and-bubble-detector`, `detector-v4-s_int8.onnx` | Apache-2.0 | 11 MB                                        |
-| Read   | `onnx-community/manga-ocr-base-ONNX`                               | Apache-2.0 | 79 MB with WebGPU, 117 MB without; see below |
+| Read   | `kha-white/manga-ocr-base`, exported to ONNX                       | Apache-2.0 | 86 MB with WebGPU, 117 MB without; see below |
 | Remove | `andraniksargsyan/migan`, `migan_pipeline_v2.onnx`                 | MIT        | 27 MB                                        |
 
-manga-ocr is a ViT encoder and a BERT decoder that generates token by token. The engine runs both directly on ONNX Runtime, without Transformers.js: greedy decoding with the 6,144-token vocabulary of `kha-white/manga-ocr-base` is a short loop, and it avoids a second copy of ONNX Runtime. With WebGPU, the encoder is the 4-bit `encoder_model_q4f16.onnx` (50 MB); without it, the int8 `encoder_model_quantized.onnx` (87 MB). Both use the int8 decoder (30 MB). The fp16 and q4f16 decoders fail to load in ONNX Runtime 1.31 with a type error on a `Cast` node.
+manga-ocr is a ViT encoder and a BERT decoder that generates token by token. The engine runs both directly on ONNX Runtime, without Transformers.js: greedy decoding with the 6,144-token vocabulary of `kha-white/manga-ocr-base` is a short loop, and it avoids a second copy of ONNX Runtime. The encoder comes from `onnx-community/manga-ocr-base-ONNX`. With WebGPU, it is the 4-bit `encoder_model_q4f16.onnx` (50 MB). Without WebGPU, it is the int8 `encoder_model_quantized.onnx` (87 MB).
+
+The decoder keeps its attention state between steps. `packages/engine/scripts/export-manga-ocr-kv.py` exports it from `kha-white/manga-ocr-base` as two graphs, and Yomi downloads them from [`salasebas/manga-ocr-kv-cache-onnx`](https://huggingface.co/salasebas/manga-ocr-kv-cache-onnx):
+
+- `cross_kv` turns the encoder output into each layer's cross-attention keys and values, once per batch. It is fp32 on WebGPU (9.5 MB) and int8 on WASM (2.4 MB).
+- `decoder_step` reads the last token, the cached self-attention keys and values, and the output of `cross_kv`. It returns the next token's logits and the self-attention cache with one more position. It is int8 (27 MB).
+
+The script checks the cached logits against the full decoder before it quantizes the graphs, and two runs produce identical files. The decoders in `onnx-community/manga-ocr-base-ONNX` have no cache: each step reprocesses the whole prefix and recomputes the cross-attention keys and values over the encoder's 197 positions. optimum cannot export a BERT decoder with a cache, because its BERT export configuration has no past keys and values. [optimum ONNX export with past keys and values](https://huggingface.co/docs/optimum-onnx/en/onnx/usage_guides/export_a_model#exporting-a-model-using-past-keysvalues-in-the-decoder)
 
 ### Each model runs on its fastest backend
 
 WebGPU is not always faster. The int8 detector's quantized operators run faster on WASM, and the decoder's tiny steps cost more in GPU dispatch than they save. Measured in the offscreen document on an Apple Silicon Mac (Metal 3, 18 threads), cross-origin isolated:
 
-| Model                        | WebGPU                      | WASM               | Runs on               |
-| ---------------------------- | --------------------------- | ------------------ | --------------------- |
-| Detector, one 640 × 640 tile | 377 ms                      | 233 ms             | WASM, always          |
-| manga-ocr encoder, 17 crops  | 361 ms (q4f16)              | 4,945 ms (int8)    | WebGPU when available |
-| manga-ocr decoder, 17 crops  | fails to load (fp16, q4f16) | about 2.1 s (int8) | WASM, always          |
-| MI-GAN, one crop             | 114 ms                      | 406 ms             | WebGPU when available |
+| Model                        | WebGPU         | WASM            | Runs on               |
+| ---------------------------- | -------------- | --------------- | --------------------- |
+| Detector, one 640 × 640 tile | 377 ms         | 233 ms          | WASM, always          |
+| manga-ocr encoder, 17 crops  | 361 ms (q4f16) | 4,945 ms (int8) | WebGPU when available |
+| MI-GAN, one crop             | 114 ms         | 406 ms          | WebGPU when available |
+
+The two decoder graphs were measured in headless Chromium 159 with WebGPU and 4 WASM threads. Each run read all 46 Japanese playground pages, and the table gives the total `yomi:read`:
+
+| Decoder graphs                                      | `yomi:read` |
+| --------------------------------------------------- | ----------: |
+| `cross_kv` fp32 on WebGPU, `decoder_step` on WASM   |      12.4 s |
+| `cross_kv` int8 on WASM, `decoder_step` on WASM     |      15.0 s |
+| `cross_kv` fp32 on WebGPU, `decoder_step` on WebGPU |      25.7 s |
+
+`cross_kv` runs on WebGPU when available. `decoder_step` runs on WASM, always.
 
 `detectExecutionProvider()` in `packages/engine/src/gpu.ts` checks for a WebGPU adapter once, and each model's loader picks its backend from the result.
 
@@ -210,6 +226,35 @@ The full run went from 92.55 to 91.92 seconds. The cold job on Tojime 004 went f
 
 The five benchmark pages kept the same ordered regions and Japanese source. A noisy scan and a color manga page also matched at the crop level across 39 crops. Starting compaction at the first step cut OCR time by a median of 48.5% across the five pages. It also turned empty date boxes into a specific date in the bottom-left ad of the color page (`ppc-literacy01.jpg`). Keep that ad in OCR quality checks. The decoder's dynamic quantization uses extrema across its input tensor, so shrinking a batch can change the token scores of the remaining crops. [ONNX DynamicQuantizeLinear specification](https://onnx.ai/onnx/operators/onnx__DynamicQuantizeLinear.html)
 
+#### Cached decoder state
+
+The decoder with cached attention state, described under [Models](#models), replaced the decoder that reprocesses the whole prefix at every step. The runs used headless Chromium 159 on the same Apple M5 Pro. A stand-in `Translator` returned each text unchanged, so `yomi:translate` stayed under 3 ms. Multi-threaded runs added COOP and COEP headers to every response from the dev server. ONNX Runtime then used 4 WASM threads, its default of half the logical cores with a maximum of 4. [ONNX Runtime Web thread default](https://github.com/microsoft/onnxruntime/blob/v1.31.1/js/web/lib/backend-wasm.ts#L39-L58)
+
+Each run read all 46 Japanese playground pages. Times are the total `yomi:read`, in seconds.
+
+| Backends                   | Full prefix | Cached |
+| -------------------------- | ----------: | -----: |
+| WebGPU, WASM on one thread |       377.0 |   22.6 |
+| WebGPU, WASM on 4 threads  |       114.7 |   12.4 |
+| WASM only, on 4 threads    |       209.1 |  121.9 |
+
+Without WebGPU, the int8 encoder on WASM takes most of the remaining time.
+
+With WebGPU, 577 of 583 regions read the same text. The [OCR quality page](../apps/web/tests/README.md#check-ocr-quality) measured a character error rate of 3.64% with the full prefix and 3.71% with the cache: 172 and 175 edits in 4,722 reference characters, with 4 WASM threads. The bottom-left ad of `ppc-literacy01.jpg` read the same text with both decoders.
+
+The [translation benchmark](../apps/web/tests/README.md#measure-translation-latency) ran with the same stand-in translator and the cached decoder. Times are in seconds.
+
+| Fixture                            | State | Bubbles | Detect | Read | Clean | Total, one thread | Total, 4 threads |
+| ---------------------------------- | ----- | ------: | -----: | ---: | ----: | ----------------: | ---------------: |
+| Tojime 004                         | Cold  |      17 |   0.61 | 0.69 |  1.29 |              3.30 |             2.86 |
+| Tojime 004                         | Warm  |      17 |   0.58 | 0.66 |  1.13 |              2.38 |             1.66 |
+| Tojime 007                         | Warm  |      17 |   0.55 | 0.76 |  1.18 |              2.50 |             1.80 |
+| Balloon Dream 009                  | Warm  |      17 |   0.53 | 0.79 |  1.05 |              2.38 |             1.74 |
+| Tencho Isoro 020 (JPEG quality 12) | Warm  |      13 |   0.52 | 0.41 |  0.63 |              1.57 |             1.12 |
+| Tojime 009–011 (strip)             | Warm  |      27 |   1.59 | 1.05 |  1.95 |              4.63 |             3.11 |
+
+Detect, read, and clean come from the run on one thread. The six passes took 16.8 seconds on one thread and 12.3 seconds on 4 threads, against 88.6 seconds for the Chrome baseline. Text removal is now the longest stage on every page.
+
 Three other candidates produced mixed timing results.
 
 | Stage     | Candidate                                            | Result                                                                                                                                                 |
@@ -220,7 +265,8 @@ Three other candidates produced mixed timing results.
 
 #### What to optimize
 
-- **manga-ocr.** Record decoder time by batch size and sequence length. Yomi batches up to 16 crops and uses `graphOptimizationLevel: 'all'`. The decoder still receives the full token prefix at every step. Test grouping crops by size or exporting a decoder that reuses its attention state. Check the OCR text and peak WASM heap. The current WebGPU encoder feeds a WASM decoder, which reads the output from CPU memory. [Pinned OCR exports](https://huggingface.co/onnx-community/manga-ocr-base-ONNX/tree/f9023406bb2f6b17df67bc4a327c56ecd20611f0/onnx) · [ONNX export with cached attention state](https://huggingface.co/docs/optimum-onnx/en/onnx/usage_guides/export_a_model#exporting-a-model-using-past-keysvalues-in-the-decoder) · [ONNX Runtime Web I/O binding](https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html#keep-tensor-data-on-gpu-io-binding)
+- **Text removal.** MI-GAN runs one crop at a time and takes about 1.1 s of a 1.7 s page with Chrome's translator. Test batching the crops that need it, and check the patch bytes and the peak GPU memory. [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
+- **manga-ocr.** Without WebGPU, the int8 encoder on WASM takes most of the 122 s that 46 pages need. With WebGPU, the encoder output reaches `cross_kv` through CPU memory, and keeping it on the GPU would save a copy per batch. [ONNX Runtime Web I/O binding](https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html#keep-tensor-data-on-gpu-io-binding)
 - **Qwen3 4B.** Compare completion tokens, prompt tokens, time to first token, retries, and whole-page latency. Start with the output generated for summary and glossary refreshes. Check that names stay consistent and every translation maps to its source bubble. WebLLM 0.2.89 resets the KV cache for Yomi's independent system and user prompts on each page. A repeated system prompt alone provides no cache reuse. [WebLLM request preparation](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1630-L1657) · [WebLLM completion metrics](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1112-L1160)
 - **Page scheduling.** Measure click-to-overlay and time until the next page is ready. The reader already queues up to two images against a 50% vertical margin, and jobs wait in submission order. Give the visible job priority before trying a single slot that reads the next page during translation. Keep Qwen requests and series context writes in order. Compare the visible page's latency and peak WASM and GPU memory before keeping any overlap. [Chrome offscreen documents](https://developer.chrome.com/docs/extensions/reference/api/offscreen) · [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
 - **Image work and rendering.** Trace image fetch and decode, mask creation, PNG encoding and decoding, and the font load and canvas draw in the reader. Moving image work to a worker also adds transfer overhead. Keep time to the first complete bubble separate from time to the full overlay when evaluating progressive drawing. [Chrome Performance panel](https://developer.chrome.com/docs/devtools/performance/reference) · [Transferable objects](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects)
