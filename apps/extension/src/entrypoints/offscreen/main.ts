@@ -9,7 +9,6 @@ import {
 	watchDownloads
 } from '@yomi/engine';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
-import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Browser } from 'wxt/browser';
 import {
@@ -20,10 +19,11 @@ import {
 	type ModelsResponse,
 	type PageResponse
 } from '@/lib/messages';
+import { ONNX_RUNTIME_MJS } from '@/lib/onnx-runtime-files';
 
 type Port = Browser.runtime.Port;
 
-useOnnxRuntimeFiles({ mjs: ortMjs, wasm: ortWasm });
+useOnnxRuntimeFiles({ mjs: new URL(`/${ONNX_RUNTIME_MJS}`, location.origin).href, wasm: ortWasm });
 
 const runner = new JobRunner({
 	modelLibraryUrl: (model) =>
