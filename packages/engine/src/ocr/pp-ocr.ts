@@ -59,10 +59,8 @@ export class PpOcr {
 		listen: (model: ModelDefinition) => ProgressListener
 	): Promise<PpOcr> {
 		const recognizerModel = ppOcr(language);
-		const [[detector], [recognizer, config]] = await Promise.all([
-			loadModel(PP_OCR_LINES, listen(PP_OCR_LINES)),
-			loadModel(recognizerModel, listen(recognizerModel))
-		]);
+		const [detector] = await loadModel(PP_OCR_LINES, listen(PP_OCR_LINES));
+		const [recognizer, config] = await loadModel(recognizerModel, listen(recognizerModel));
 		if (!detector || !recognizer || !config) throw new Error('PP-OCRv5 files are missing');
 		return new PpOcr(
 			await createSession(detector, 'wasm'),

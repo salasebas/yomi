@@ -127,6 +127,7 @@ test('the popup sets the language of the site in the active tab', async ({
 	context,
 	extensionOrigin
 }) => {
+	test.skip(process.platform !== 'darwin', 'PlatformSelect renders a native select only on macOS');
 	const popup = await context.newPage();
 	// The popup opens here as a tab, so its own tab is the active one; report a comic site instead.
 	await popup.addInitScript(() => {

@@ -7,6 +7,7 @@ on:
       - apps/web/tests/ocr-quality*
       - apps/web/src/playground/samples.ts
       - apps/web/src/playground/openmantra-text.json
+      - apps/web/src/playground/lettered-text.json
       - apps/web/public/samples/ja/**
       - apps/web/public/samples/other/**
       - apps/web/playwright.config.ts

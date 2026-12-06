@@ -22,10 +22,12 @@ import json
 import math
 import sys
 import urllib.request
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from PIL.ImageFont import FreeTypeFont
 from scipy import ndimage
 
 OPEN_MANTRA = "https://raw.githubusercontent.com/mantra-inc/open-mantra-dataset/59341ad922284a8be219b7784feb5a79779a1447"
@@ -78,15 +80,20 @@ VERTICAL_FORMS = {
 }
 WHITE = 200
 
+type Box = tuple[int, int, int, int]
+type Region = tuple[int, int, int, int]
+type Color = tuple[int, int, int]
+type Line = dict[str, str]
 
-def download(url, path):
+
+def download(url: str, path: Path) -> Path:
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         urllib.request.urlretrieve(url, path)
     return path
 
 
-def erase(gray, rgb, box):
+def erase(gray: np.ndarray, rgb: np.ndarray, box: Box) -> int:
     x, y, w, h = box
     x1, y1, x2, y2 = max(0, x - 3), max(0, y - 3), x + w + 3, y + h + 3
     ring = np.concatenate([gray[y1, x1:x2], gray[y2 - 1, x1:x2], gray[y1:y2, x1], gray[y1:y2, x2 - 1]])
@@ -96,7 +103,7 @@ def erase(gray, rgb, box):
     return fill
 
 
-def bubbles(gray, boxes):
+def bubbles(gray: np.ndarray, boxes: Sequence[Box]) -> dict[int, tuple[list[int], Region, np.ndarray]]:
     """Maps each closed bubble's label to the texts inside it; an open area is not a bubble."""
     labels, _ = ndimage.label(gray > WHITE)
     owners = {}
@@ -115,16 +122,17 @@ def bubbles(gray, boxes):
     return closed
 
 
-def union(regions):
-    return tuple(f(values) for f, values in zip((min, min, max, max), zip(*regions)))
+def union(regions: Sequence[Sequence[float]]) -> Region:
+    x1, y1, x2, y2 = (f(values) for f, values in zip((min, min, max, max), zip(*regions)))
+    return (int(x1), int(y1), int(x2), int(y2))
 
 
-def box_region(box):
+def box_region(box: Box) -> Region:
     x, y, w, h = box
     return (x, y, x + w, y + h)
 
 
-def text_groups(gray, rgb, boxes):
+def text_groups(gray: np.ndarray, rgb: np.ndarray, boxes: Sequence[Box]) -> list[tuple[list[int], Region]]:
     """Clears each closed bubble and returns the texts to set together, with the area they use."""
     groups = []
     grouped = set()
@@ -142,7 +150,7 @@ def text_groups(gray, rgb, boxes):
     return sorted(groups, key=lambda group: group[0][0])
 
 
-def wrap(text, font, width, split_words):
+def wrap(text: str, font: FreeTypeFont, width: float, split_words: bool) -> list[str] | None:
     lines, line = [], ""
     for word in text.split(" "):
         candidate = f"{line} {word}" if line else word
@@ -167,11 +175,11 @@ def wrap(text, font, width, split_words):
     return lines
 
 
-def draw_horizontal(draw, text, region, font_path, color):
+def draw_horizontal(draw: ImageDraw.ImageDraw, text: str, region: Region, font_path: str, color: Color) -> None:
     x1, y1, x2, y2 = region
     width, height = x2 - x1, y2 - y1
 
-    def largest(split_words):
+    def largest(split_words: bool) -> tuple[int, FreeTypeFont, list[str]]:
         for size in range(40, 9, -1):
             font = ImageFont.truetype(font_path, size)
             lines = wrap(text, font, width, split_words)
@@ -191,7 +199,7 @@ def draw_horizontal(draw, text, region, font_path, color):
         draw.text((x1 + (width - font.getlength(line)) / 2, top + i * step), line, font=font, fill=color)
 
 
-def draw_vertical(draw, text, region, font_path, color):
+def draw_vertical(draw: ImageDraw.ImageDraw, text: str, region: Region, font_path: str, color: Color) -> None:
     chars = [VERTICAL_FORMS.get(c, c) for c in text.replace("...", "…").replace(" ", "")]
     x1, y1, x2, y2 = region
     width, height = x2 - x1, y2 - y1
@@ -209,7 +217,7 @@ def draw_vertical(draw, text, region, font_path, color):
         draw.text((x, top + row * size * 1.05), char, font=font, fill=color)
 
 
-def letter(downloads, annotation, book, number, language):
+def letter(downloads: Path, annotation: dict, book: str, number: str, language: str) -> tuple[Image.Image, list[Line]]:
     key = f"{book}/{number}"
     page = next(p for p in annotation[book]["pages"] if p["image_paths"]["ja"] == f"images/{book}/ja/{number}.jpg")
     texts = page["text"]
@@ -242,7 +250,7 @@ def letter(downloads, annotation, book, number, language):
     return result, reference
 
 
-def main():
+def main() -> None:
     downloads = Path(sys.argv[1])
     web = Path(__file__).resolve().parent.parent
     annotation = {
