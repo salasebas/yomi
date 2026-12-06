@@ -16,9 +16,12 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 2. Hovering a manga image shows a **Translate** button. Images smaller than a page, such as icons and avatars, are ignored: the image must be at least 300 pixels on its short side and shown at least 200 pixels.
 3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress.
 4. The translation appears in a layer over the image. The page's `<img>` is never modified, so **Original** only hides the layer.
-5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
-6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-7. The popup and the options page hold the target language and the translator. The options page also lists the sites that translate as you scroll, the downloaded models and the saved translations.
+5. Right-clicking an image adds **Translate image** and **Show original** to Chrome's menu. They work on an image of any size, because the user chose it. The content script remembers the image under the right-click, because Chrome tells the service worker only the image's URL.
+6. Holding Shift shows the original of the image under the pointer, and letting go shows the translation again.
+7. Three keyboard shortcuts come through Chrome's `commands`: Alt+Shift+Y translates the image under the pointer, Alt+Shift+P translates the page, and Alt+Shift+O switches every translated image between its original and its translation. The user remaps them at `chrome://extensions/shortcuts`. The popup and the options page list them.
+8. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport. Its **Translate this page** button, and Alt+Shift+P, do the same for the open page only, until the user leaves or reloads it.
+9. The popup's **Enable Yomi** switch pauses the extension across all tabs and hides the image menu. Turning it back on resumes the reader without changing its per-site settings.
+10. The popup and the options page hold the target language and the translator. The options page also lists the sites that translate as you scroll, the downloaded models and the saved translations.
 
 ## Pipeline
 
@@ -38,13 +41,13 @@ Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`,
 
 ## Where each part runs
 
-| Context            | Does                                                                                                           |
-| ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.      |
-| Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
-| Offscreen document | Steps 0 to 5: fetching, every model and the Translator API. It has no lifetime limit.                          |
-| Popup              | The target language, the translator and the switch for the current site.                                       |
-| Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
+| Context            | Does                                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.                                         |
+| Service worker     | Routes messages, the image menu and the shortcuts, and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
+| Offscreen document | Steps 0 to 5: fetching, every model and the Translator API. It has no lifetime limit.                                                             |
+| Popup              | The target language, the translator, the switch and the button for the current site, and the shortcuts.                                           |
+| Options page       | Onboarding, settings, the shortcuts, sites, the model manager and the saved translations.                                                         |
 
 Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and resumes from the first missing one.
 
@@ -54,8 +57,9 @@ The content script and the offscreen document get their code from `packages/read
 
 ### The playground runs the reader without the extension
 
-The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` and starts a dedicated Web Worker on the first translation. The worker runs `JobRunner`, so ONNX inference can run while the page responds to clicks and scrolling. The worker asks the page to translate bubble text when the user picks Chrome's translator because the [Translator API is only available in windows](https://developer.chrome.com/docs/ai/translator-api). The playground reader stays off when the extension already runs on the page. It differs from the extension in three ways:
+The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` and starts a dedicated Web Worker on the first translation. The worker runs `JobRunner`, so ONNX inference can run while the page responds to clicks and scrolling. The worker asks the page to translate bubble text when the user picks Chrome's translator because the [Translator API is only available in windows](https://developer.chrome.com/docs/ai/translator-api). The playground reader stays off when the extension already runs on the page. It differs from the extension in four ways:
 
+- A web page cannot add items to Chrome's menu, so the playground has no right-click actions. Its shortcuts are the extension's defaults, and they cannot be remapped.
 - The models and the saved translations go to the playground's own storage, apart from the extension's.
 - The page is not cross-origin isolated, so the WASM models run on one thread and a page takes longer.
 - The page has no host permission, so an image from another origin fails to load.

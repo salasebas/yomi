@@ -1,4 +1,5 @@
 import type { DownloadEvent, ModelDownload } from '@yomi/engine';
+import { READER_COMMANDS } from '@yomi/reader/commands';
 import { TranslateJob, type JobUpdate } from '@yomi/reader/job';
 import { z } from 'zod';
 
@@ -9,6 +10,21 @@ export const MODELS_PORT = 'yomi:models';
 
 export const EnsureOffscreen = z.object({ type: z.literal('ensure-offscreen') });
 export const OpenSettings = z.object({ type: z.literal('open-settings') });
+
+/** An item of the context menu Chrome shows on an image. */
+export const ImageMenuAction = z.enum(['translate', 'original']);
+
+/** From the service worker or the popup to a tab's content script. */
+export const TabRequest = z.discriminatedUnion('type', [
+	z.object({
+		type: z.literal('command'),
+		command: z.enum(READER_COMMANDS)
+	}),
+	/** An item of the image's context menu, for the image the user last right-clicked. */
+	z.object({ type: z.literal('image-menu'), action: ImageMenuAction })
+]);
+
+export type TabRequest = z.infer<typeof TabRequest>;
 
 export const PageRequest = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('translate'), jobId: z.string(), job: TranslateJob }),

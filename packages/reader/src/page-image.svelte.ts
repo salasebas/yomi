@@ -28,8 +28,12 @@ export type ImageStatus =
 	  }
 	| { readonly kind: 'failed'; readonly error: JobError };
 
+export function isLoaded(image: HTMLImageElement): boolean {
+	return image.complete && image.naturalWidth > 0;
+}
+
 export function isMangaPage(image: HTMLImageElement): boolean {
-	if (!image.complete || image.naturalWidth === 0) return false;
+	if (!isLoaded(image)) return false;
 	const rect = image.getBoundingClientRect();
 	return (
 		Math.min(image.naturalWidth, image.naturalHeight) >= MIN_NATURAL_SIDE &&

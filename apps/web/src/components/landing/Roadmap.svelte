@@ -31,7 +31,16 @@
 			title: 'Settings and a model manager',
 			detail: 'Downloads that resume, and one place to clear them.'
 		},
-		{ issue: 13, title: 'Faster pages', detail: 'Text read 9 times faster, with a cached decoder.' }
+		{
+			issue: 13,
+			title: 'Faster pages',
+			detail: 'Text read 9 times faster, with a cached decoder.'
+		},
+		{
+			issue: 16,
+			title: 'Right-click and shortcuts',
+			detail: 'Translate the image under the pointer, or the whole page.'
+		}
 	];
 
 	const next: readonly Entry[] = [
@@ -58,11 +67,6 @@
 	];
 
 	const later: readonly Entry[] = [
-		{
-			issue: 16,
-			title: 'Right-click and shortcuts',
-			detail: 'Translate the image under the pointer, or the whole page.'
-		},
 		{
 			issue: 17,
 			title: 'Translate any area',

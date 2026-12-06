@@ -14,7 +14,9 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 **Description:**
 
-> Yomi translates Japanese manga where you read it. Hover over a page and press Translate: Yomi finds the speech bubbles, reads the Japanese, removes it and letters the translation over the page. Press Original to see the page as it was.
+> Yomi translates Japanese manga where you read it. Hover over a page and press Translate: Yomi finds the speech bubbles, reads the Japanese, removes it and letters the translation over the page. Press Original to see the page as it was, or hold Shift to peek at it.
+>
+> You can also right-click an image and choose Translate image, or use the keyboard: Alt+Shift+Y translates the image under the pointer, Alt+Shift+P translates the whole page, and Alt+Shift+O switches between the originals and the translations.
 >
 > Everything runs on your device. Yomi reads the page, removes the text and draws the translation in your browser, so images never leave your computer. There is no account and no server.
 >
@@ -23,7 +25,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 > - Chrome's built-in translator: fast, downloads one language pack.
 > - A local model (Qwen3 4B, 2.3 GB) on your GPU: reads the whole page at once and keeps names and tone consistent across a chapter.
 >
-> Turn on "Translate this site as I scroll" for the sites you read, and pages translate as they come into view. Translations are saved, so a page you read again appears at once.
+> Turn on "Translate this site as I scroll" for the sites you read, and pages translate as they come into view. For a site you visit once, press "Translate this page" instead. Translations are saved, so a page you read again appears at once.
 >
 > Yomi translates into English and Spanish. It reads Japanese only for now.
 
@@ -39,6 +41,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 | `storage`                | Saves the reader's settings: target language, translator and the sites to translate as they scroll.                                                                             |
 | `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB) and saved translations from being evicted.                                                                                           |
 | `offscreen`              | Runs the models in an offscreen document, because the service worker stops after 30 seconds idle.                                                                               |
+| `contextMenus`           | Adds Translate image and Show original to the menu that opens when the reader right-clicks an image.                                                                            |
 
 **Remote code:** No. Every script and WASM file is in the package, including ONNX Runtime and the WebLLM model library. Only model weights download at runtime, and each is checked against a pinned SHA-256.
 

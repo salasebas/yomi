@@ -1,5 +1,6 @@
-import { Reader } from '@yomi/reader';
+import { Reader, type PageImage } from '@yomi/reader';
 import { mount, unmount } from 'svelte';
+import { TabRequest } from '@/lib/messages';
 import { loadSettings, readerSettings, watchSettings, type Settings } from '@/lib/settings';
 import App from './App.svelte';
 import { OffscreenConnection } from './connection';
@@ -46,6 +47,35 @@ export default defineContentScript({
 				ui.mount();
 			}
 		}
+
+		let rightClicked: PageImage | undefined;
+		ctx.addEventListener(
+			document,
+			'contextmenu',
+			(event) => (rightClicked = ui.mounted?.reader.imageAt(event.clientX, event.clientY)),
+			{ capture: true }
+		);
+		const onMessage = (message: unknown) => {
+			const request = TabRequest.safeParse(message);
+			const reader = ui.mounted?.reader;
+			if (!request.success || !reader) return;
+			switch (request.data.type) {
+				case 'command':
+					reader.run(request.data.command);
+					return;
+				case 'image-menu':
+					if (!rightClicked) return;
+					if (request.data.action === 'translate') reader.showTranslation(rightClicked);
+					else reader.showOriginal(rightClicked);
+					return;
+				default: {
+					const _exhaustive: never = request.data;
+					return _exhaustive;
+				}
+			}
+		};
+		browser.runtime.onMessage.addListener(onMessage);
+		ctx.onInvalidated(() => browser.runtime.onMessage.removeListener(onMessage));
 
 		let receivedUpdate = false;
 		const unwatch = watchSettings((next) => {
