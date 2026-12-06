@@ -22,7 +22,10 @@ const designSystem = {
 			'error',
 			{
 				allow: ['layout'],
-				contracts: [{ pattern: '^Empty$', allow: ['layout', 'border'] }]
+				contracts: [
+					{ pattern: '^Empty$', allow: ['layout', 'border'] },
+					{ pattern: '^Skeleton$', allow: ['layout', 'shape'] }
+				]
 			}
 		],
 		'shadcn/no-unknown-classes': 'error',

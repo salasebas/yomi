@@ -26,11 +26,11 @@
 				<div class="grid grid-steps items-start gap-6" aria-hidden="true">
 					<div class="flex flex-col gap-3">
 						<Skeleton class="h-4 w-24" />
-						<Skeleton class="h-9" />
+						<Skeleton class="h-9 rounded-4xl" />
 					</div>
 					<div class="flex flex-col gap-3">
 						<Skeleton class="h-4 w-20" />
-						<Skeleton class="h-9" />
+						<Skeleton class="h-9 rounded-4xl" />
 						<Skeleton class="h-4 w-3/4" />
 					</div>
 				</div>
@@ -40,7 +40,7 @@
 						<Skeleton class="h-4 w-32" />
 						<Skeleton class="h-4 w-64 max-w-full" />
 					</div>
-					<Skeleton class="h-5 w-9" />
+					<Skeleton class="h-5 w-9 rounded-full" />
 				</div>
 			</div>
 		{:then { default: InPageControls }}
