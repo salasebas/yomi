@@ -1,6 +1,5 @@
 ---
-import { Button } from '@yomi/svelte-ui/components/button';
-import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
+import SiteHeader from '../components/landing/SiteHeader.svelte';
 import EmbedCase from '../components/playground/EmbedCase.astro';
 import InPageReader from '../components/playground/InPageReader.svelte';
 import PlaygroundFilters from '../components/playground/PlaygroundFilters.svelte';
@@ -21,25 +20,42 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 ---
 
 <Layout title="Yomi playground">
-	<main class="content-grid gap-y-10 pbe-16">
-		<header class="flex flex-col gap-8 pbs-12">
-			<div class="flex items-center justify-between gap-4">
-				<Button variant="outline" size="sm" href="/">Back to home</Button>
-				<ModeToggle client:load />
+	<SiteHeader client:load current="playground" />
+	<main class="content-grid gap-y-12 pbe-16">
+		<section class="relative isolate full-width pbs-12 pbe-4" aria-labelledby="playground-title">
+			<div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 screentone"></div>
+			<div class="with-sidebar items-start gap-x-16 gap-y-10">
+				<div class="flex sidebar-side flex-col gap-6">
+					<p class="text-sm font-medium text-primary">Playground</p>
+					<h1 id="playground-title" class="text-display font-semibold text-balance">Translate a page right here.</h1>
+					<p class="max-w-prose text-lg text-pretty text-muted-foreground">
+						Real manga pages, and the tricky ways sites embed them. Every page stays in your browser.
+					</p>
+					<ol class="flex flex-col gap-3 border-bs pbs-6 text-sm">
+						{
+							['Pick a language and a translator.', 'Hover a page below.', 'Press Translate.'].map((step, index) => (
+								<li class="flex items-center gap-3">
+									<span class="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold tabular-nums">
+										{index + 1}
+									</span>
+									{step}
+								</li>
+							))
+						}
+					</ol>
+				</div>
+				<div class="sidebar-main">
+					<InPageReader client:load />
+				</div>
 			</div>
-			<div class="flex max-w-prose flex-col gap-3">
-				<h1 class="text-3xl font-semibold tracking-tight">Yomi playground</h1>
-				<p class="text-muted-foreground">Hover over a page and press Translate.</p>
-			</div>
-			<InPageReader client:load />
-		</header>
+		</section>
 
 		<PlaygroundFilters client:load />
 
 		<div class="flex flex-col gap-14" data-filter-results>
 			<section class="flex flex-col gap-4" aria-labelledby="published" data-filter-section>
-				<h2 id="published" class="text-xl font-semibold tracking-tight">Published pages, vertical text</h2>
-				<div class="grid grid-pages gap-6">
+				<h2 id="published" class="text-2xl font-semibold tracking-tight">Published pages, vertical text</h2>
+				<div class="grid grid-pages gap-x-6 gap-y-10">
 					{
 						PUBLISHED.map((sample, index) => (
 							<SampleFigure {sample} group="published" loading={index < 3 ? 'eager' : 'lazy'} />
@@ -50,7 +66,7 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 
 			<section class="flex flex-col gap-6" aria-labelledby="chapters" data-filter-section>
 				<div class="flex max-w-prose flex-col gap-1">
-					<h2 id="chapters" class="text-xl font-semibold tracking-tight">Chapters</h2>
+					<h2 id="chapters" class="text-2xl font-semibold tracking-tight">Chapters</h2>
 					<p class="text-sm text-muted-foreground">
 						Four more pages from each series, to see how names and tone hold up across a chapter.
 					</p>
@@ -59,7 +75,7 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 					CHAPTERS.map(({ series, pages }) => (
 						<div class="flex flex-col gap-3" data-filter-section>
 							<h3 class="text-base font-semibold tracking-tight">{SERIES[series]}</h3>
-							<div class="grid grid-pages gap-6">
+							<div class="grid grid-pages gap-x-6 gap-y-10">
 								{pages.map((sample) => (
 									<SampleFigure {sample} group="chapters" />
 								))}
@@ -71,33 +87,33 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 
 			<section class="flex flex-col gap-4" aria-labelledby="color" data-filter-section>
 				<div class="flex max-w-prose flex-col gap-1">
-					<h2 id="color" class="text-xl font-semibold tracking-tight">Color pages, vertical text</h2>
+					<h2 id="color" class="text-2xl font-semibold tracking-tight">Color pages, vertical text</h2>
 					<p class="text-sm text-muted-foreground">
 						Ten small panels per page, read right column first, with text on phone screens and furigana.
 					</p>
 				</div>
-				<div class="grid grid-pages gap-6">
+				<div class="grid grid-pages gap-x-6 gap-y-10">
 					{COLOR.map((sample) => <SampleFigure {sample} group="color" />)}
 				</div>
 			</section>
 
 			<section class="flex flex-col gap-4" aria-labelledby="quality" data-filter-section>
-				<h2 id="quality" class="text-xl font-semibold tracking-tight">Resolution and quality</h2>
-				<div class="grid grid-pages gap-6">
+				<h2 id="quality" class="text-2xl font-semibold tracking-tight">Resolution and quality</h2>
+				<div class="grid grid-pages gap-x-6 gap-y-10">
 					{DEGRADED.map((sample) => <SampleFigure {sample} group="quality" />)}
 				</div>
 			</section>
 
 			<section class="flex flex-col gap-4" aria-labelledby="horizontal" data-filter-section>
-				<h2 id="horizontal" class="text-xl font-semibold tracking-tight">Horizontal text and tinted bubbles</h2>
-				<div class="grid grid-pages gap-6">
+				<h2 id="horizontal" class="text-2xl font-semibold tracking-tight">Horizontal text and tinted bubbles</h2>
+				<div class="grid grid-pages gap-x-6 gap-y-10">
 					{HORIZONTAL.map((sample) => <SampleFigure {sample} group="horizontal" />)}
 				</div>
 			</section>
 
 			<section class="flex flex-col gap-4" aria-labelledby="embeds" data-filter-section>
-				<h2 id="embeds" class="text-xl font-semibold tracking-tight">How sites embed images</h2>
-				<div class="grid grid-pages gap-6">
+				<h2 id="embeds" class="text-2xl font-semibold tracking-tight">How sites embed images</h2>
+				<div class="grid grid-pages gap-x-6 gap-y-10">
 					<EmbedCase
 						id="srcset"
 						series="peppercarrot"
@@ -112,7 +128,7 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 							height="1660"
 							alt="Pepper&Carrot, episode 1, page 2, from a srcset"
 							loading="lazy"
-							class="h-auto w-full rounded-lg border"
+							class="h-auto w-full rounded-2xl border"
 						/>
 					</EmbedCase>
 
@@ -124,7 +140,7 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 								height="1170"
 								alt="Balloon Dream, page 14, inside a link"
 								loading="lazy"
-								class="h-auto w-full rounded-lg border"
+								class="h-auto w-full rounded-2xl border"
 							/>
 						</a>
 					</EmbedCase>
@@ -141,7 +157,7 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 							height="1170"
 							alt="Tencho Isoro, page 31, letterboxed"
 							loading="lazy"
-							class="aspect-square w-full rounded-lg border bg-muted object-contain"
+							class="aspect-square w-full rounded-2xl border bg-muted object-contain"
 						/>
 					</EmbedCase>
 
@@ -151,7 +167,7 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 						title="In a scrolling panel"
 						expect="The overlay follows the panel as it scrolls."
 					>
-						<div class="h-96 overflow-y-auto rounded-lg border p-3">
+						<div class="h-96 overflow-y-auto rounded-2xl border p-3">
 							<p class="text-sm text-muted-foreground">Scroll inside this panel.</p>
 							<img
 								src={page('rasetugari-044')}
@@ -175,7 +191,7 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 							width="828"
 							height="1170"
 							alt="Boureisougi, page 17, from a blob URL"
-							class="h-auto w-full rounded-lg border"
+							class="h-auto w-full rounded-2xl border"
 						/>
 					</EmbedCase>
 
@@ -192,7 +208,7 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 									width="830"
 									height="1170"
 									alt="Tojime no Siora, page 7, from another origin"
-									class="h-auto w-full rounded-lg border"
+									class="h-auto w-full rounded-2xl border"
 								/>
 							</EmbedCase>
 						)
@@ -229,12 +245,12 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 
 			<section class="flex flex-col gap-4" aria-labelledby="other-languages" data-filter-section>
 				<div class="flex max-w-prose flex-col gap-1">
-					<h2 id="other-languages" class="text-xl font-semibold tracking-tight">Other languages, not supported yet</h2>
+					<h2 id="other-languages" class="text-2xl font-semibold tracking-tight">Other languages, not supported yet</h2>
 					<p class="text-sm text-muted-foreground">
 						Yomi reads Japanese only for now. These pages show how it behaves on Korean and Chinese text.
 					</p>
 				</div>
-				<div class="grid grid-pages gap-6">
+				<div class="grid grid-pages gap-x-6 gap-y-10">
 					{OTHER_LANGUAGES.map((sample) => <SampleFigure {sample} group="other-languages" />)}
 				</div>
 			</section>
@@ -280,7 +296,7 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 			const image = document.createElement('img');
 			image.src = slot.dataset.lateSrc ?? '';
 			image.alt = 'A page added after load';
-			image.className = 'h-auto w-full rounded-lg border';
+			image.className = 'h-auto w-full rounded-2xl border';
 			slot.append(image);
 		}, 2000);
 	}

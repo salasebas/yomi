@@ -6,9 +6,9 @@
 		{
 			label: 'Yomi',
 			links: [
-				{ label: 'Install', href: '#install' },
+				{ label: 'Install', href: '/#install' },
 				{ label: 'Playground', href: LINKS.playground },
-				{ label: 'Roadmap', href: '#roadmap' }
+				{ label: 'Roadmap', href: '/#roadmap' }
 			]
 		},
 		{

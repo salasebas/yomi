@@ -4,14 +4,15 @@
 	import { LINKS } from '../../landing/links';
 	import Wordmark from './Wordmark.svelte';
 
+	let { current }: { current?: 'playground' } = $props();
 	let scrollY = $state(0);
 
 	const sections = [
-		{ href: '#how-it-works', label: 'How it works' },
-		{ href: '#local-first', label: 'Privacy' },
-		{ href: '#models', label: 'Models' },
-		{ href: '#roadmap', label: 'Roadmap' },
-		{ href: '#faq', label: 'FAQ' }
+		{ href: '/#how-it-works', label: 'How it works' },
+		{ href: '/#local-first', label: 'Privacy' },
+		{ href: '/#models', label: 'Models' },
+		{ href: '/#roadmap', label: 'Roadmap' },
+		{ href: '/#faq', label: 'FAQ' }
 	];
 </script>
 
@@ -31,11 +32,16 @@
 			{/each}
 		</nav>
 		<div class="ms-auto flex items-center gap-1">
-			<Button variant="ghost" size="sm" href={LINKS.playground}>Playground</Button>
+			<Button
+				variant={current === 'playground' ? 'secondary' : 'ghost'}
+				size="sm"
+				href={LINKS.playground}
+				aria-current={current === 'playground' ? 'page' : undefined}>Playground</Button
+			>
 			<Button variant="ghost" size="sm" href={LINKS.repository} class="max-sm:hidden">Source</Button
 			>
 			<ModeToggle size="icon-sm" />
-			<Button variant="secondary" size="sm" href="#install">Install</Button>
+			<Button variant="secondary" size="sm" href="/#install">Install</Button>
 		</div>
 	</div>
 </header>

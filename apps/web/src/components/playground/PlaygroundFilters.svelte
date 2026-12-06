@@ -88,14 +88,14 @@
 		update();
 		const results = document.querySelector('[data-filter-results]');
 		if (!bar || !results) return;
-		const offset = results.getBoundingClientRect().top - bar.offsetHeight;
+		const offset = results.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
 		if (offset < 0) window.scrollBy({ top: offset });
 	}
 </script>
 
 <div
 	bind:this={bar}
-	class="sticky inset-bs-0 z-10 full-width border-be bg-background/80 backdrop-blur-md"
+	class="sticky inset-bs-14 z-20 full-width border-be bg-background/80 backdrop-blur-md"
 >
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-2 pbs-2 pbe-2">
 		<div class="-m-1 flex min-w-0 flex-1 basis-96 overflow-fade-x p-1">

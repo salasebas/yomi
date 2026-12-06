@@ -24,10 +24,10 @@ const credit = CREDITS[sample.credit];
 		height={sample.height}
 		alt={sample.title}
 		loading={loading}
-		class="h-auto w-full rounded-lg border"
+		class="h-auto w-full rounded-2xl border bg-card transition-colors hover:border-foreground/30"
 	/>
 	<figcaption class="flex flex-col gap-2">
-		<span class="text-sm font-medium">{sample.title}</span>
+		<span class="font-medium tracking-tight">{sample.title}</span>
 		<span class="flex flex-wrap gap-1">
 			<Badge variant="secondary">{sample.width} × {sample.height}</Badge>
 			{sample.notes.map((note) => <Badge variant="outline">{note}</Badge>)}
