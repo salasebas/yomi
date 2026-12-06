@@ -16,15 +16,15 @@ Each file is pinned to a commit and checked against its SHA-256 before use. The 
 
 ## Bundled in the extension
 
-| Component                                                                                                           | Used for                             | License                                                           |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------- |
-| ONNX Runtime Web 1.31, with its WASM                                                                                | Running the detector, OCR and MI-GAN | MIT                                                               |
-| WebLLM 0.2.89                                                                                                       | Running the local model              | Apache-2.0                                                        |
-| Qwen3 4B model library for WebGPU, from [mlc-ai/binary-mlc-llm-libs](https://github.com/mlc-ai/binary-mlc-llm-libs) | The compiled kernels WebLLM loads    | Apache-2.0                                                        |
-| Comic Neue Bold                                                                                                     | Lettering the translations           | OFL-1.1, text in `apps/extension/public/fonts/comic-neue-OFL.txt` |
-| Inter Variable                                                                                                      | Interface text                       | OFL-1.1                                                           |
-| Svelte, bits-ui, zod                                                                                                | Interface and validation             | MIT                                                               |
-| idb, Lucide icons                                                                                                   | IndexedDB access, icons              | ISC                                                               |
+| Component                                                                                                           | Used for                                            | License                                                           |
+| ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------- |
+| ONNX Runtime Web 1.31, with its WASM                                                                                | Running the detector, OCR, MI-GAN and the text mask | MIT                                                               |
+| WebLLM 0.2.89                                                                                                       | Running the local model                             | Apache-2.0                                                        |
+| Qwen3 4B model library for WebGPU, from [mlc-ai/binary-mlc-llm-libs](https://github.com/mlc-ai/binary-mlc-llm-libs) | The compiled kernels WebLLM loads                   | Apache-2.0                                                        |
+| Comic Neue Bold                                                                                                     | Lettering the translations                          | OFL-1.1, text in `apps/extension/public/fonts/comic-neue-OFL.txt` |
+| Inter Variable                                                                                                      | Interface text                                      | OFL-1.1                                                           |
+| Svelte, bits-ui, zod                                                                                                | Interface and validation                            | MIT                                                               |
+| idb, Lucide icons                                                                                                   | IndexedDB access, icons                             | ISC                                                               |
 
 ## Test pages
 
