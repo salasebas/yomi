@@ -7,12 +7,14 @@ export { useOnnxRuntimeFiles } from './onnx';
 export {
 	cleanPage,
 	PipelineModels,
+	readPage,
 	translateImage,
 	type PageRegion,
 	type PageTranslate,
 	type PipelineEvent,
 	type PipelineListener,
 	type PipelineStage,
+	type ReadPage,
 	type TranslatedPage
 } from './pipeline';
 export { drawLayout, layoutPage } from './rendering/draw';

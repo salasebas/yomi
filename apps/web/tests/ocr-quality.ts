@@ -1,10 +1,12 @@
 import {
+	DETECTOR,
 	detectExecutionProvider,
 	downloadModel,
-	pipelineModels,
+	mangaOcr,
+	PipelineModels,
+	readPage,
 	useOnnxRuntimeFiles
 } from '@yomi/engine';
-import { JobRunner } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import { CHAPTERS, COLOR, DEGRADED, HORIZONTAL, PUBLISHED } from '../src/playground/samples';
@@ -54,18 +56,11 @@ function editDistance(a: string, b: string): number {
 }
 
 async function readSamples(): Promise<void> {
-	for (const model of pipelineModels(provider)) {
+	for (const model of [DETECTOR, mangaOcr(provider)]) {
 		status.textContent = `Preparing ${model.name}`;
 		await downloadModel(model);
 	}
-	const runner = new JobRunner({
-		modelLibraryUrl: () => '',
-		chromeTranslator: {
-			availability: async () => 'available',
-			translate: async (texts) => [...texts]
-		}
-	});
-	const runId = crypto.randomUUID().replace(/[0-9-]/g, '');
+	const models = new PipelineModels();
 	const pages = [];
 	let readMs = 0;
 	let referenceCharacters = 0;
@@ -73,23 +68,13 @@ async function readSamples(): Promise<void> {
 	for (const sample of samples) {
 		status.textContent = `Reading ${sample.id}`;
 		performance.clearMeasures('yomi:read');
-		const imageUrl = new URL(sample.src, location.href);
-		imageUrl.searchParams.set('run', runId);
-		const result = await runner.run(
-			{
-				imageUrl: imageUrl.href,
-				pageUrl: new URL(`/ocr-quality/${runId}/${sample.id}`, location.href).href,
-				targetLanguage: 'es',
-				translator: 'chrome',
-				localModel: '',
-				force: true
-			},
-			() => {}
-		);
+		const response = await fetch(sample.src);
+		if (!response.ok) throw new Error(`${sample.src} returned HTTP ${response.status}`);
+		const result = await readPage(await createImageBitmap(await response.blob()), models, () => {});
 		const [measure, ...extra] = performance.getEntriesByName('yomi:read', 'measure');
 		if (!measure || extra.length > 0) throw new Error(`Expected one yomi:read for ${sample.id}`);
 		const pageReadMs = measure.duration;
-		const sources = result.page.regions.map(({ source }) => source);
+		const sources = result.regions.map(({ source }) => source);
 		const normalizedSources = sources.map(normalize);
 		for (const { ja } of sample.reference) {
 			const expected = normalize(ja);
