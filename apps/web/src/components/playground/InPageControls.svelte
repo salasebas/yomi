@@ -158,7 +158,9 @@
 		<Field.Field orientation="horizontal">
 			<Field.Content>
 				<Field.Label for="in-page-auto">Translate as I scroll</Field.Label>
-				<Field.Description>Each page translates when it enters the viewport.</Field.Description>
+				<Field.Description>
+					Each page translates when it enters the viewport, every time you open the playground.
+				</Field.Description>
 			</Field.Content>
 			<Switch id="in-page-auto" bind:checked={autoTranslate} />
 		</Field.Field>
@@ -167,7 +169,7 @@
 			<Field.Content>
 				<Field.Title>Only this visit</Field.Title>
 				<Field.Description>
-					Each page translates when it enters the viewport, until you leave or reload.
+					Like the switch, but forgotten when you leave or reload the playground.
 				</Field.Description>
 			</Field.Content>
 			<Button
@@ -183,9 +185,6 @@
 
 		<Field.Set>
 			<Field.Legend variant="label">Shortcuts</Field.Legend>
-			<Field.Description
-				>Right-click a page to translate it or to show its original.</Field.Description
-			>
 			<ShortcutList {shortcuts} />
 		</Field.Set>
 	</Field.Group>

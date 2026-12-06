@@ -22,7 +22,7 @@
 		</li>
 	{/each}
 	<li class="flex items-center justify-between gap-4">
-		<span>Hold to see the original</span>
+		<span>Hold to peek at the original under the pointer</span>
 		<Kbd>{PEEK_KEY}</Kbd>
 	</li>
 </ul>

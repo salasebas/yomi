@@ -14,7 +14,11 @@ export interface CommandShortcut {
 export const COMMAND_SHORTCUTS: readonly CommandShortcut[] = [
 	{ command: 'translate-image', description: 'Translate the image under the pointer', key: 'Y' },
 	{ command: 'translate-page', description: 'Translate this page', key: 'P' },
-	{ command: 'toggle-originals', description: 'Show the originals or the translations', key: 'O' }
+	{
+		command: 'toggle-originals',
+		description: 'Switch all pages to the original and back',
+		key: 'O'
+	}
 ];
 
 /** Held down, it shows the original of the image under the pointer. */
