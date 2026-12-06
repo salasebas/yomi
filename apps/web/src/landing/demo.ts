@@ -33,7 +33,7 @@ export interface DemoRun {
 	readonly original: string;
 	readonly cleaned: string;
 	readonly translated: Readonly<Record<DemoLanguage, string>>;
-	/** Seconds from the image to the translated page, models already loaded. */
+	/** Median seconds of five runs from the image to the translated page, models already loaded. */
 	readonly seconds: Readonly<Record<DemoLanguage, number>>;
 	readonly regions: readonly DemoRegion[];
 }

@@ -12,8 +12,7 @@
 	];
 </script>
 
-<section class="relative isolate full-width pbs-12 pbe-20" aria-labelledby="hero-title">
-	<div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 screentone"></div>
+<section class="full-width pbs-12 pbe-20" aria-labelledby="hero-title">
 	<div class="with-sidebar gap-x-16 gap-y-12">
 		<div class="flex sidebar-side flex-col gap-8">
 			<div class="flex flex-wrap gap-2">

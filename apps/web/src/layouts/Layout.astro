@@ -15,13 +15,23 @@ const { title, description } = Astro.props;
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
+		<link rel="icon" href="/favicon.ico" sizes="32x32" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<meta name="generator" content={Astro.generator} />
 		<title>{title}</title>
 		{description && <meta name="description" content={description} />}
 		<script is:inline set:html={createInitialModeExpression()} />
+		<script is:inline>
+			addEventListener('pagereveal', (event) => {
+				event.viewTransition?.types.add(location.pathname.startsWith('/playground') ? 'forward' : 'back');
+			});
+		</script>
 	</head>
-	<body>
+	<body class="relative isolate">
+		<div
+			aria-hidden="true"
+			class="pointer-events-none absolute inset-x-0 inset-bs-0 -z-10 h-svh screentone"
+		></div>
 		<ModeWatcher client:load synchronousModeChanges />
 		<slot />
 	</body>

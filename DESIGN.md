@@ -40,6 +40,7 @@ Quiet, dense and tool-like, in the spirit of Linear: neutral gray surfaces, one 
 - **Destructive** is text in `destructive` on a `destructive/10` fill (`/20` in dark), in buttons and menu items alike.
 - **Focus** shows `ring` at 30% with a `ring`-colored border.
 - **Inputs, checkboxes and switches** fill with `input`; checked states switch to `primary`.
+- **Skeletons** take the size and corner shape of the control they stand in for, such as a pill for a select or a round track for a switch, so the page keeps its shape when the control loads. Lint allows shape classes on `Skeleton` for this.
 - **Cursor**: enabled buttons and `role="button"` elements show the pointer, set once in the theme's base layer.
 - **Motion**: `ease-out-strong` for what enters or answers a press; `ease-spring` (575 ms, a slight overshoot) for playful state changes such as the theme toggle. Motion runs only under `prefers-reduced-motion: no-preference`.
 - **Theme toggle**: `@yomi/svelte-ui/mode-toggle` switches light and dark, and the new theme spreads in a circle from the button.

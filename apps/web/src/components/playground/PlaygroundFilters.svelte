@@ -28,6 +28,13 @@
 	}
 
 	let bar = $state<HTMLElement>();
+	let scrollY = $state(0);
+	const stuck = $derived.by(() => {
+		if (scrollY <= 0 || !bar) return false;
+		return (
+			bar.getBoundingClientRect().top <= Number.parseFloat(getComputedStyle(bar).insetBlockStart)
+		);
+	});
 	let figures = $state.raw<readonly Figure[]>([]);
 	let groups = $state<string[]>([]);
 	let language = $state('all');
@@ -88,14 +95,18 @@
 		update();
 		const results = document.querySelector('[data-filter-results]');
 		if (!bar || !results) return;
-		const offset = results.getBoundingClientRect().top - bar.offsetHeight;
+		const offset = results.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
 		if (offset < 0) window.scrollBy({ top: offset });
 	}
 </script>
 
+<svelte:window bind:scrollY />
+
 <div
 	bind:this={bar}
-	class="sticky inset-bs-0 z-10 full-width border-be bg-background/80 backdrop-blur-md"
+	data-header-dock
+	class="filter-bar sticky inset-bs-14 z-20 full-width border-be bg-background"
+	class:stuck
 >
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-2 pbs-2 pbe-2">
 		<div class="-m-1 flex min-w-0 flex-1 basis-96 overflow-fade-x p-1">
@@ -174,3 +185,19 @@
 		</Empty.Header>
 	</Empty.Root>
 {/if}
+
+<style>
+	.filter-bar {
+		border-block-end-color: transparent;
+	}
+
+	.filter-bar.stuck {
+		border-block-end-color: var(--border);
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.filter-bar {
+			transition: border-block-end-color 300ms ease-in-out;
+		}
+	}
+</style>

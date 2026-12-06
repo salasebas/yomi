@@ -1,5 +1,6 @@
 ---
 import { Badge } from '@yomi/svelte-ui/components/badge';
+import { DEMO } from '../../landing/demo';
 import { tagAttributes, type Group } from '../../playground/filters';
 import { CREDITS, type Sample } from '../../playground/samples';
 
@@ -24,10 +25,13 @@ const credit = CREDITS[sample.credit];
 		height={sample.height}
 		alt={sample.title}
 		loading={loading}
-		class="h-auto w-full rounded-lg border"
+		class:list={[
+			'h-auto w-full rounded-2xl border bg-card transition-colors hover:border-foreground/30',
+			{ 'transition-name-demo-page': sample.src === DEMO.original }
+		]}
 	/>
 	<figcaption class="flex flex-col gap-2">
-		<span class="text-sm font-medium">{sample.title}</span>
+		<span class="font-medium tracking-tight">{sample.title}</span>
 		<span class="flex flex-wrap gap-1">
 			<Badge variant="secondary">{sample.width} × {sample.height}</Badge>
 			{sample.notes.map((note) => <Badge variant="outline">{note}</Badge>)}

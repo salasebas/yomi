@@ -113,7 +113,7 @@
 			height={DEMO.height}
 			alt="{DEMO.title}, the original Japanese page"
 			aria-hidden={phase.kind === 'done' && split === 100}
-			class="col-start-1 row-start-1 h-auto w-full"
+			class="col-start-1 row-start-1 h-auto w-full transition-name-demo-page"
 			draggable="false"
 			fetchpriority="high"
 		/>
