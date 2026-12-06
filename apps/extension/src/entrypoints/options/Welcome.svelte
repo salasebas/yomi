@@ -10,7 +10,7 @@
 	<Card.Header>
 		<Card.Title>Welcome to Yomi</Card.Title>
 		<Card.Description
-			>Yomi translates Japanese manga where you read it, on this device.</Card.Description
+			>Yomi translates Japanese, Korean and Chinese comics where you read them, on this device.</Card.Description
 		>
 	</Card.Header>
 	<Card.Content>
@@ -24,7 +24,8 @@
 				file before use.
 			</li>
 			<li>
-				Pick a language and a translator below, then hover over a manga page and press Translate.
+				Pick a language and a translator below, then hover over a comic page and press Translate.
+				For Korean or Chinese, set the site's language from Yomi's toolbar button first.
 			</li>
 		</ul>
 	</Card.Content>

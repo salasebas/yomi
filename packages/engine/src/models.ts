@@ -1,5 +1,6 @@
 import type { ExecutionProvider } from './gpu';
 import type { ModelDefinition, PinnedFile } from './storage/model-store';
+import { LANGUAGE_NAMES, type SourceLanguage } from './translation/languages';
 
 const ONNX_CACHE = 'yomi-models';
 
@@ -109,6 +110,94 @@ export function mangaOcr(provider: ExecutionProvider): ModelDefinition {
 	};
 }
 
+/** PP-OCRv5's text line detector, which splits text boxes into lines for the Korean and Chinese readers. */
+export const PP_OCR_LINES = {
+	id: 'pp-ocr-lines',
+	name: 'Line finder for Korean and Chinese (PP-OCRv5)',
+	license: 'Apache-2.0',
+	source: 'https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx',
+	files: [
+		huggingFace(
+			'PaddlePaddle/PP-OCRv5_mobile_det_onnx',
+			'e6f4fa85f00e168c862bc462aebca69eef9b3d3d',
+			'inference.onnx',
+			'a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d',
+			4_826_518
+		)
+	]
+} as const satisfies ModelDefinition;
+
+export type PpOcrLanguage = Exclude<SourceLanguage, 'ja'>;
+
+/** A PP-OCRv5 recognizer and its `inference.yml`, which holds the dictionary it decodes with. */
+function ppOcrRecognizer(input: {
+	repo: string;
+	commit: string;
+	model: { sha256: string; size: number };
+	config: { sha256: string; size: number };
+}) {
+	const { repo, commit, model, config } = input;
+	return {
+		repo,
+		files: [
+			huggingFace(repo, commit, 'inference.onnx', model.sha256, model.size),
+			huggingFace(repo, commit, 'inference.yml', config.sha256, config.size)
+		]
+	};
+}
+
+const PP_OCR_RECOGNIZERS = {
+	zh: ppOcrRecognizer({
+		repo: 'PaddlePaddle/PP-OCRv5_mobile_rec_onnx',
+		commit: 'ed152b8b495f84de93cda5709d768548a9127622',
+		model: {
+			sha256: 'da72dc72ca4dc220df0dfde68c1dedc31c58d3e76a25871122e5056227d50092',
+			size: 16_534_782
+		},
+		config: {
+			sha256: '5dfeb2777f6d0db8177d8128a8acfcf6e6276dc4ac73ea3bf0dc06d6a5e85d8e',
+			size: 148_345
+		}
+	}),
+	ko: ppOcrRecognizer({
+		repo: 'PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx',
+		commit: '5c6f574b8e2230adf4287b33e736d71b9fabd28e',
+		model: {
+			sha256: '92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08',
+			size: 13_418_787
+		},
+		config: {
+			sha256: 'f757fa1c40e99edcf27e9cce879b93eb2a51fa46f5ef39095689b8c37dd75998',
+			size: 96_039
+		}
+	})
+} satisfies Record<PpOcrLanguage, unknown>;
+
+/** PP-OCRv5's recognizer for `language` and its configuration, in that order. */
+export function ppOcr(language: PpOcrLanguage): ModelDefinition {
+	const recognizer = PP_OCR_RECOGNIZERS[language];
+	return {
+		id: `pp-ocr-${language}`,
+		name: `${LANGUAGE_NAMES[language]} text reader (PP-OCRv5)`,
+		license: 'Apache-2.0',
+		source: `https://huggingface.co/${recognizer.repo}`,
+		files: recognizer.files
+	};
+}
+
+/** The models that read `language`. */
+export function textReaders(
+	language: SourceLanguage,
+	provider: ExecutionProvider
+): ModelDefinition[] {
+	return language === 'ja' ? [mangaOcr(provider)] : [PP_OCR_LINES, ppOcr(language)];
+}
+
+/** Every model that reads text on a device, each once. */
+export function allTextReaders(provider: ExecutionProvider): ModelDefinition[] {
+	return [mangaOcr(provider), PP_OCR_LINES, ppOcr('ko'), ppOcr('zh')];
+}
+
 export const INPAINTER = {
 	id: 'migan',
 	name: 'Text remover over artwork (MI-GAN)',
@@ -125,7 +214,10 @@ export const INPAINTER = {
 	]
 } as const satisfies ModelDefinition;
 
-/** Models every Japanese translation needs on a device, whatever the translator. */
-export function pipelineModels(provider: ExecutionProvider): ModelDefinition[] {
-	return [DETECTOR, mangaOcr(provider), INPAINTER];
+/** Models every translation from `language` needs on a device, whatever the translator. */
+export function pipelineModels(
+	language: SourceLanguage,
+	provider: ExecutionProvider
+): ModelDefinition[] {
+	return [DETECTOR, ...textReaders(language, provider), INPAINTER];
 }

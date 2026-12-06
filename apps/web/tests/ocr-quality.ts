@@ -1,11 +1,12 @@
 import {
+	allTextReaders,
 	DETECTOR,
 	detectExecutionProvider,
 	downloadModel,
-	mangaOcr,
 	PipelineModels,
 	readPage,
-	useOnnxRuntimeFiles
+	useOnnxRuntimeFiles,
+	type SourceLanguage
 } from '@yomi/engine';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
@@ -17,7 +18,7 @@ const samples = [
 	...DEGRADED,
 	...COLOR,
 	...HORIZONTAL
-].filter(({ language }) => language === 'ja');
+];
 
 function requireValue<T>(value: T | null | undefined, name: string): T {
 	if (value == null) throw new Error(`Missing ${name}`);
@@ -56,45 +57,62 @@ function editDistance(a: string, b: string): number {
 }
 
 async function readSamples(): Promise<void> {
-	for (const model of [DETECTOR, mangaOcr(provider)]) {
+	const models = [DETECTOR, ...allTextReaders(provider)];
+	for (const model of models) {
 		status.textContent = `Preparing ${model.name}`;
 		await downloadModel(model);
 	}
-	const models = new PipelineModels();
+	const pipeline = new PipelineModels();
 	const pages = [];
-	let readMs = 0;
-	let referenceCharacters = 0;
-	let edits = 0;
+	const emptyTotals = () => ({ readMs: 0, referenceCharacters: 0, edits: 0 });
+	const languages = { ja: emptyTotals(), ko: emptyTotals(), zh: emptyTotals() } satisfies Record<
+		SourceLanguage,
+		ReturnType<typeof emptyTotals>
+	>;
 	for (const sample of samples) {
+		const language = languages[sample.language];
 		status.textContent = `Reading ${sample.id}`;
 		performance.clearMeasures('yomi:read');
 		const response = await fetch(sample.src);
 		if (!response.ok) throw new Error(`${sample.src} returned HTTP ${response.status}`);
-		const result = await readPage(await createImageBitmap(await response.blob()), models, () => {});
+		const result = await readPage(
+			await createImageBitmap(await response.blob()),
+			sample.language,
+			pipeline,
+			() => {}
+		);
 		const [measure, ...extra] = performance.getEntriesByName('yomi:read', 'measure');
 		if (!measure || extra.length > 0) throw new Error(`Expected one yomi:read for ${sample.id}`);
 		const pageReadMs = measure.duration;
 		const sources = result.regions.map(({ source }) => source);
 		const normalizedSources = sources.map(normalize);
-		for (const { ja } of sample.reference) {
-			const expected = normalize(ja);
-			referenceCharacters += [...expected].length;
-			edits += Math.min(
+		for (const line of sample.reference) {
+			const expected = normalize(line.source);
+			language.referenceCharacters += [...expected].length;
+			language.edits += Math.min(
 				[...expected].length,
 				...normalizedSources.map((source) => editDistance(source, expected))
 			);
 		}
-		readMs += pageReadMs;
+		language.readMs += pageReadMs;
 		pages.push({ id: sample.id, readMs: Math.round(pageReadMs), sources });
 	}
 	output.textContent = JSON.stringify(
 		{
 			provider,
 			crossOriginIsolated,
-			readMs: Math.round(readMs),
-			referenceCharacters,
-			edits,
-			characterErrorRate: Math.round((edits / referenceCharacters) * 10_000) / 10_000,
+			languages: Object.fromEntries(
+				Object.entries(languages).map(([language, totals]) => [
+					language,
+					{
+						readMs: Math.round(totals.readMs),
+						referenceCharacters: totals.referenceCharacters,
+						edits: totals.edits,
+						characterErrorRate:
+							Math.round((totals.edits / totals.referenceCharacters) * 10_000) / 10_000
+					}
+				])
+			),
 			pages
 		},
 		null,

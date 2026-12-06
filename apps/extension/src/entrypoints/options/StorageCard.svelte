@@ -1,11 +1,13 @@
 <script lang="ts">
 	import {
+		allTextReaders,
 		clearCachedPages,
 		clearSeriesContexts,
 		countCachedPages,
 		detectExecutionProvider,
+		DETECTOR,
+		INPAINTER,
 		LOCAL_MODELS,
-		pipelineModels,
 		type ModelDefinition
 	} from '@yomi/engine';
 	import { Button } from '@yomi/svelte-ui/components/button';
@@ -19,7 +21,7 @@
 	let models = $state<ModelDefinition[]>([]);
 
 	void detectExecutionProvider().then(
-		(provider) => (models = [...pipelineModels(provider), ...LOCAL_MODELS])
+		(provider) => (models = [DETECTOR, ...allTextReaders(provider), INPAINTER, ...LOCAL_MODELS])
 	);
 
 	async function refresh(): Promise<void> {

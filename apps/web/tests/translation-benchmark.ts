@@ -23,7 +23,7 @@ const cases = [
 	{ sample: 'variant-tojime_no_siora-009-011-strip', series: 'tojime' }
 ] as const;
 const stages = ['detect', 'read', 'translate', 'clean'] as const;
-const targetLanguage = 'es';
+const languages = { source: 'ja', target: 'es' } as const;
 
 function requireValue<T>(value: T | null | undefined, name: string): T {
 	if (value == null) throw new Error(`Missing ${name}`);
@@ -45,7 +45,7 @@ const model = requireValue(
 
 useOnnxRuntimeFiles({ mjs: ortMjs, wasm: ortWasm });
 const provider = await detectExecutionProvider();
-const models = pipelineModels(provider);
+const models = pipelineModels(languages.source, provider);
 
 function milliseconds(duration: number): number {
 	return Math.round(duration * 100) / 100;
@@ -73,10 +73,10 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 		modelLibraryUrl: (localModel) => `/${MODEL_LIBRARY_DIR}/${localModel.library.file}`,
 		chromeTranslator: {
 			availability: chromeTranslatorAvailability,
-			async translate(texts, target) {
+			async translate(texts, pair) {
 				if (!chromeSession) {
 					const start = performance.now();
-					chromeSession = createChromeTranslator(target);
+					chromeSession = createChromeTranslator(pair);
 					await chromeSession;
 					createChromeMs = milliseconds(performance.now() - start);
 				}
@@ -96,7 +96,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 	const started = performance.now();
 	const environment = {
 		translator,
-		targetLanguage,
+		targetLanguage: languages.target,
 		provider,
 		crossOriginIsolated,
 		userAgent: navigator.userAgent
@@ -118,7 +118,8 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 				{
 					imageUrl: imageUrl.href,
 					pageUrl: pageUrl.href,
-					targetLanguage,
+					sourceLanguage: languages.source,
+					targetLanguage: languages.target,
 					translator,
 					localModel: model.id,
 					force: true
@@ -169,10 +170,10 @@ function start(action: () => Promise<void>, success: string): void {
 
 prepare.addEventListener('click', () =>
 	start(async () => {
-		const availability = await chromeTranslatorAvailability(targetLanguage);
+		const availability = await chromeTranslatorAvailability(languages);
 		if (availability === 'downloadable' || availability === 'downloading') {
 			status.textContent = 'Preparing the Chrome language pack';
-			(await createChromeTranslator(targetLanguage)).destroy();
+			(await createChromeTranslator(languages)).destroy();
 		}
 		for (const required of provider === 'webgpu' ? [...models, model] : models) {
 			status.textContent = `Preparing ${required.name}`;

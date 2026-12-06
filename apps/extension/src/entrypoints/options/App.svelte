@@ -5,6 +5,7 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
 	import type { ModelDownloads } from '@yomi/reader';
+	import { languagesInUse } from '@/lib/settings';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import SitesCard from './SitesCard.svelte';
 	import StorageCard from './StorageCard.svelte';
@@ -20,7 +21,7 @@
 		<div class="flex flex-col gap-1">
 			<h1 class="text-2xl font-semibold tracking-tight">Yomi</h1>
 			<p class="text-muted-foreground">
-				Translate Japanese manga in place. Images never leave your device.
+				Translate Japanese, Korean and Chinese comics in place. Images never leave your device.
 			</p>
 		</div>
 		<ModeToggle animateExternalChanges />
@@ -36,7 +37,7 @@
 		</Card.Header>
 		<Card.Content>
 			<Field.Group>
-				<TranslatorFields {settings} {downloads} />
+				<TranslatorFields {settings} {downloads} sources={languagesInUse(settings.current)} />
 			</Field.Group>
 		</Card.Content>
 	</Card.Root>

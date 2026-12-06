@@ -1,11 +1,14 @@
 import { Detector } from './detection/detector';
-import { buildRegions, type TextRegion } from './detection/regions';
+import { buildRegions, readingDirection, type TextRegion } from './detection/regions';
+import type { Box } from './geometry';
 import { readPixels, type PixelSource } from './image';
 import { Inpainter, removeText, type Patch } from './inpainting/remove';
 import { detectExecutionProvider } from './gpu';
 import { DETECTOR, INPAINTER, mangaOcr } from './models';
 import { MangaOcr } from './ocr/manga-ocr';
+import { PpOcr } from './ocr/pp-ocr';
 import type { DownloadProgress, ModelDefinition } from './storage/model-store';
+import { LINE_SEPARATORS, type SourceLanguage } from './translation/languages';
 
 export type PageRegion = TextRegion & { readonly source: string; readonly translation: string };
 
@@ -26,10 +29,15 @@ export type PipelineListener = (event: PipelineEvent) => void;
 /** Translates the texts of one page, in reading order, returning one translation per text. */
 export type PageTranslate = (texts: readonly string[]) => Promise<readonly string[]>;
 
+/** Reads the text of each box, in the order given. */
+export interface TextReader {
+	read(image: PixelSource, boxes: readonly Box[]): Promise<string[]>;
+}
+
 /** Loads each model the first time a stage needs it and keeps it for the next pages. */
 export class PipelineModels {
 	private detector?: Promise<Detector>;
-	private ocr?: Promise<MangaOcr>;
+	private readonly readers = new Map<SourceLanguage, Promise<TextReader>>();
 	private inpainter?: Promise<Inpainter>;
 
 	getDetector(onEvent: PipelineListener): Promise<Detector> {
@@ -38,12 +46,21 @@ export class PipelineModels {
 		return this.detector;
 	}
 
-	getOcr(onEvent: PipelineListener): Promise<MangaOcr> {
-		this.ocr ??= detectExecutionProvider().then((provider) =>
-			MangaOcr.load(provider, reportDownload(mangaOcr(provider), onEvent))
-		);
-		this.ocr.catch(() => (this.ocr = undefined));
-		return this.ocr;
+	getReader(language: SourceLanguage, onEvent: PipelineListener): Promise<TextReader> {
+		let reader = this.readers.get(language);
+		if (!reader) {
+			reader = detectExecutionProvider().then((provider): Promise<TextReader> =>
+				language === 'ja'
+					? MangaOcr.load(provider, reportDownload(mangaOcr(provider), onEvent))
+					: PpOcr.load(language, provider, (model) => reportDownload(model, onEvent))
+			);
+			const loading = reader;
+			this.readers.set(language, loading);
+			loading.catch(() => {
+				if (this.readers.get(language) === loading) this.readers.delete(language);
+			});
+		}
+		return reader;
 	}
 
 	getInpainter(onEvent: PipelineListener): Promise<Inpainter> {
@@ -75,26 +92,31 @@ export interface ReadPage {
 	readonly regions: readonly (TextRegion & { readonly source: string })[];
 }
 
-/** Steps 1 to 3: finds the text regions and reads them in reading order. */
+/** Steps 1 to 3: finds the text regions and reads them, in `language`, in reading order. */
 export async function readPage(
 	image: PixelSource,
+	language: SourceLanguage,
 	models: PipelineModels,
 	onEvent: PipelineListener
 ): Promise<ReadPage> {
 	const detector = await models.getDetector(onEvent);
 	onEvent({ kind: 'stage', stage: 'detect' });
-	const regions = buildRegions(await timed('detect', () => detector.detect(image)));
-	const ocr = await models.getOcr(onEvent);
+	const detections = await timed('detect', () => detector.detect(image));
+	const regions = buildRegions(detections, readingDirection(language, detections));
+	const reader = await models.getReader(language, onEvent);
 	onEvent({ kind: 'stage', stage: 'read' });
 	const texts = await timed('read', () =>
-		ocr.read(
+		reader.read(
 			image,
 			regions.flatMap((region) => region.texts)
 		)
 	);
 	let next = 0;
 	const read = regions.flatMap((region) => {
-		const source = region.texts.map(() => texts[next++] ?? '').join('');
+		const source = region.texts
+			.map(() => texts[next++] ?? '')
+			.filter(Boolean)
+			.join(LINE_SEPARATORS[language]);
 		return source ? [{ ...region, source }] : [];
 	});
 	return { width: image.width, height: image.height, regions: read };
@@ -122,12 +144,13 @@ export async function cleanPage(
 /** Steps 1 to 5 for one image. Translation and text removal run in parallel. */
 export async function translateImage(input: {
 	image: PixelSource;
+	language: SourceLanguage;
 	models: PipelineModels;
 	translate: PageTranslate;
 	onEvent: PipelineListener;
 }): Promise<{ page: TranslatedPage; patches: Patch[] }> {
-	const { image, models, onEvent } = input;
-	const read = await readPage(image, models, onEvent);
+	const { image, language, models, onEvent } = input;
+	const read = await readPage(image, language, models, onEvent);
 	onEvent({ kind: 'stage', stage: 'translate' });
 	const [translations, patches] = await Promise.all([
 		read.regions.length > 0

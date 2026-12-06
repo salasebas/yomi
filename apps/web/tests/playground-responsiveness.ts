@@ -1,3 +1,4 @@
+import type { ReaderSettings } from '@yomi/reader';
 import { startInPageReader } from '../src/playground/in-page';
 
 const button = document.querySelector('button');
@@ -6,11 +7,12 @@ const strip = document.querySelector('img');
 if (!button || !output || !strip) throw new Error('Missing test controls');
 
 const settings = {
+	sourceLanguageOf: () => 'ja',
 	targetLanguage: 'es',
 	translator: 'chrome',
 	localModel: '',
 	autoTranslate: false
-} as const;
+} satisfies ReaderSettings;
 const session = startInPageReader(settings, () => {});
 
 const sample = new URL('/samples/ja/variant-tojime_no_siora-009-011-strip.jpg', location.origin);

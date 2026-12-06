@@ -1,38 +1,39 @@
 # Architecture
 
-Yomi translates manga images in place on any website, on the user's device. Version 1 reads Japanese and writes English and Spanish, in Chrome and other Chromium browsers. Korean and Chinese come next ([#4](https://github.com/salasebas/yomi/issues/4)), and a translator that uses the user's own API key after that.
+Yomi translates manga images in place on any website, on the user's device. It reads Japanese, Korean and Chinese and writes English and Spanish, in Chrome and other Chromium browsers. A translator that uses the user's own API key comes next.
 
 ## Principles
 
 1. **Images never leave the device.** Detection, OCR, text removal and rendering always run locally.
 2. **No backend.** In version 1 the only network traffic is downloading model weights. The API key translator, when it arrives, sends bubble text, never images, and only to the provider the user configured.
 3. **Lightest method first.** A flat fill before an inpainting model; Chrome's built-in translator before a downloaded LLM.
-4. **Download on demand.** A model downloads the first time a stage needs it; a local LLM, only when the user picks one.
+4. **Download on demand.** A model downloads the first time a page needs it; a local LLM, only when the user picks one.
 5. **The engine is separate from the interface.** `packages/engine` knows nothing about the extension, so another shell can reuse it.
 
 ## User flow
 
 1. Installing grants access to all sites, so there is no second prompt. The options page opens with a short welcome.
 2. Hovering a manga image shows a **Translate** button. Images smaller than a page, such as icons and avatars, are ignored: the image must be at least 300 pixels on its short side and shown at least 200 pixels.
-3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress.
+3. Clicking it translates that image. The first time, the models it needs download together as one download, and every page waiting on them shows its progress.
 4. The translation appears in a layer over the image. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
-6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-7. The popup and the options page hold the target language and the translator. The options page also lists the sites that translate as you scroll, the downloaded models and the saved translations.
+6. The popup's **Language on this site** sets the language Yomi reads on that site. Japanese is the default, and Korean and Chinese are the others. Each reader downloads the first time Yomi reads its language.
+7. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
+8. The popup and the options page hold the target language and the translator. The options page also lists the sites with a language or the scroll switch set, the downloaded models and the saved translations.
 
 ## Pipeline
 
 One image goes through these steps in order. Steps 4 and 5 are independent and run in parallel.
 
-| Step         | In → out                                       | How                                                                                                                                                              |
-| ------------ | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0. Fetch     | image URL → bitmap                             | The offscreen document fetches the URL with the extension's host permission.                                                                                     |
-| 1. Detect    | bitmap → text and bubble boxes                 | RT-DETR detector at 640 × 640. An image longer than twice its width, such as a webtoon strip, is split into overlapping tiles.                                   |
-| 2. Mask      | text boxes → text pixel mask                   | Inside each text box, the minority side of Otsu's threshold: dark strokes on a light bubble, light strokes on a dark one. The mask grows to cover anti-aliasing. |
-| 3. Read      | text box crops → source text, in reading order | manga-ocr. One encoder run reads up to 16 crops. Manga reads right to left, then top to bottom.                                                                  |
-| 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages.    |
-| 5. Remove    | mask → cleaned patches                         | A flat fill when the ring around the text is one color, which covers most bubbles. Otherwise MI-GAN.                                                             |
-| 6. Render    | patches + translations → overlay               | A canvas in the overlay. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size.              |
+| Step         | In → out                                       | How                                                                                                                                                                                                                                                                                             |
+| ------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0. Fetch     | image URL → bitmap                             | The offscreen document fetches the URL with the extension's host permission.                                                                                                                                                                                                                    |
+| 1. Detect    | bitmap → text and bubble boxes                 | RT-DETR detector at 640 × 640. An image longer than twice its width, such as a webtoon strip, is split into overlapping tiles. Of two text boxes over the same text, the one with the lower score is dropped, even when one is marked inside a bubble and the other outside.                    |
+| 2. Mask      | text boxes → text pixel mask                   | Inside each text box, the minority side of Otsu's threshold: dark strokes on a light bubble, light strokes on a dark one. The mask grows to cover anti-aliasing.                                                                                                                                |
+| 3. Read      | text box crops → source text, in reading order | Japanese: manga-ocr, whose encoder reads up to 16 crops in one run. Korean and Chinese: PP-OCRv5, line by line. Rows read top to bottom. Japanese reads each row right to left and Korean left to right. Chinese reads right to left when most of its text runs in columns, else left to right. |
+| 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages.                                                                                                                                   |
+| 5. Remove    | mask → cleaned patches                         | A flat fill when the ring around the text is one color, which covers most bubbles. Otherwise MI-GAN.                                                                                                                                                                                            |
+| 6. Render    | patches + translations → overlay               | A canvas in the overlay. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size.                                                                                                                                             |
 
 Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`, `yomi:translate` and `yomi:clean`, in the offscreen document's **Performance** panel.
 
@@ -43,7 +44,7 @@ Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`,
 | Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.      |
 | Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
 | Offscreen document | Steps 0 to 5: fetching, every model and the Translator API. It has no lifetime limit.                          |
-| Popup              | The target language, the translator and the switch for the current site.                                       |
+| Popup              | The current site's language and scroll switch, the target language and the translator.                         |
 | Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
 
 Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and resumes from the first missing one.
@@ -54,8 +55,9 @@ The content script and the offscreen document get their code from `packages/read
 
 ### The playground runs the reader without the extension
 
-The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` and starts a dedicated Web Worker on the first translation. The worker runs `JobRunner`, so ONNX inference can run while the page responds to clicks and scrolling. The worker asks the page to translate bubble text when the user picks Chrome's translator because the [Translator API is only available in windows](https://developer.chrome.com/docs/ai/translator-api). The playground reader stays off when the extension already runs on the page. It differs from the extension in three ways:
+The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` and starts a dedicated Web Worker on the first translation. The worker runs `JobRunner`, so ONNX inference can run while the page responds to clicks and scrolling. The worker asks the page to translate bubble text when the user picks Chrome's translator because the [Translator API is only available in windows](https://developer.chrome.com/docs/ai/translator-api). The playground reader stays off when the extension already runs on the page. It differs from the extension in four ways:
 
+- Each page is read in the language of its sample, instead of one language for the site, so the panel asks only for the language to translate into.
 - The models and the saved translations go to the playground's own storage, apart from the extension's.
 - The page is not cross-origin isolated, so the WASM models run on one thread and a page takes longer.
 - The page has no host permission, so an image from another origin fails to load.
@@ -67,7 +69,8 @@ Each weight file is pinned to a Hugging Face commit and checked against its SHA-
 | Stage  | Model                                                              | License    | Size                                         |
 | ------ | ------------------------------------------------------------------ | ---------- | -------------------------------------------- |
 | Detect | `ogkalu/comic-text-and-bubble-detector`, `detector-v4-s_int8.onnx` | Apache-2.0 | 11 MB                                        |
-| Read   | `kha-white/manga-ocr-base`, exported to ONNX                       | Apache-2.0 | 86 MB with WebGPU, 117 MB without; see below |
+| Read   | `kha-white/manga-ocr-base`, exported to ONNX, for Japanese         | Apache-2.0 | 86 MB with WebGPU, 117 MB without; see below |
+| Read   | PaddleOCR's PP-OCRv5 mobile, for Korean and Chinese                | Apache-2.0 | 18 MB for Korean, 22 MB for Chinese          |
 | Remove | `andraniksargsyan/migan`, `migan_pipeline_v2.onnx`                 | MIT        | 27 MB                                        |
 
 manga-ocr is a ViT encoder and a BERT decoder that generates token by token. The engine runs both directly on ONNX Runtime, without Transformers.js: greedy decoding with the 6,144-token vocabulary of `kha-white/manga-ocr-base` is a short loop, and it avoids a second copy of ONNX Runtime. The encoder comes from `onnx-community/manga-ocr-base-ONNX`. With WebGPU, it is the 4-bit `encoder_model_q4f16.onnx` (50 MB). Without WebGPU, it is the int8 `encoder_model_quantized.onnx` (87 MB).
@@ -78,6 +81,27 @@ The decoder keeps its attention state between steps. `packages/engine/scripts/ex
 - `decoder_step` reads the last token, the cached self-attention keys and values, and the output of `cross_kv`. It returns the next token's logits and the self-attention cache with one more position. It is int8 (27 MB).
 
 The script checks the cached logits against the full decoder before it quantizes the graphs, and two runs produce identical files. The decoders in `onnx-community/manga-ocr-base-ONNX` have no cache: each step reprocesses the whole prefix and recomputes the cross-attention keys and values over the encoder's 197 positions. optimum cannot export a BERT decoder with a cache, because its BERT export configuration has no past keys and values. [optimum ONNX export with past keys and values](https://huggingface.co/docs/optimum-onnx/en/onnx/usage_guides/export_a_model#exporting-a-model-using-past-keysvalues-in-the-decoder)
+
+### PP-OCRv5 reads Korean and Chinese line by line
+
+manga-ocr reads only Japanese. For Korean and Chinese, Yomi runs PaddleOCR's PP-OCRv5 mobile models. Each language downloads the first time Yomi reads it:
+
+| Language | Recognizer                                     | Size  |
+| -------- | ---------------------------------------------- | ----- |
+| Chinese  | `PaddlePaddle/PP-OCRv5_mobile_rec_onnx`        | 17 MB |
+| Korean   | `PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx` | 13 MB |
+
+A recognizer reads one line of text, and a text box from the detector often holds several lines. Read as one image, the two-line Korean bubble on the playground's Korean page came back empty. So both languages first run the line detector `PaddlePaddle/PP-OCRv5_mobile_det_onnx` (4.8 MB) on each text box. It is a model of its own, so it downloads once for both languages and the options page lists it once, and `packages/engine/src/ocr/pp-ocr.ts` follows PaddleOCR's own pipeline:
+
+1. The line detector reads the text box with a margin of 15% of its shorter side. The crop grows until its shorter side is at least 64 pixels, as the text detection settings of PaddleX's OCR pipeline set it. At 32 pixels, the 30-pixel `糟糕……` bubble on Chinese page 3 gave no line. The detector returns a text probability map.
+2. Each area of the map above 0.3 becomes a line when the mean of its own pixels passes 0.6, PaddleOCR's `slow` score mode. The mean over the area's bounding box, the `fast` mode, dropped short lines such as `음...`. Each line grows on every side by its area × 1.5 / perimeter. These values come from `DBPostProcess` in the detector's `inference.yml`. A text box where the detector finds no line is read whole.
+3. Pieces of one line are joined. Horizontal lines read from top to bottom, and vertical lines from right to left.
+4. Two neighboring lines that overlap after growing split the overlap at its middle. In a three-line Korean bubble, the grown middle line held half of each neighbor and read `아무로도` for `아무래도 좀`.
+5. Each line grows by its own thickness at both ends, within the text box, so the dots of an ellipsis that the detector drops stay in the line.
+6. A line at least 1.5 times taller than it is wide is vertical, and is turned a quarter counterclockwise, as PaddleOCR turns it.
+7. The recognizer reads the lines at a height of 48 pixels, eight at a time, and decodes them greedily with CTC: the best label at each step, with repeats and blanks removed. The labels are the `character_dict` of the model's `inference.yml`, with the blank first and a space last, as PaddleOCR's `CTCLabelDecode` builds them.
+
+Korean joins the lines of a bubble with a space, because it separates words with spaces. Chinese and Japanese join them with nothing. [PaddleOCR text detection](https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_detection.html) · [PaddleOCR text recognition](https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_recognition.html) · [PaddleX OCR pipeline settings](https://github.com/PaddlePaddle/PaddleX/blob/develop/paddlex/configs/pipelines/OCR.yaml)
 
 ### Each model runs on its fastest backend
 
@@ -98,6 +122,17 @@ The two decoder graphs were measured in headless Chromium 159 with WebGPU and 4 
 | `cross_kv` fp32 on WebGPU, `decoder_step` on WebGPU |      25.7 s |
 
 `cross_kv` runs on WebGPU when available. `decoder_step` runs on WASM, always.
+
+PP-OCRv5 was measured in the same browser. Each run read the text boxes of five Korean and Chinese playground pages and one Japanese page, after a warm-up read. The table gives the total time of `PpOcr.read` in the second of two runs. Every combination read the same text.
+
+| PP-OCRv5 models                             | Six pages |
+| ------------------------------------------- | --------: |
+| Line detector on WASM, recognizer on WebGPU |    310 ms |
+| Both on WebGPU                              |    339 ms |
+| Both on WASM                                |    811 ms |
+| Line detector on WebGPU, recognizer on WASM |    850 ms |
+
+The line detector runs on WASM, always. The recognizer runs on WebGPU when available.
 
 `detectExecutionProvider()` in `packages/engine/src/gpu.ts` checks for a WebGPU adapter once, and each model's loader picks its backend from the result.
 
@@ -126,11 +161,11 @@ The series context comes from the page URL: the series is the host and the path 
 
 ## Storage
 
-| Store                  | Holds                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                       |
-| IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts. |
-| `chrome.storage.local` | Settings. Never `storage.sync`.                                                                               |
+| Store                  | Holds                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                                        |
+| IndexedDB              | Results per image URL, source language and target language (boxes, source text, translations; no images), and series contexts. |
+| `chrome.storage.local` | Settings, including each site's language. Never `storage.sync`.                                                                |
 
 The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 
@@ -157,7 +192,7 @@ A stage moves to its own package only when it gets a second consumer or dependen
 
 ## How the decisions were tested
 
-The playground at `/playground` in `apps/web` holds the test pages: published Japanese manga pages from OpenMantra's dataset with their reference text, the same pages degraded (half resolution, heavy JPEG compression, a scan, upscaled and a long strip), full-color pages with vertical text from Japan's Personal Information Protection Commission, horizontal Japanese text from Pepper&Carrot, and pages embedded the ways reader sites embed them: `srcset`, inside a link, letterboxed with `object-fit: contain`, in a scrolling panel, as a `blob:` URL, from another origin and added after load. A Korean page and five Chinese pages stay there for #4. `apps/web/public/samples/LICENSES.md` lists the sources.
+The playground at `/playground` in `apps/web` holds the test pages: published Japanese manga pages from OpenMantra's dataset with their reference text, the same pages degraded (half resolution, heavy JPEG compression, a scan, upscaled and a long strip), full-color pages with vertical text from Japan's Personal Information Protection Commission, horizontal Japanese text from Pepper&Carrot, and pages embedded the ways reader sites embed them: `srcset`, inside a link, letterboxed with `object-fit: contain`, in a scrolling panel, as a `blob:` URL, from another origin and added after load. Korean and Chinese pages test the other two readers: four Korean and five Simplified Chinese pages from Pepper&Carrot, with the text of its source files as their reference; two Traditional Chinese pages of the Taiwanese Ministry of National Defense's comic; and three pages in a row from two OpenMantra series, lettered in vertical Traditional Chinese and in horizontal Korean by `apps/web/scripts/letter-samples.py`. The Korean pages keep the Japanese layout, whose panels read right to left, as Korean editions of Japanese manga do, but Yomi reads every Korean page left to right. Their texts reach the translator out of order. `apps/web/public/samples/LICENSES.md` lists the sources.
 
 The website publishes the playground so anyone can try Yomi. Only `astro dev` shows the case from another origin, which works only between `localhost` and `127.0.0.1`. An integration in `apps/web/integrations` serves the pinned WebLLM model library at `/webllm/`, in dev and in the build, so the panel offers the local model too.
 
@@ -242,6 +277,16 @@ Without WebGPU, the int8 encoder on WASM takes most of the remaining time.
 
 With WebGPU, 577 of 583 regions read the same text. The [OCR quality page](../apps/web/tests/README.md#check-ocr-quality) measured a character error rate of 3.64% with the full prefix and 3.71% with the cache: 172 and 175 edits in 4,722 reference characters, with 4 WASM threads. The bottom-left ad of `ppc-literacy01.jpg` read the same text with both decoders.
 
+Dropping the lower-scored of two text boxes over the same text, even when the detector marks one inside a bubble and the other outside, lowered the Japanese rate to 2.52%, 119 edits. The title of one page had been read twice. The same [OCR quality page](../apps/web/tests/README.md#check-ocr-quality) reads the Korean and Chinese playground pages with PP-OCRv5 on WASM:
+
+| Language | Reference characters | Edits | Character error rate |
+| -------- | -------------------: | ----: | -------------------: |
+| Japanese |                4,722 |   119 |                2.52% |
+| Chinese  |                1,064 |   100 |                9.40% |
+| Korean   |                  622 |   116 |               18.65% |
+
+Most Chinese edits come from punctuation and missed shouts. In vertical columns, the comma `，` reads as `’`, and the ellipsis `……` as `：`. The detector misses slanted shouts outside bubbles, such as `快點！爭取時間！` in the Defense Online comic. Most Korean edits come from the dots of `...`, which the Korean recognizer drops, and from short bubbles read as the wrong syllables, such as `읍...` and `풍선으로` on the lettered Balloon Dream pages. The detector also misses the caption `코모나 시 장날`, and the small bubble `...이런` reads as `이3`.
+
 The [translation benchmark](../apps/web/tests/README.md#measure-translation-latency) ran with the same stand-in translator and the cached decoder. Times are in seconds.
 
 | Fixture                            | State | Bubbles | Detect | Read | Clean | Total, one thread | Total, 4 threads |
@@ -276,4 +321,4 @@ Run one experiment at a time. Compare repeated runs on the same hardware and che
 ## Open decisions
 
 - Whether to offer Qwen3 8B instead of Qwen3 4B. Both get many bubbles wrong.
-- Detecting the source language automatically, once #4 adds a second one.
+- Detecting the source language automatically, instead of a setting per site.

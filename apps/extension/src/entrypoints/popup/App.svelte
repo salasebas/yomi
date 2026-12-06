@@ -5,8 +5,11 @@
 	import { Switch } from '@yomi/svelte-ui/components/switch';
 	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { ModeWatcher } from 'mode-watcher';
+	import { isSourceLanguage, LANGUAGE_NAMES, SOURCE_LANGUAGES } from '@yomi/engine';
+	import PlatformSelect from '@/lib/components/PlatformSelect.svelte';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
 	import type { ModelDownloads } from '@yomi/reader';
+	import { siteLanguage, withSiteLanguage } from '@/lib/settings';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 
 	let {
@@ -18,6 +21,17 @@
 	const autoTranslate = $derived(
 		site !== undefined && settings.current.autoTranslateSites.includes(site)
 	);
+	const source = $derived(siteLanguage(settings.current, site ?? ''));
+	const sourceOptions = SOURCE_LANGUAGES.map((language) => ({
+		value: language,
+		label: LANGUAGE_NAMES[language],
+		disabled: false
+	}));
+
+	function setSource(value: string): void {
+		if (!site || !isSourceLanguage(value)) return;
+		void settings.update({ siteLanguages: withSiteLanguage(settings.current, site, value) });
+	}
 	let savingEnabled = $state(false);
 	let enableError = $state(false);
 
@@ -76,7 +90,20 @@
 	</Field.Group>
 
 	<Field.Group>
-		<TranslatorFields {settings} {downloads} />
+		<Field.Field>
+			<Field.Label for="yomi-site-language">Language on this site</Field.Label>
+			{#if site}
+				<PlatformSelect
+					id="yomi-site-language"
+					options={sourceOptions}
+					bind:value={() => source, setSource}
+				/>
+			{:else}
+				<Field.Description>Not available on this page.</Field.Description>
+			{/if}
+		</Field.Field>
+
+		<TranslatorFields {settings} {downloads} sources={[source]} />
 
 		<Field.Separator />
 

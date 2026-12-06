@@ -78,6 +78,7 @@
         "@types/dom-chromium-ai": "0.0.18",
         "idb": "^8.0.4",
         "onnxruntime-web": "^1.31.1",
+        "yaml": "^2.9.1",
         "zod": "^4.6.7",
       },
       "devDependencies": {
@@ -96,6 +97,8 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "fake-indexeddb": "^6.2.9",
         "svelte": "^5.57.3",
         "svelte-check": "^4.7.8",
         "typescript": "^6.0.3",

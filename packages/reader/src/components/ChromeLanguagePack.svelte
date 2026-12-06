@@ -5,7 +5,7 @@
 		LANGUAGE_NAMES,
 		type ChromeTranslatorAvailability,
 		type DownloadProgress,
-		type TargetLanguage
+		type LanguagePair
 	} from '@yomi/engine';
 	import { Badge } from '@yomi/svelte-ui/components/badge';
 	import { Button } from '@yomi/svelte-ui/components/button';
@@ -14,7 +14,7 @@
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { percent } from '../format';
 
-	let { target }: { target: TargetLanguage } = $props();
+	let { source, target }: LanguagePair = $props();
 
 	let availability = $state<ChromeTranslatorAvailability | undefined>();
 	let progress = $state<DownloadProgress | undefined>();
@@ -22,21 +22,21 @@
 
 	const POLL_MS = 1000;
 
-	function check(language: TargetLanguage): void {
-		void chromeTranslatorAvailability(language).then((value) => {
-			if (language === target) availability = value;
+	function check(pair: LanguagePair): void {
+		void chromeTranslatorAvailability(pair).then((value) => {
+			if (pair.source === source && pair.target === target) availability = value;
 		});
 	}
 
 	$effect(() => {
 		availability = undefined;
-		check(target);
+		check({ source, target });
 	});
 
 	$effect(() => {
 		if (availability !== 'downloading' || progress) return;
-		const language = target;
-		const timer = setInterval(() => check(language), POLL_MS);
+		const pair = { source, target };
+		const timer = setInterval(() => check(pair), POLL_MS);
 		return () => clearInterval(timer);
 	});
 
@@ -51,7 +51,7 @@
 			case 'downloading':
 				return 'Chrome is downloading this language pack.';
 			case 'unavailable':
-				return `Chrome can't translate Japanese to ${LANGUAGE_NAMES[target]} on this device.`;
+				return `Chrome can't translate ${LANGUAGE_NAMES[source]} to ${LANGUAGE_NAMES[target]} on this device.`;
 			case 'unsupported':
 				return 'This browser has no built-in translator. Use Chrome 138 or later, or a local model.';
 			default: {
@@ -65,7 +65,10 @@
 		error = undefined;
 		progress = { loaded: 0, total: 1 };
 		try {
-			const translator = await createChromeTranslator(target, (next) => (progress = next));
+			const translator = await createChromeTranslator(
+				{ source, target },
+				(next) => (progress = next)
+			);
 			translator.destroy();
 			availability = 'available';
 		} catch (cause) {
@@ -78,7 +81,7 @@
 
 <Item.Root variant="outline" size="sm" data-language-pack={availability}>
 	<Item.Content>
-		<Item.Title>Japanese to {LANGUAGE_NAMES[target]}</Item.Title>
+		<Item.Title>{LANGUAGE_NAMES[source]} to {LANGUAGE_NAMES[target]}</Item.Title>
 		<Item.Description>{description}</Item.Description>
 		{#if progress}
 			<Progress value={progress.loaded} max={progress.total} aria-label="Download progress" />

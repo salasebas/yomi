@@ -6,8 +6,7 @@ export const GROUPS = {
 	color: 'Color',
 	quality: 'Quality',
 	horizontal: 'Horizontal',
-	embeds: 'Embeds',
-	'other-languages': 'Other languages'
+	embeds: 'Embeds'
 } as const;
 
 export type Group = keyof typeof GROUPS;
@@ -87,4 +86,11 @@ export function readTags(element: HTMLElement): Tags {
 		throw new Error(`Playground figure has unknown tags: ${group} ${language} ${series}`);
 	}
 	return { group, language, series };
+}
+
+/** The language of the playground figure that shows `image`. */
+export function languageOf(image: HTMLImageElement): Language {
+	const figure = image.closest<HTMLElement>('[data-filter-item]');
+	if (!figure) throw new Error(`The image ${image.currentSrc} is not in a playground figure.`);
+	return readTags(figure).language;
 }

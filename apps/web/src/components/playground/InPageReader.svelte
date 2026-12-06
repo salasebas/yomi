@@ -34,7 +34,11 @@
 						<Skeleton class="h-4 w-3/4" />
 					</div>
 				</div>
-				<Skeleton class="h-16" aria-hidden="true" />
+				<div class="flex flex-col gap-2.5" aria-hidden="true">
+					{#each ['ja', 'ko', 'zh'] as language (language)}
+						<Skeleton class="h-16" />
+					{/each}
+				</div>
 				<div class="flex items-center justify-between gap-6 border-bs pbs-7" aria-hidden="true">
 					<div class="flex flex-1 flex-col gap-2">
 						<Skeleton class="h-4 w-32" />

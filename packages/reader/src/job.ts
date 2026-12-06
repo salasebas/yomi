@@ -1,4 +1,5 @@
 import {
+	SOURCE_LANGUAGES,
 	TARGET_LANGUAGES,
 	type Box,
 	type DownloadProgress,
@@ -23,6 +24,7 @@ export function isTranslatorKind(value: unknown): value is TranslatorKind {
 export const TranslateJob = z.object({
 	imageUrl: z.url({ protocol: /^(https?|data|blob)$/ }),
 	pageUrl: z.url(),
+	sourceLanguage: z.enum(SOURCE_LANGUAGES),
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
 	localModel: z.string(),
@@ -34,7 +36,7 @@ export type TranslateJob = z.infer<typeof TranslateJob>;
 
 export type JobProgress =
 	| { readonly kind: 'queued' }
-	| { readonly kind: 'download'; readonly model: string; readonly progress: DownloadProgress }
+	| { readonly kind: 'download'; readonly progress: DownloadProgress }
 	| { readonly kind: 'stage'; readonly stage: PipelineStage | 'load-translator' | 'repaint' };
 
 export type JobErrorCode =

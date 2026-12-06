@@ -6,7 +6,7 @@
 	import HeroDemo from './HeroDemo.svelte';
 
 	const facts = [
-		{ term: 'Reads', detail: 'Japanese' },
+		{ term: 'Reads', detail: 'Japanese, Korean, Chinese' },
 		{ term: 'Writes', detail: 'English, Spanish' },
 		{ term: 'Price', detail: 'Free' }
 	];

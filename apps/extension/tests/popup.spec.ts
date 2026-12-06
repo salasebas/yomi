@@ -1,4 +1,4 @@
-import { chromium, expect, test as base } from '@playwright/test';
+import { chromium, expect, test as base, type Locator } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const extension = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
@@ -122,3 +122,52 @@ test('Settings reveals the new theme when the popup changes mode', async ({
 	]);
 	await expect(optionsMode).toHaveAttribute('aria-pressed', 'false');
 });
+
+const NATIVE_SELECT = { MacIntel: true, 'Linux x86_64': false } as const;
+
+async function choose(select: Locator, native: boolean, label: string): Promise<void> {
+	if (native) {
+		await select.selectOption({ label });
+	} else {
+		await select.click();
+		await select.page().getByRole('option', { name: label, exact: true }).click();
+	}
+}
+
+for (const [platform, native] of Object.entries(NATIVE_SELECT)) {
+	test(`the popup sets the language of the site in the active tab on ${platform}`, async ({
+		context,
+		extensionOrigin
+	}) => {
+		const popup = await context.newPage();
+		// The popup opens here as a tab, so its own tab is the active one; report a comic site instead.
+		await popup.addInitScript((platform) => {
+			Object.defineProperty(Navigator.prototype, 'platform', { get: () => platform });
+			Object.assign(chrome.tabs, {
+				query: async () => [{ url: 'https://comics.example/chapter-1' }]
+			});
+		}, platform);
+		const options = await context.newPage();
+		await Promise.all([
+			popup.goto(`${extensionOrigin}/popup.html`),
+			options.goto(`${extensionOrigin}/options.html`)
+		]);
+		const sites = options
+			.locator('[data-slot="card"]')
+			.filter({ has: options.getByText('Sites', { exact: true }) });
+		await expect(sites.getByText('No sites yet.')).toBeVisible();
+
+		const language = popup.getByLabel('Language on this site');
+		if (native) await expect(language).toHaveValue('ja');
+		else await expect(language).toHaveText('Japanese');
+		expect(await language.evaluate((element) => element.tagName)).toBe(
+			native ? 'SELECT' : 'BUTTON'
+		);
+		await choose(language, native, 'Korean');
+		await expect(sites.getByText('comics.example')).toBeVisible();
+		await expect(sites.getByText('Korean', { exact: true })).toBeVisible();
+
+		await choose(language, native, 'Japanese');
+		await expect(sites.getByText('No sites yet.')).toBeVisible();
+	});
+}

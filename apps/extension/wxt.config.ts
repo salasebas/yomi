@@ -9,7 +9,8 @@ export default defineConfig({
 	}),
 	manifest: {
 		name: 'Yomi — Manga Translator',
-		description: 'Translate Japanese manga in place on any site. Images never leave your device.',
+		description:
+			'Translate manga, manhwa and manhua in place on any site. Images never leave your device.',
 		permissions: ['storage', 'offscreen', 'unlimitedStorage'],
 		host_permissions: ['<all_urls>'],
 		content_security_policy: {

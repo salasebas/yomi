@@ -5,15 +5,18 @@
 		isTargetLanguage,
 		LANGUAGE_NAMES,
 		LOCAL_MODELS,
+		SOURCE_LANGUAGES,
 		TARGET_LANGUAGES
 	} from '@yomi/engine';
 	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
 	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import * as Field from '@yomi/svelte-ui/components/field';
+	import * as Item from '@yomi/svelte-ui/components/item';
 	import * as Select from '@yomi/svelte-ui/components/select';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
 	import { onMount, untrack } from 'svelte';
+	import { languageOf } from '../../playground/filters';
 	import { startInPageReader, type InPageSession } from '../../playground/in-page';
 	import { inPageDownloads } from '../../playground/in-page-downloads';
 	import { loadPreferences, savePreferences } from '../../playground/in-page-preferences';
@@ -30,6 +33,7 @@
 	let webGpu = $state<boolean | undefined>();
 
 	const settings: ReaderSettings = $derived({
+		sourceLanguageOf: languageOf,
 		targetLanguage,
 		translator,
 		localModel: localModel?.id ?? '',
@@ -134,7 +138,11 @@
 		</div>
 
 		{#if translator === 'chrome'}
-			<ChromeLanguagePack target={targetLanguage} />
+			<Item.Group>
+				{#each SOURCE_LANGUAGES as source (source)}
+					<ChromeLanguagePack {source} target={targetLanguage} />
+				{/each}
+			</Item.Group>
 		{:else if localModel}
 			<ModelRow model={localModel} downloads={inPageDownloads} />
 		{/if}
