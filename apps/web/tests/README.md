@@ -36,17 +36,17 @@ The benchmark runs the shared pipeline in a window on the Astro dev server. WASM
 
 ## Check OCR quality
 
-Run this check after any change to detection or OCR. It reads every Japanese playground sample with a stand-in translator and compares the text with each sample's reference.
+Run this check after any change to detection or OCR. It detects and reads every Japanese playground sample and compares the text with each sample's reference. The **OCR quality** workflow runs it on every pull request that changes the engine or the samples.
 
-From `apps/web`, start the dev server and print the page URL.
+From `apps/web`, run the Playwright test.
 
 ```sh
-bunx astro dev --background
-printf 'http://localhost:4321/@fs%s/tests/ocr-quality.html\n' "$PWD"
+bunx playwright install chromium
+bun run test:ocr-quality
 ```
 
-Open the URL, select **Read every sample**, and save the JSON output when the status reads **Complete**.
+The test starts the dev server, or reuses one on port 4321. It hides WebGPU and adds cross-origin isolation headers, so the models run on the WASM path with several threads, as on a device without a GPU. It fails when the character error rate passes 4.5%. On `main` with the cached decoder, the rate is 3.64%. The test saves its report as `ocr-quality.json` under `node_modules/.cache/playwright-results`.
 
 The report gives the total `yomi:read` and the character error rate against the reference text. Each reference line counts the edits to the closest text read on its page, so a line the detector missed counts as fully wrong. Compare two reports page by page through their `sources`. Also check the bottom-left ad of `ppc-literacy01`: its date uses placeholders, so a fully specified date is an OCR error.
 
-WASM runs on one thread on the dev server, as in the translation benchmark.
+To read on WebGPU instead, start the dev server, open `tests/ocr-quality.html` under `/@fs` as in the translation benchmark, and select **Read every sample**.
