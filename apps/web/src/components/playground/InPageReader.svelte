@@ -2,7 +2,7 @@
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import * as Card from '@yomi/svelte-ui/components/card';
-	import { Spinner } from '@yomi/svelte-ui/components/spinner';
+	import { Skeleton } from '@yomi/svelte-ui/components/skeleton';
 
 	let card = $state<HTMLElement | null>(null);
 
@@ -21,10 +21,28 @@
 	</Card.Header>
 	<Card.Content>
 		{#await import('./InPageControls.svelte')}
-			<p class="flex items-center gap-2 text-sm text-muted-foreground">
-				<Spinner />
-				Loading Yomi
-			</p>
+			<div class="flex flex-col gap-7" role="status">
+				<span class="sr-only">Loading Yomi</span>
+				<div class="grid grid-steps items-start gap-6" aria-hidden="true">
+					<div class="flex flex-col gap-3">
+						<Skeleton class="h-4 w-24" />
+						<Skeleton class="h-9" />
+					</div>
+					<div class="flex flex-col gap-3">
+						<Skeleton class="h-4 w-20" />
+						<Skeleton class="h-9" />
+						<Skeleton class="h-4 w-3/4" />
+					</div>
+				</div>
+				<Skeleton class="h-16" aria-hidden="true" />
+				<div class="flex items-center justify-between gap-6 border-bs pbs-7" aria-hidden="true">
+					<div class="flex flex-1 flex-col gap-2">
+						<Skeleton class="h-4 w-32" />
+						<Skeleton class="h-4 w-64 max-w-full" />
+					</div>
+					<Skeleton class="h-5 w-9" />
+				</div>
+			</div>
 		{:then { default: InPageControls }}
 			<InPageControls onShowSettings={showSettings} />
 		{:catch error}

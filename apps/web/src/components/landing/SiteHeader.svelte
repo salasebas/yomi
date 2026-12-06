@@ -68,7 +68,7 @@
 
 	@media (prefers-reduced-motion: no-preference) {
 		header {
-			transition: border-block-end-color 180ms var(--ease-out-strong);
+			transition: border-block-end-color 300ms ease-in-out;
 		}
 	}
 </style>
