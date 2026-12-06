@@ -24,7 +24,6 @@ const test = base.extend({
 test('the local model translates the benchmark pages', async ({ page }, testInfo) => {
 	test.setTimeout(90 * 60_000);
 	const query = new URLSearchParams();
-	if (process.env.LOCAL_MODEL) query.set('model', process.env.LOCAL_MODEL);
 	if (process.env.ROUNDS) query.set('rounds', process.env.ROUNDS);
 	await page.goto(`${benchmarkPage}?${query}`);
 	const status = page.getByRole('status');

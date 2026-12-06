@@ -131,6 +131,8 @@ export class LocalTranslator {
 				}
 			});
 			try {
+				if (choice?.finish_reason === 'length')
+					throw new TranslationFormatError('The answer reached max_tokens');
 				return parsePageAnswer(choice?.message.content ?? '', input.texts, refresh);
 			} catch (error) {
 				if (!(error instanceof TranslationFormatError)) throw error;

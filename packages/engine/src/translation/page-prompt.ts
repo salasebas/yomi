@@ -23,8 +23,7 @@ function refreshOutput(count: number) {
 
 /**
  * The answer for `count` texts without the series context: `1. …` to `count. …`, one per line,
- * so constrained decoding cannot leave a text out. It takes about 20% fewer tokens than the same
- * translations as JSON.
+ * so constrained decoding cannot leave a text out.
  */
 function linesGrammar(count: number): string {
 	const lines = Array.from({ length: count }, (_, index) => `"${index + 1}. " line`);

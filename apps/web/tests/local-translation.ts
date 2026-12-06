@@ -28,11 +28,10 @@ function requireValue<T>(value: T | null | undefined, name: string): T {
 const run = requireValue(document.querySelector<HTMLButtonElement>('#run'), 'run button');
 const status = requireValue(document.querySelector('[role="status"]'), 'status');
 const output = requireValue(document.querySelector('pre'), 'output');
-const modelId = new URLSearchParams(location.search).get('model') ?? 'Qwen3-4B-q4f16_1-MLC';
 const rounds = Number(new URLSearchParams(location.search).get('rounds') ?? '1');
 const model = requireValue(
-	LOCAL_MODELS.find(({ id }) => id === modelId),
-	modelId
+	LOCAL_MODELS.find(({ name }) => name === 'Qwen3 4B'),
+	'Qwen3 4B'
 );
 
 /** The detail of each `yomi:local-model` measure that `LocalTranslator` records. */
