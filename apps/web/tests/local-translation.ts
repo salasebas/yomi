@@ -7,9 +7,9 @@ import {
 	MODEL_LIBRARY_DIR,
 	recordPage,
 	TranslationFormatError,
+	type LocalModelReply,
 	type SeriesContext
 } from '@yomi/engine';
-import { z } from 'zod';
 import reference from '../src/playground/openmantra-text.json';
 
 /** Three pages of three series, each series read in order with its own context. */
@@ -35,26 +35,6 @@ const model = requireValue(
 	'Qwen3 4B'
 );
 
-/** The detail of each `yomi:local-model` measure that `LocalTranslator` records. */
-const RequestDetail = z.object({
-	format: z.enum(['json_object', 'grammar']),
-	attempt: z.number(),
-	finishReason: z.string().optional(),
-	usage: z
-		.object({
-			prompt_tokens: z.number(),
-			completion_tokens: z.number(),
-			extra: z.object({
-				time_to_first_token_s: z.number(),
-				prefill_tokens_per_s: z.number(),
-				decode_tokens_per_s: z.number(),
-				grammar_init_s: z.number().optional(),
-				grammar_per_token_s: z.number().optional()
-			})
-		})
-		.optional()
-});
-
 function rounded(value: number, digits = 0): number {
 	const scale = 10 ** digits;
 	return Math.round(value * scale) / scale;
@@ -68,25 +48,24 @@ function median(values: readonly number[]): number {
 		: ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
+/** The answers of the page being translated. */
+let replies: LocalModelReply[] = [];
+
 function requests(): unknown[] {
-	return performance.getEntriesByName('yomi:local-model', 'measure').map((entry) => {
-		if (!(entry instanceof PerformanceMeasure)) throw new Error('Expected a measure');
-		const { format, attempt, finishReason, usage } = RequestDetail.parse(entry.detail);
-		return {
-			format,
-			attempt,
-			finishReason,
-			ms: rounded(entry.duration),
-			promptTokens: usage?.prompt_tokens,
-			completionTokens: usage?.completion_tokens,
-			timeToFirstTokenMs: usage && rounded(usage.extra.time_to_first_token_s * 1000),
-			prefillTokensPerS: usage && rounded(usage.extra.prefill_tokens_per_s, 1),
-			decodeTokensPerS: usage && rounded(usage.extra.decode_tokens_per_s, 1),
-			grammarInitMs: usage?.extra.grammar_init_s && rounded(usage.extra.grammar_init_s * 1000, 1),
-			grammarPerTokenMs:
-				usage?.extra.grammar_per_token_s && rounded(usage.extra.grammar_per_token_s * 1000, 2)
-		};
-	});
+	return replies.map(({ attempt, finishReason, ms, usage, answer }) => ({
+		attempt,
+		finishReason,
+		answer: finishReason === 'stop' ? undefined : answer,
+		ms: rounded(ms),
+		promptTokens: usage?.prompt_tokens,
+		completionTokens: usage?.completion_tokens,
+		timeToFirstTokenMs: usage && rounded(usage.extra.time_to_first_token_s * 1000),
+		prefillTokensPerS: usage && rounded(usage.extra.prefill_tokens_per_s, 1),
+		decodeTokensPerS: usage && rounded(usage.extra.decode_tokens_per_s, 1),
+		grammarInitMs: usage?.extra.grammar_init_s && rounded(usage.extra.grammar_init_s * 1000, 1),
+		grammarPerTokenMs:
+			usage?.extra.grammar_per_token_s && rounded(usage.extra.grammar_per_token_s * 1000, 2)
+	}));
 }
 
 let failedPages = 0;
@@ -102,7 +81,7 @@ async function translateSeries(
 	for (const page of pages) {
 		const lines = reference[page];
 		const texts = lines.map(({ ja }) => ja);
-		performance.clearMeasures('yomi:local-model');
+		replies = [];
 		const start = performance.now();
 		const answer = await translator.translatePage({ texts, target, context }).catch((error) => {
 			if (error instanceof TranslationFormatError) return error;
@@ -141,7 +120,11 @@ async function benchmark(): Promise<void> {
 	const translator = await LocalTranslator.load(
 		model,
 		`/${MODEL_LIBRARY_DIR}/${model.library.file}`,
-		(progress) => (status.textContent = `Downloading ${model.name}: ${JSON.stringify(progress)}`)
+		{
+			onProgress: (progress) =>
+				(status.textContent = `Downloading ${model.name}: ${JSON.stringify(progress)}`),
+			onReply: (reply) => replies.push(reply)
+		}
 	);
 	try {
 		status.textContent = 'Warming up';

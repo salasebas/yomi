@@ -218,9 +218,9 @@ export class JobRunner {
 		if (this.local?.modelId !== model.id) {
 			const previous = this.local?.translator;
 			void previous?.then((translator) => translator.unload()).catch(() => undefined);
-			const translator = LocalTranslator.load(model, libraryUrl, (progress) =>
-				report({ kind: 'download', model: model.id, progress })
-			);
+			const translator = LocalTranslator.load(model, libraryUrl, {
+				onProgress: (progress) => report({ kind: 'download', model: model.id, progress })
+			});
 			this.local = { modelId: model.id, translator };
 			translator.catch(() => {
 				if (this.local?.translator === translator) this.local = undefined;

@@ -48,15 +48,17 @@ describe('recordPage', () => {
 });
 
 describe('parsePageAnswer', () => {
-	test('returns one trimmed translation per numbered line', () => {
-		expect(parsePageAnswer('1.  ¿Sí? \n2. Hola', ['いいの?', 'こんにちは'], false)).toEqual({
-			translations: ['¿Sí?', 'Hola'],
-			refresh: undefined
-		});
+	test('returns translations in text order whatever order the model used', () => {
+		const raw = JSON.stringify({ translations: { '2': 'Hola', '1': ' ¿Sí? ' } });
+		expect(parsePageAnswer(raw, ['いいの?', 'こんにちは'], false).translations).toEqual([
+			'¿Sí?',
+			'Hola'
+		]);
 	});
 
 	test('reads an answer that opens with the empty think block Qwen3 writes', () => {
-		const raw = "<think>\n\n</think>\n\n1. Don't mess with us.\n2. Ah";
+		const raw =
+			'<think>\n\n</think>\n\n{\n  "translations": {"1": "Don\'t mess with us.", "2": "Ah"}\n}';
 		expect(parsePageAnswer(raw, ['舐めんな', 'あっ'], false).translations).toEqual([
 			"Don't mess with us.",
 			'Ah'
@@ -64,19 +66,15 @@ describe('parsePageAnswer', () => {
 	});
 
 	test('rejects an answer that leaves a text out', () => {
-		for (const raw of ['1. Hola', '1. Hola\n2. ', '1. Hola\n3. Ah']) {
-			expect(() => parsePageAnswer(raw, ['こんにちは', 'あっ'], false)).toThrow(
-				TranslationFormatError
-			);
-		}
-		const json = JSON.stringify({ translations: { '1': 'Hola' }, summary: 'S', glossary: [] });
-		expect(() => parsePageAnswer(json, ['こんにちは', 'あっ'], true)).toThrow(
+		const raw = JSON.stringify({ translations: { '1': 'Hola' } });
+		expect(() => parsePageAnswer(raw, ['こんにちは', 'あっ'], false)).toThrow(
 			TranslationFormatError
 		);
 	});
 
 	test('rejects a runaway translation but keeps a long one for a short interjection', () => {
-		const answer = (translation: string) => `1. ¡Entendido!\n2. ${translation}`;
+		const answer = (translation: string) =>
+			JSON.stringify({ translations: { '1': '¡Entendido!', '2': translation } });
 		const sources = ['了解した', '至急応援求ム!!'];
 		expect(() =>
 			parsePageAnswer(answer(`${'¡'.repeat(500)} повреждение!`), sources, false)
@@ -89,30 +87,26 @@ describe('parsePageAnswer', () => {
 		});
 	});
 
-	test('returns the translations in text order with the refreshed summary and glossary', () => {
+	test('returns the refreshed summary and glossary when asked for them', () => {
 		const raw = JSON.stringify({
-			translations: { '2': 'Hola', '1': ' ¿Sí? ' },
+			translations: { '1': 'Hola' },
 			summary: 'S',
 			glossary: [{ source: 'メル', target: 'Mel' }]
 		});
-		expect(parsePageAnswer(raw, ['いいの?', 'こんにちは'], true)).toEqual({
-			translations: ['¿Sí?', 'Hola'],
-			refresh: { summary: 'S', glossary: [{ source: 'メル', target: 'Mel' }] }
+		expect(parsePageAnswer(raw, ['こんにちは'], true).refresh).toEqual({
+			summary: 'S',
+			glossary: [{ source: 'メル', target: 'Mel' }]
 		});
 	});
 
-	test('the prompt numbers the texts and asks for lines, or for JSON with the summary on refresh', () => {
+	test('the prompt numbers the texts, its schema requires each one and asks for the summary only on refresh', () => {
 		const context = emptyContext(locateSeries('https://r.example/s/1'));
 		const prompt = buildPagePrompt({ texts: ['あ', 'い'], target: 'es', context, refresh: false });
-		expect(prompt.user).toBe('1. あ\n2. い');
-		expect(prompt.format).toEqual({
-			type: 'grammar',
-			grammar: 'root ::= "1. " line "\\n" "2. " line\nline ::= [^\\n]+'
-		});
-		const refresh = buildPagePrompt({ texts: ['あ'], target: 'es', context, refresh: true });
-		if (refresh.format.type !== 'json_object') throw new Error('Expected a JSON schema');
-		const schema = JSON.parse(refresh.format.schema);
-		expect(schema.properties.translations.required).toEqual(['1']);
-		expect(schema.required).toContain('summary');
+		expect(prompt.user).toContain('1. あ\n2. い');
+		expect(JSON.parse(prompt.schema).properties.translations.required).toEqual(['1', '2']);
+		expect(prompt.schema).not.toContain('summary');
+		expect(
+			buildPagePrompt({ texts: ['あ'], target: 'es', context, refresh: true }).schema
+		).toContain('summary');
 	});
 });
