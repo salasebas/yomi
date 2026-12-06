@@ -109,6 +109,7 @@ export class LocalTranslator {
 		const prompt = buildPagePrompt({ ...input, refresh });
 		let lastError: unknown;
 		for (let attempt = 0; attempt < 2; attempt++) {
+			const start = performance.now();
 			const reply = await this.engine.chat.completions.create({
 				messages: [
 					{ role: 'system', content: prompt.system },
@@ -120,6 +121,10 @@ export class LocalTranslator {
 				extra_body: { enable_thinking: false }
 			});
 			const choice = reply.choices[0];
+			performance.measure('yomi:local-model', {
+				start,
+				detail: { attempt, finishReason: choice?.finish_reason, usage: reply.usage }
+			});
 			try {
 				return parsePageAnswer(choice?.message.content ?? '', input.texts, refresh);
 			} catch (error) {
