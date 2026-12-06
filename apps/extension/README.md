@@ -18,7 +18,7 @@ The build downloads the pinned WebLLM model library once, checks its SHA-256 and
 
 ## Try it
 
-Run the website and open its playground, which has Japanese pages at several sizes and qualities, embedded the ways real sites embed them:
+Run the website and open its playground, which has Japanese, Korean and Chinese pages at several sizes and qualities, embedded the ways real sites embed them:
 
 ```sh
 bun run --filter @yomi/web dev

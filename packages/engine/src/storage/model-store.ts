@@ -244,6 +244,9 @@ export async function downloadModels(
 					loaded.set(model.id, progress.loaded);
 					report();
 				}
+			}).then(() => {
+				loaded.set(model.id, modelSize(model));
+				report();
 			})
 		)
 	);

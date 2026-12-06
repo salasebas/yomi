@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import {
+	downloadModel,
 	downloadModels,
+	watchDownloads,
 	type DownloadProgress,
 	type ModelDefinition,
 	type PinnedFile
@@ -127,4 +129,18 @@ test('two jobs that need the same models share one download and both see it fini
 	expect(first.at(-1)).toEqual({ loaded: 20, total: 20 });
 	expect(second.at(-1)).toEqual({ loaded: 20, total: 20 });
 	expect(rises(first) && rises(second)).toBe(true);
+});
+
+test('loading a stored model reports no download', async () => {
+	const stored = await model('stored', [8, 4]);
+	await downloadModel(stored);
+
+	const progress: DownloadProgress[] = [];
+	const stopWatching = watchDownloads((event) => {
+		if (event.kind === 'progress') progress.push(event.progress);
+	});
+	await downloadModel(stored, { onProgress: (step) => progress.push(step) });
+	stopWatching();
+
+	expect(progress).toEqual([]);
 });

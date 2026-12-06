@@ -7,7 +7,6 @@ import {
 	downloadModels,
 	findLocalModel,
 	getCachedPage,
-	INPAINTER,
 	LANGUAGE_NAMES,
 	getSeriesContext,
 	locateSeries,
@@ -126,8 +125,9 @@ export class JobRunner {
 	constructor(private readonly options: JobRunnerOptions) {}
 
 	/**
-	 * Downloads the models a job needs right away, then queues it; if `signal` aborts before its
-	 * turn, it rejects without running. Jobs that wait on the same download all report it.
+	 * Queues a job in submission order and starts downloading the models it needs right away, so
+	 * every job that waits on a download reports it. If `signal` aborts before the job runs, it
+	 * rejects without running.
 	 */
 	run(job: TranslateJob, report: Report, signal?: AbortSignal): Promise<JobResult> {
 		const downloaded = this.download(job, report);
@@ -135,21 +135,24 @@ export class JobRunner {
 		const turn = this.queue.then(async () => {
 			signal?.throwIfAborted();
 			await downloaded;
+			signal?.throwIfAborted();
 			return this.runNow(job, report);
 		});
 		this.queue = turn.catch(() => undefined);
 		return turn;
 	}
 
-	/** Downloads the models the job runs, once its translator is known to work, as one download. */
+	/**
+	 * Downloads the models a new translation runs, once its translator is known to work, as one
+	 * download. A saved page needs no download: the inpainter loads only if a bubble needs it.
+	 */
 	private async download(job: TranslateJob, report: Report): Promise<void> {
-		const cached =
+		const saved =
 			!job.force &&
 			(await getCachedPage(job.imageUrl, job.sourceLanguage, job.targetLanguage)) !== undefined;
-		if (!cached) await this.readyTranslator(job);
-		const models = cached
-			? [INPAINTER]
-			: pipelineModels(job.sourceLanguage, await detectExecutionProvider());
+		if (saved) return;
+		await this.readyTranslator(job);
+		const models = pipelineModels(job.sourceLanguage, await detectExecutionProvider());
 		let downloading = false;
 		await downloadModels(models, (progress) => {
 			downloading = true;

@@ -123,8 +123,10 @@ test('Settings reveals the new theme when the popup changes mode', async ({
 	await expect(optionsMode).toHaveAttribute('aria-pressed', 'false');
 });
 
-async function choose(select: Locator, label: string): Promise<void> {
-	if (await select.evaluate((element) => element instanceof HTMLSelectElement)) {
+const NATIVE_SELECT = { MacIntel: true, 'Linux x86_64': false } as const;
+
+async function choose(select: Locator, native: boolean, label: string): Promise<void> {
+	if (native) {
 		await select.selectOption({ label });
 	} else {
 		await select.click();
@@ -132,7 +134,7 @@ async function choose(select: Locator, label: string): Promise<void> {
 	}
 }
 
-for (const platform of ['MacIntel', 'Linux x86_64']) {
+for (const [platform, native] of Object.entries(NATIVE_SELECT)) {
 	test(`the popup sets the language of the site in the active tab on ${platform}`, async ({
 		context,
 		extensionOrigin
@@ -156,12 +158,16 @@ for (const platform of ['MacIntel', 'Linux x86_64']) {
 		await expect(sites.getByText('No sites yet.')).toBeVisible();
 
 		const language = popup.getByLabel('Language on this site');
-		await expect(language).toBeVisible();
-		await choose(language, 'Korean');
+		if (native) await expect(language).toHaveValue('ja');
+		else await expect(language).toHaveText('Japanese');
+		expect(await language.evaluate((element) => element.tagName)).toBe(
+			native ? 'SELECT' : 'BUTTON'
+		);
+		await choose(language, native, 'Korean');
 		await expect(sites.getByText('comics.example')).toBeVisible();
 		await expect(sites.getByText('Korean', { exact: true })).toBeVisible();
 
-		await choose(language, 'Japanese');
+		await choose(language, native, 'Japanese');
 		await expect(sites.getByText('No sites yet.')).toBeVisible();
 	});
 }
