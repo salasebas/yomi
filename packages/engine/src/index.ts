@@ -33,6 +33,7 @@ export {
 	deleteModel,
 	downloadedBytes,
 	downloadModel,
+	downloadModels,
 	IntegrityError,
 	modelSize,
 	runningDownloads,

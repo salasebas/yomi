@@ -88,17 +88,23 @@ export interface InPageSession {
 	stop(): void;
 }
 
-/** Starts a reader on this page, with its translations drawn in a layer at the document's origin. */
+/**
+ * Starts a reader on this page, with its translations drawn in a layer at the document's origin.
+ * The layer goes inside `<main>`: its `view-transition-name` makes it a stacking context, so a
+ * layer outside it would paint over main's sticky filter bar.
+ */
 export function startInPageReader(
 	settings: ReaderSettings,
 	openSettings: () => void
 ): InPageSession {
+	const main = document.querySelector('main');
+	if (!main) throw new Error('The in-page reader needs a <main> element to draw in.');
 	const host = new InPageHost(openSettings);
 	const reader = new Reader(host, settings);
 	const target = document.createElement('div');
 	target.className = 'absolute inset-s-0 inset-bs-0 z-0';
 	target.dataset.yomiInPage = '';
-	document.body.append(target);
+	main.append(target);
 	const layer = mount(ReaderLayer, { target, props: { reader } });
 	const stopReader = reader.start();
 	return {

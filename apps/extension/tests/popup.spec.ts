@@ -1,4 +1,4 @@
-import { chromium, expect, test as base } from '@playwright/test';
+import { chromium, expect, test as base, type Locator } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const extension = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
@@ -123,34 +123,45 @@ test('Settings reveals the new theme when the popup changes mode', async ({
 	await expect(optionsMode).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('the popup sets the language of the site in the active tab', async ({
-	context,
-	extensionOrigin
-}) => {
-	test.skip(process.platform !== 'darwin', 'PlatformSelect renders a native select only on macOS');
-	const popup = await context.newPage();
-	// The popup opens here as a tab, so its own tab is the active one; report a comic site instead.
-	await popup.addInitScript(() => {
-		Object.assign(chrome.tabs, {
-			query: async () => [{ url: 'https://comics.example/chapter-1' }]
-		});
+async function choose(select: Locator, label: string): Promise<void> {
+	if (await select.evaluate((element) => element instanceof HTMLSelectElement)) {
+		await select.selectOption({ label });
+	} else {
+		await select.click();
+		await select.page().getByRole('option', { name: label, exact: true }).click();
+	}
+}
+
+for (const platform of ['MacIntel', 'Linux x86_64']) {
+	test(`the popup sets the language of the site in the active tab on ${platform}`, async ({
+		context,
+		extensionOrigin
+	}) => {
+		const popup = await context.newPage();
+		// The popup opens here as a tab, so its own tab is the active one; report a comic site instead.
+		await popup.addInitScript((platform) => {
+			Object.defineProperty(Navigator.prototype, 'platform', { get: () => platform });
+			Object.assign(chrome.tabs, {
+				query: async () => [{ url: 'https://comics.example/chapter-1' }]
+			});
+		}, platform);
+		const options = await context.newPage();
+		await Promise.all([
+			popup.goto(`${extensionOrigin}/popup.html`),
+			options.goto(`${extensionOrigin}/options.html`)
+		]);
+		const sites = options
+			.locator('[data-slot="card"]')
+			.filter({ has: options.getByText('Sites', { exact: true }) });
+		await expect(sites.getByText('No sites yet.')).toBeVisible();
+
+		const language = popup.getByLabel('Language on this site');
+		await expect(language).toBeVisible();
+		await choose(language, 'Korean');
+		await expect(sites.getByText('comics.example')).toBeVisible();
+		await expect(sites.getByText('Korean', { exact: true })).toBeVisible();
+
+		await choose(language, 'Japanese');
+		await expect(sites.getByText('No sites yet.')).toBeVisible();
 	});
-	const options = await context.newPage();
-	await Promise.all([
-		popup.goto(`${extensionOrigin}/popup.html`),
-		options.goto(`${extensionOrigin}/options.html`)
-	]);
-	const sites = options
-		.locator('[data-slot="card"]')
-		.filter({ has: options.getByText('Sites', { exact: true }) });
-	await expect(sites.getByText('No sites yet.')).toBeVisible();
-
-	const language = popup.getByLabel('Language on this site');
-	await expect(language).toHaveValue('ja');
-	await language.selectOption({ label: 'Korean' });
-	await expect(sites.getByText('comics.example')).toBeVisible();
-	await expect(sites.getByText('Korean', { exact: true })).toBeVisible();
-
-	await language.selectOption({ label: 'Japanese' });
-	await expect(sites.getByText('No sites yet.')).toBeVisible();
-});
+}

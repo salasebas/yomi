@@ -7,14 +7,14 @@ Yomi translates manga images in place on any website, on the user's device. It r
 1. **Images never leave the device.** Detection, OCR, text removal and rendering always run locally.
 2. **No backend.** In version 1 the only network traffic is downloading model weights. The API key translator, when it arrives, sends bubble text, never images, and only to the provider the user configured.
 3. **Lightest method first.** A flat fill before an inpainting model; Chrome's built-in translator before a downloaded LLM.
-4. **Download on demand.** A model downloads the first time a stage needs it; a local LLM, only when the user picks one.
+4. **Download on demand.** A model downloads the first time a page needs it; a local LLM, only when the user picks one.
 5. **The engine is separate from the interface.** `packages/engine` knows nothing about the extension, so another shell can reuse it.
 
 ## User flow
 
 1. Installing grants access to all sites, so there is no second prompt. The options page opens with a short welcome.
 2. Hovering a manga image shows a **Translate** button. Images smaller than a page, such as icons and avatars, are ignored: the image must be at least 300 pixels on its short side and shown at least 200 pixels.
-3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress.
+3. Clicking it translates that image. The first time, the models it needs download together as one download, and every page waiting on them shows its progress.
 4. The translation appears in a layer over the image. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
 6. The popup's **Language on this site** sets the language Yomi reads on that site. Japanese is the default, and Korean and Chinese are the others. Each reader downloads the first time Yomi reads its language.
@@ -55,8 +55,9 @@ The content script and the offscreen document get their code from `packages/read
 
 ### The playground runs the reader without the extension
 
-The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` and starts a dedicated Web Worker on the first translation. The worker runs `JobRunner`, so ONNX inference can run while the page responds to clicks and scrolling. The worker asks the page to translate bubble text when the user picks Chrome's translator because the [Translator API is only available in windows](https://developer.chrome.com/docs/ai/translator-api). The playground reader stays off when the extension already runs on the page. It differs from the extension in three ways:
+The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` and starts a dedicated Web Worker on the first translation. The worker runs `JobRunner`, so ONNX inference can run while the page responds to clicks and scrolling. The worker asks the page to translate bubble text when the user picks Chrome's translator because the [Translator API is only available in windows](https://developer.chrome.com/docs/ai/translator-api). The playground reader stays off when the extension already runs on the page. It differs from the extension in four ways:
 
+- Each page is read in the language of its sample, instead of one language for the site, so the panel asks only for the language to translate into.
 - The models and the saved translations go to the playground's own storage, apart from the extension's.
 - The page is not cross-origin isolated, so the WASM models run on one thread and a page takes longer.
 - The page has no host permission, so an image from another origin fails to load.

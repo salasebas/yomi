@@ -87,3 +87,10 @@ export function readTags(element: HTMLElement): Tags {
 	}
 	return { group, language, series };
 }
+
+/** The language of the playground figure that shows `image`. */
+export function languageOf(image: HTMLImageElement): Language {
+	const figure = image.closest<HTMLElement>('[data-filter-item]');
+	if (!figure) throw new Error(`The image ${image.currentSrc} is not in a playground figure.`);
+	return readTags(figure).language;
+}

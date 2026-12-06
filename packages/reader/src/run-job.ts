@@ -4,14 +4,17 @@ import {
 	contextFor,
 	detectExecutionProvider,
 	downloadedBytes,
+	downloadModels,
 	findLocalModel,
 	getCachedPage,
+	INPAINTER,
 	LANGUAGE_NAMES,
 	getSeriesContext,
 	locateSeries,
 	LocalTranslator,
 	modelSize,
 	PipelineModels,
+	pipelineModels,
 	putCachedPage,
 	putSeriesContext,
 	recordPage,
@@ -48,6 +51,11 @@ export function toJobError(error: unknown): JobError {
 }
 
 type Report = (progress: JobProgress) => void;
+
+/** A translator that can run: Chrome's, or a downloaded local model on WebGPU. */
+type ReadyTranslator =
+	| { readonly kind: 'chrome'; readonly translate: PageTranslate }
+	| { readonly kind: 'local'; readonly model: LocalModel; readonly libraryUrl: string };
 
 export interface JobRunnerOptions {
 	/** The document that can call Chrome's Window-only Translator API. */
@@ -91,7 +99,7 @@ function reportPipeline(report: Report) {
 	return (event: PipelineEvent) =>
 		report(
 			event.kind === 'download'
-				? { kind: 'download', model: event.model, progress: event.progress }
+				? { kind: 'download', progress: event.progress }
 				: { kind: 'stage', stage: event.stage }
 		);
 }
@@ -117,14 +125,37 @@ export class JobRunner {
 
 	constructor(private readonly options: JobRunnerOptions) {}
 
-	/** Queues a job; if `signal` aborts before its turn, it rejects without running. */
+	/**
+	 * Downloads the models a job needs right away, then queues it; if `signal` aborts before its
+	 * turn, it rejects without running. Jobs that wait on the same download all report it.
+	 */
 	run(job: TranslateJob, report: Report, signal?: AbortSignal): Promise<JobResult> {
-		const turn = this.queue.then(() => {
+		const downloaded = this.download(job, report);
+		downloaded.catch(() => undefined);
+		const turn = this.queue.then(async () => {
 			signal?.throwIfAborted();
+			await downloaded;
 			return this.runNow(job, report);
 		});
 		this.queue = turn.catch(() => undefined);
 		return turn;
+	}
+
+	/** Downloads the models the job runs, once its translator is known to work, as one download. */
+	private async download(job: TranslateJob, report: Report): Promise<void> {
+		const cached =
+			!job.force &&
+			(await getCachedPage(job.imageUrl, job.sourceLanguage, job.targetLanguage)) !== undefined;
+		if (!cached) await this.readyTranslator(job);
+		const models = cached
+			? [INPAINTER]
+			: pipelineModels(job.sourceLanguage, await detectExecutionProvider());
+		let downloading = false;
+		await downloadModels(models, (progress) => {
+			downloading = true;
+			report({ kind: 'download', progress });
+		});
+		if (downloading) report({ kind: 'queued' });
 	}
 
 	/** Steps 0 to 5 for one image, or, for a cached page, only the text removal under its boxes. */
@@ -161,8 +192,31 @@ export class JobRunner {
 		});
 	}
 
-	/** Checks that the chosen translator can run before any model works on the image. */
 	private async prepareTranslator(job: TranslateJob, report: Report): Promise<PageTranslate> {
+		const ready = await this.readyTranslator(job);
+		if (ready.kind === 'chrome') return ready.translate;
+		report({ kind: 'stage', stage: 'load-translator' });
+		const translator = await this.localTranslator(ready.model, ready.libraryUrl, report);
+		return async (texts) => {
+			const location = locateSeries(job.pageUrl);
+			const context = contextFor(await getSeriesContext(location.series), location);
+			const answer = await translator.translatePage({
+				texts,
+				source: job.sourceLanguage,
+				target: job.targetLanguage,
+				context
+			});
+			const lines = texts.map((source, index) => ({
+				source,
+				translation: answer.translations[index] ?? ''
+			}));
+			await putSeriesContext(recordPage(context, lines, answer.refresh));
+			return answer.translations;
+		};
+	}
+
+	/** Fails the job when its translator cannot run, before any model downloads or reads the image. */
+	private async readyTranslator(job: TranslateJob): Promise<ReadyTranslator> {
 		if (job.translator === 'chrome') {
 			const chrome = this.options.chromeTranslator;
 			const pair = { source: job.sourceLanguage, target: job.targetLanguage };
@@ -179,7 +233,10 @@ export class JobRunner {
 					`Download Chrome's ${LANGUAGE_NAMES[job.sourceLanguage]} language pack in Yomi's settings.`
 				);
 			}
-			return (texts) => (chrome?.translate ?? translateWithChrome)(texts, pair);
+			return {
+				kind: 'chrome',
+				translate: (texts) => (chrome?.translate ?? translateWithChrome)(texts, pair)
+			};
 		}
 
 		const model = findLocalModel(job.localModel);
@@ -199,24 +256,7 @@ export class JobRunner {
 				`Download ${model.name} in Yomi's settings first.`
 			);
 		}
-		report({ kind: 'stage', stage: 'load-translator' });
-		const translator = await this.localTranslator(model, libraryUrl, report);
-		return async (texts) => {
-			const location = locateSeries(job.pageUrl);
-			const context = contextFor(await getSeriesContext(location.series), location);
-			const answer = await translator.translatePage({
-				texts,
-				source: job.sourceLanguage,
-				target: job.targetLanguage,
-				context
-			});
-			const lines = texts.map((source, index) => ({
-				source,
-				translation: answer.translations[index] ?? ''
-			}));
-			await putSeriesContext(recordPage(context, lines, answer.refresh));
-			return answer.translations;
-		};
+		return { kind: 'local', model, libraryUrl };
 	}
 
 	private localTranslator(
@@ -228,7 +268,7 @@ export class JobRunner {
 			const previous = this.local?.translator;
 			void previous?.then((translator) => translator.unload()).catch(() => undefined);
 			const translator = LocalTranslator.load(model, libraryUrl, (progress) =>
-				report({ kind: 'download', model: model.id, progress })
+				report({ kind: 'download', progress })
 			);
 			this.local = { modelId: model.id, translator };
 			translator.catch(() => {

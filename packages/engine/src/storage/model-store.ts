@@ -134,6 +134,7 @@ export function watchDownloads(watcher: (event: DownloadEvent) => void): () => v
 async function runDownload(model: ModelDefinition, signal?: AbortSignal): Promise<void> {
 	const total = modelSize(model);
 	let loaded = await downloadedBytes(model);
+	if (loaded === total) return;
 	const report = () => reportProgress(model.id, { loaded, total });
 	report();
 	for (const file of model.files) {
@@ -215,6 +216,37 @@ export async function readModelFile(file: PinnedFile): Promise<ArrayBuffer> {
 		throw error;
 	}
 	return data;
+}
+
+/**
+ * Downloads the models that are not stored yet as one download: `onProgress` gets their bytes
+ * summed, and is not called when every model is stored. A model another caller is already
+ * downloading is joined, not fetched twice.
+ */
+export async function downloadModels(
+	models: readonly ModelDefinition[],
+	onProgress: ProgressListener
+): Promise<void> {
+	const stored = await Promise.all(
+		models.map(async (model) => ({ model, loaded: await downloadedBytes(model) }))
+	);
+	const missing = stored.filter(({ model, loaded }) => loaded < modelSize(model));
+	if (missing.length === 0) return;
+	const loaded = new Map(missing.map((entry) => [entry.model.id, entry.loaded]));
+	const total = missing.reduce((sum, { model }) => sum + modelSize(model), 0);
+	const report = () =>
+		onProgress({ loaded: [...loaded.values()].reduce((sum, bytes) => sum + bytes, 0), total });
+	report();
+	await Promise.all(
+		missing.map(({ model }) =>
+			downloadModel(model, {
+				onProgress: (progress) => {
+					loaded.set(model.id, progress.loaded);
+					report();
+				}
+			})
+		)
+	);
 }
 
 /** Downloads the model when needed, then returns every file verified, in `model.files` order. */

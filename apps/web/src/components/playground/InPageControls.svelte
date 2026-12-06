@@ -2,7 +2,6 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import {
 		detectExecutionProvider,
-		isSourceLanguage,
 		isTargetLanguage,
 		LANGUAGE_NAMES,
 		LOCAL_MODELS,
@@ -13,9 +12,11 @@
 	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import * as Field from '@yomi/svelte-ui/components/field';
+	import * as Item from '@yomi/svelte-ui/components/item';
 	import * as Select from '@yomi/svelte-ui/components/select';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
 	import { onMount, untrack } from 'svelte';
+	import { languageOf } from '../../playground/filters';
 	import { startInPageReader, type InPageSession } from '../../playground/in-page';
 	import { inPageDownloads } from '../../playground/in-page-downloads';
 	import { loadPreferences, savePreferences } from '../../playground/in-page-preferences';
@@ -24,7 +25,6 @@
 
 	const localModel = LOCAL_MODELS[0];
 	const initial = loadPreferences();
-	let sourceLanguage = $state(initial.sourceLanguage);
 	let targetLanguage = $state(initial.targetLanguage);
 	let translator = $state(initial.translator);
 	let autoTranslate = $state(initial.autoTranslate);
@@ -33,7 +33,7 @@
 	let webGpu = $state<boolean | undefined>();
 
 	const settings: ReaderSettings = $derived({
-		sourceLanguage,
+		sourceLanguageOf: languageOf,
 		targetLanguage,
 		translator,
 		localModel: localModel?.id ?? '',
@@ -67,12 +67,8 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({ sourceLanguage, targetLanguage, translator, autoTranslate });
+		savePreferences({ targetLanguage, translator, autoTranslate });
 	});
-
-	function setSource(value: string): void {
-		if (isSourceLanguage(value)) sourceLanguage = value;
-	}
 
 	function setTarget(value: string): void {
 		if (isTargetLanguage(value)) targetLanguage = value;
@@ -95,22 +91,6 @@
 {:else}
 	<Field.Group>
 		<div class="grid grid-steps items-start gap-6">
-			<Field.Field>
-				<Field.Label for="in-page-source">Translate from</Field.Label>
-				<Select.Root type="single" bind:value={() => sourceLanguage, setSource}>
-					<Select.Trigger id="in-page-source" class="w-full">
-						{LANGUAGE_NAMES[sourceLanguage]}
-					</Select.Trigger>
-					<Select.Content>
-						<Select.Group>
-							{#each SOURCE_LANGUAGES as language (language)}
-								<Select.Item value={language} label={LANGUAGE_NAMES[language]} />
-							{/each}
-						</Select.Group>
-					</Select.Content>
-				</Select.Root>
-			</Field.Field>
-
 			<Field.Field>
 				<Field.Label for="in-page-language">Translate into</Field.Label>
 				<Select.Root type="single" bind:value={() => targetLanguage, setTarget}>
@@ -158,7 +138,11 @@
 		</div>
 
 		{#if translator === 'chrome'}
-			<ChromeLanguagePack source={sourceLanguage} target={targetLanguage} />
+			<Item.Group>
+				{#each SOURCE_LANGUAGES as source (source)}
+					<ChromeLanguagePack {source} target={targetLanguage} />
+				{/each}
+			</Item.Group>
 		{:else if localModel}
 			<ModelRow model={localModel} downloads={inPageDownloads} />
 		{/if}

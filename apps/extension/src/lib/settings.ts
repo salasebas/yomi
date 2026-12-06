@@ -77,8 +77,9 @@ export function languagesInUse(settings: Settings): SourceLanguage[] {
 
 /** What the reader on `hostname` works with. */
 export function readerSettings(settings: Settings, hostname: string): ReaderSettings {
+	const language = siteLanguage(settings, hostname);
 	return {
-		sourceLanguage: siteLanguage(settings, hostname),
+		sourceLanguageOf: () => language,
 		targetLanguage: settings.targetLanguage,
 		translator: settings.translator,
 		localModel: settings.localModel,

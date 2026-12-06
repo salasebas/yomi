@@ -3,6 +3,7 @@ import SiteHeader from '../components/landing/SiteHeader.svelte';
 import EmbedCase from '../components/playground/EmbedCase.astro';
 import InPageReader from '../components/playground/InPageReader.svelte';
 import PlaygroundFilters from '../components/playground/PlaygroundFilters.svelte';
+import ReadingAccuracy from '../components/playground/ReadingAccuracy.svelte';
 import SampleFigure from '../components/playground/SampleFigure.astro';
 import Layout from '../layouts/Layout.astro';
 import { CHAPTERS, COLOR, CREDITS, DEGRADED, HORIZONTAL, PUBLISHED } from '../playground/samples';
@@ -33,6 +34,10 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 							))
 						}
 					</ol>
+					<div class="flex flex-col gap-2 border-bs pbs-6">
+						<h2 class="text-sm font-semibold tracking-tight">How well Yomi reads each language</h2>
+						<ReadingAccuracy />
+					</div>
 				</div>
 				<div class="sidebar-main">
 					<InPageReader client:load />
