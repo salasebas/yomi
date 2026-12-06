@@ -31,7 +31,11 @@
 			title: 'Settings and a model manager',
 			detail: 'Downloads that resume, and one place to clear them.'
 		},
-		{ issue: 13, title: 'Faster pages', detail: 'Text read 9 times faster, with a cached decoder.' },
+		{
+			issue: 13,
+			title: 'Faster pages',
+			detail: 'Text read 9 times faster, with a cached decoder.'
+		},
 		{
 			issue: 4,
 			title: 'Korean and Chinese',
