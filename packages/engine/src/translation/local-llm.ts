@@ -109,6 +109,7 @@ export class LocalTranslator {
 		const prompt = buildPagePrompt({ ...input, refresh });
 		let lastError: unknown;
 		for (let attempt = 0; attempt < 2; attempt++) {
+			const start = performance.now();
 			const reply = await this.engine.chat.completions.create({
 				messages: [
 					{ role: 'system', content: prompt.system },
@@ -116,11 +117,22 @@ export class LocalTranslator {
 				],
 				temperature: 0.3,
 				max_tokens: prompt.maxTokens,
-				response_format: { type: 'json_object', schema: prompt.schema },
+				response_format: prompt.format,
 				extra_body: { enable_thinking: false }
 			});
 			const choice = reply.choices[0];
+			performance.measure('yomi:local-model', {
+				start,
+				detail: {
+					format: prompt.format.type,
+					attempt,
+					finishReason: choice?.finish_reason,
+					usage: reply.usage
+				}
+			});
 			try {
+				if (choice?.finish_reason === 'length')
+					throw new TranslationFormatError('The answer reached max_tokens');
 				return parsePageAnswer(choice?.message.content ?? '', input.texts, refresh);
 			} catch (error) {
 				if (!(error instanceof TranslationFormatError)) throw error;
