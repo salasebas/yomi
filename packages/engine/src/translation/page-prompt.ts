@@ -61,12 +61,18 @@ function termsBlock(terms: readonly GlossaryTerm[]): string {
 		.join('\n')}`;
 }
 
-/** The series context, leaving out the glossary entries the reader's terms replace. */
+/**
+ * The series context, leaving out the glossary entries the reader's terms replace: those whose
+ * source contains a term or is part of one, such as `相川さん` for the term `相川`.
+ */
 function contextBlock(context: SeriesContext, terms: readonly GlossaryTerm[]): string {
 	const parts: string[] = [];
 	if (context.summary) parts.push(`Story so far: ${context.summary}`);
 	const glossary = context.glossary.filter(
-		(entry) => !terms.some((term) => term.source === entry.source)
+		(entry) =>
+			!terms.some(
+				(term) => entry.source.includes(term.source) || term.source.includes(entry.source)
+			)
 	);
 	if (glossary.length > 0) {
 		parts.push(

@@ -74,44 +74,57 @@ export function parseGlossaryFile(text: string): GlossaryTerm[] {
 	return parsed.data.terms;
 }
 
-/** Placeholder `index` stands for a term while Chrome's translator works on the text. */
-function placeholder(index: number): string {
-	return `{${index}}`;
-}
+const PLACEHOLDER = /\{(\d+)\}/g;
 
 function count(text: string, part: string): number {
 	return text.split(part).length - 1;
 }
 
+function escapeRegExp(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 interface ProtectedText {
 	readonly text: string;
-	readonly terms: readonly { readonly placeholder: string; readonly target: string }[];
+	/** The target of placeholder `{n}` at index `n - 1`. */
+	readonly targets: readonly string[];
 }
 
-/** Replaces each term in `text` with a numbered placeholder, the longest source first. */
+/**
+ * Replaces each term in `text` with a numbered placeholder, `{1}`, `{2}` and so on, in one pass
+ * that prefers the longest source where two overlap.
+ */
 function protect(text: string, terms: readonly GlossaryTerm[]): ProtectedText {
-	const longestFirst = [...terms].sort((a, b) => b.source.length - a.source.length);
-	let result = text;
-	const used: { placeholder: string; target: string }[] = [];
-	for (const term of longestFirst) {
-		if (!result.includes(term.source)) continue;
-		const marker = placeholder(used.length + 1);
-		result = result.replaceAll(term.source, marker);
-		used.push({ placeholder: marker, target: term.target });
-	}
-	return { text: result, terms: used };
+	const found = terms
+		.filter((term) => text.includes(term.source))
+		.sort((a, b) => b.source.length - a.source.length);
+	if (found.length === 0) return { text, targets: [] };
+	const targetOf = new Map(found.map((term) => [term.source, term.target]));
+	const numbers = new Map<string, number>();
+	const targets: string[] = [];
+	const pattern = new RegExp(found.map((term) => escapeRegExp(term.source)).join('|'), 'g');
+	const result = text.replace(pattern, (source) => {
+		let number = numbers.get(source);
+		if (number === undefined) {
+			targets.push(targetOf.get(source) ?? source);
+			number = targets.length;
+			numbers.set(source, number);
+		}
+		return `{${number}}`;
+	});
+	return { text: result, targets };
 }
 
-/** The translation with each term's target in place of its placeholder, or undefined if one was lost. */
+/** The translation with each placeholder replaced by its term's target, or undefined if one was lost. */
 function restore(translation: string, original: ProtectedText): string | undefined {
-	let result = translation;
-	for (const term of original.terms) {
-		if (count(translation, term.placeholder) !== count(original.text, term.placeholder)) {
-			return undefined;
-		}
-		result = result.replaceAll(term.placeholder, term.target);
-	}
-	return result;
+	const lost = original.targets.some(
+		(_, index) => count(translation, `{${index + 1}}`) !== count(original.text, `{${index + 1}}`)
+	);
+	if (lost) return undefined;
+	return translation.replace(
+		PLACEHOLDER,
+		(placeholder, number: string) => original.targets[Number(number) - 1] ?? placeholder
+	);
 }
 
 /**

@@ -39,14 +39,22 @@
 		return watchGlossary(() => void refresh());
 	});
 
-	/** A pasted address counts as its hostname. */
-	function hostnameOf(value: string): string {
-		return URL.parse(value.trim())?.hostname || value;
+	/** The hostname pages report for `value`, which may be an address or a hostname with a port. */
+	function hostnameOf(value: string): string | undefined {
+		const site = value.trim();
+		if (!site) return '';
+		if (/\s/.test(site)) return undefined;
+		return URL.parse(site.includes('://') ? site : `https://${site}`)?.hostname;
 	}
 
 	async function add(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		const term = GlossaryTerm.safeParse({ source, target, note, site: hostnameOf(site) });
+		const hostname = hostnameOf(site);
+		if (hostname === undefined) {
+			error = `${site} is not a site address.`;
+			return;
+		}
+		const term = GlossaryTerm.safeParse({ source, target, note, site: hostname });
 		if (!term.success) {
 			error = 'Write the term and its translation.';
 			return;

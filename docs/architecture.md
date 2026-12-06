@@ -129,7 +129,7 @@ The user writes glossary terms: a source term, its translation, an optional note
 
 The extension's glossary belongs to the extension's origin, which a content script cannot open, so **Add a term** sends the term to the offscreen document and waits for it to be saved before translating again. Every write announces itself on a `BroadcastChannel`, and an open options page or playground lists the new term.
 
-The local model gets the matching terms, with their notes, in its system prompt, and they replace a series glossary entry for the same source. The translation notes are also for the local model: keep or drop honorifics, a casual or formal tone, and up to 300 characters of free text. The system prompt opens with what changes least: the instructions, the notes, then the matching terms sorted by source. It stays byte for byte the same up to the series context while those terms and notes do not change. WebLLM 0.2.89 still prefills the whole prompt on each page (see [What to optimize](#what-to-optimize)).
+The local model gets the matching terms, with their notes, in its system prompt. A term replaces every series glossary entry whose source contains it or is part of it: Qwen3 4B followed the series entry `相川さん → Sensei Shikawa` over the term `相川 → Haruka` while both were in the prompt. The translation notes are also for the local model: keep or drop honorifics, a casual or formal tone, and up to 300 characters of free text. The system prompt opens with what changes least: the instructions, the notes, then the matching terms sorted by source. It stays byte for byte the same up to the series context while those terms and notes do not change. WebLLM 0.2.89 still prefills the whole prompt on each page (see [What to optimize](#what-to-optimize)).
 
 Chrome's translator takes no instructions, so each term becomes a numbered placeholder, `{1}`, `{2}` and so on, before translating, and the placeholder becomes the term's translation after. The longest source is replaced first, so `桜野ツバメ` wins over `ツバメ`. A text whose placeholders do not all come back is translated again without them, and its terms are then not applied.
 
@@ -145,11 +145,14 @@ The [placeholder check](../apps/web/tests/README.md#check-glossary-placeholders)
 | The term's translation, unchanged |                 17 |                 12 |
 | `⟦1⟧`                             |                 19 |                 19 |
 | `X1`                              |                 15 |                 26 |
+| `ZX1Q`                            |                 18 |                 26 |
+| `XQZA`                            |                 21 |                 25 |
+| `<b1/>`                           |                 14 |                 12 |
 | `TERM1`                           |                  1 |                  2 |
 
 `[1]` also survived, but it moved honorifics to the wrong side, as in `[2] Sr.` for `相川さん`, while `{1}` kept the sentence closest to the translation without placeholders. Placeholders still change some sentences: `相川さんもいっぱい膨らませちゃってください!` became `¡Por favor, infla un montón de {2}!`, where Aikawa turns from the person addressed into what gets inflated. With the shipped code, all 28 lines kept their placeholders in both languages.
 
-The series context comes from the page URL: the series is the host and the path up to the first segment with a digit, and the chapter is the whole path. Reading the next chapter keeps the last two pages; jumping elsewhere keeps only the summary and the glossary. Every four pages, the request also asks the model to refresh the summary and the glossary. Per-site rules were not needed for the readers tested, and a site whose URLs break this rule can get one later.
+The series context comes from the page URL: the series is the host and the path up to the first segment with a digit, and the chapter is the whole path. Reading the next chapter keeps the last two pages; jumping elsewhere keeps only the summary and the glossary. A page translated again, as after **Add a term**, leaves its own earlier translation out of the last pages: Qwen3 4B copied that translation and ignored a new glossary term. Every four pages, the request also asks the model to refresh the summary and the glossary. Per-site rules were not needed for the readers tested, and a site whose URLs break this rule can get one later.
 
 ## Storage
 

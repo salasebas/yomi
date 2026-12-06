@@ -2,7 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { GlossaryTerm } from './glossary';
 import { NO_NOTES } from './notes';
 import { buildPagePrompt, parsePageAnswer, TranslationFormatError } from './page-prompt';
-import { contextFor, emptyContext, locateSeries, needsRefresh, recordPage } from './series';
+import {
+	contextFor,
+	emptyContext,
+	locateSeries,
+	needsRefresh,
+	recordPage,
+	withoutPage
+} from './series';
 
 describe('locateSeries', () => {
 	test('the series is the path before the first numbered segment', () => {
@@ -136,11 +143,11 @@ describe('the reader glossary and notes in the prompt', () => {
 		text: 'Sound effects stay in Japanese.'
 	} as const;
 
-	test('the reader term replaces the series glossary entry for the same source', () => {
+	test('the reader term replaces the series glossary entries that overlap it', () => {
 		const context = recordPage(emptyContext(location), [], {
 			summary: 'S',
 			glossary: [
-				{ source: '相川', target: 'Aikawa-chan' },
+				{ source: '相川さん', target: 'Aikawa-chan' },
 				{ source: 'メル', target: 'Mel' }
 			]
 		});
@@ -172,5 +179,16 @@ describe('the reader glossary and notes in the prompt', () => {
 		const prefix = before.slice(0, before.indexOf('the new member)') + 'the new member)'.length);
 		expect(after.startsWith(prefix)).toBe(true);
 		expect(after).toContain('Story so far');
+	});
+});
+
+describe('withoutPage', () => {
+	test('a page translated again does not see its earlier translation, other pages stay', () => {
+		const location = locateSeries('https://r.example/s/1');
+		const earlier = [{ source: 'いいの!?', translation: 'Really?!' }];
+		const same = [{ source: '相川さん', translation: 'Aikawa-san' }];
+		const context = recordPage(recordPage(emptyContext(location), earlier), same);
+		expect(withoutPage(context, ['相川さん']).recentPages).toEqual([earlier]);
+		expect(withoutPage(context, ['相川さん', 'いいの!?']).recentPages).toEqual([earlier, same]);
 	});
 });

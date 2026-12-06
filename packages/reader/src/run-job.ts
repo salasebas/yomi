@@ -19,6 +19,7 @@ import {
 	translateImage,
 	translateWithChrome,
 	translateWithTerms,
+	withoutPage,
 	type LocalModel,
 	type PageTranslate,
 	type Patch,
@@ -217,7 +218,10 @@ export class JobRunner {
 		const translator = await this.localTranslator(model, libraryUrl, report);
 		return async (texts) => {
 			const location = locateSeries(job.pageUrl);
-			const context = contextFor(await getSeriesContext(location.series), location);
+			const context = withoutPage(
+				contextFor(await getSeriesContext(location.series), location),
+				texts
+			);
 			const answer = await translator.translatePage({
 				texts,
 				target: job.targetLanguage,

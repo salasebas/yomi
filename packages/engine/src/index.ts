@@ -88,6 +88,7 @@ export {
 	contextFor,
 	locateSeries,
 	recordPage,
+	withoutPage,
 	type SeriesContext,
 	type SeriesLocation
 } from './translation/series';

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { HONORIFICS, MAX_NOTES_LENGTH, TONES, type TranslationNotes } from '@yomi/engine';
+	import { untrack } from 'svelte';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as Select from '@yomi/svelte-ui/components/select';
 	import { Textarea } from '@yomi/svelte-ui/components/textarea';
@@ -10,6 +11,7 @@
 	}: { notes: TranslationNotes; onChange: (notes: TranslationNotes) => void } = $props();
 
 	const id = $props.id();
+	let text = $state(untrack(() => notes.text));
 
 	const HONORIFIC_LABELS: Record<TranslationNotes['honorifics'], string> = {
 		auto: 'Let the model decide',
@@ -70,11 +72,11 @@
 		id="{id}-text"
 		maxlength={MAX_NOTES_LENGTH}
 		placeholder="Mizuki talks like a polite club president."
-		value={notes.text}
-		oninput={(event) => onChange({ ...notes, text: event.currentTarget.value })}
+		bind:value={text}
+		oninput={() => onChange({ ...notes, text })}
 	/>
 	<Field.Description>
-		{notes.text.length}/{MAX_NOTES_LENGTH} characters. Only the local model follows these notes; Chrome's
-		translator takes no instructions.
+		{text.length}/{MAX_NOTES_LENGTH} characters. Only the local model follows these notes; Chrome's translator
+		takes no instructions.
 	</Field.Description>
 </Field.Field>

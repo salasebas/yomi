@@ -73,6 +73,21 @@ export function contextFor(
 	return { ...stored, chapter: location.chapter, recentPages: isNext ? stored.recentPages : [] };
 }
 
+/**
+ * The context without an earlier translation of these same texts. A page translated again, as
+ * after adding a glossary term, would otherwise get its old translation as a previous page, and
+ * the model copies it.
+ */
+export function withoutPage(context: SeriesContext, texts: readonly string[]): SeriesContext {
+	return {
+		...context,
+		recentPages: context.recentPages.filter(
+			(page) =>
+				page.length !== texts.length || page.some((line, index) => line.source !== texts[index])
+		)
+	};
+}
+
 export function needsRefresh(context: SeriesContext): boolean {
 	return context.summary === '' || context.pagesSinceRefresh >= REFRESH_EVERY;
 }

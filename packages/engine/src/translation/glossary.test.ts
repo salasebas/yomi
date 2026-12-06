@@ -57,6 +57,17 @@ describe('translateWithTerms', () => {
 		expect(result).toEqual(['> Tsubame SakuranoとSwallow', '> Aikawaさん']);
 	});
 
+	test('a placeholder is never matched as a term, and a target is inserted literally', async () => {
+		const { calls, translate } = translator();
+		const result = await translateWithTerms({
+			texts: ['相川は1年生'],
+			terms: [term('相川', 'A$&B'), term('1', 'one')],
+			translate
+		});
+		expect(calls).toEqual([['{1}は{2}年生']]);
+		expect(result).toEqual(['> A$&Bはone年生']);
+	});
+
 	test('translates a text again without placeholders when the translator drops one', async () => {
 		const { calls, translate } = translator(['いいの']);
 		const result = await translateWithTerms({
