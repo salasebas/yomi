@@ -2,6 +2,7 @@ import {
 	TARGET_LANGUAGES,
 	type Box,
 	type DownloadProgress,
+	type PageRegion,
 	type PipelineStage,
 	type TranslatedPage
 } from '@yomi/engine';
@@ -19,18 +20,93 @@ export function isTranslatorKind(value: unknown): value is TranslatorKind {
 	return TRANSLATORS.some((kind) => kind === value);
 }
 
-/** One image to translate. */
-export const TranslateJob = z.object({
-	imageUrl: z.url({ protocol: /^(https?|data|blob)$/ }),
+const ImageUrl = z.url({ protocol: /^(https?|data|blob)$/ });
+
+const BoxSchema = z.object({ x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number() });
+
+const HexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
+
+const Lettering = z.object({
+	area: BoxSchema,
+	rotation: z.number(),
+	ink: HexColor,
+	outline: HexColor,
+	background: HexColor.nullable(),
+	layer: z.number()
+});
+
+const RegionText = {
+	texts: z.array(BoxSchema),
+	source: z.string(),
+	translation: z.string(),
+	lettering: Lettering.optional()
+};
+
+const PageRegionSchema: z.ZodType<PageRegion> = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('bubble'), bubble: BoxSchema, ...RegionText }),
+	z.object({ kind: z.literal('free'), ...RegionText })
+]);
+
+/** The translator a job uses, and the page it works for. */
+const TranslatorChoice = {
 	pageUrl: z.url(),
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
-	localModel: z.string(),
-	/** Ignore the cached result and translate again. */
+	localModel: z.string()
+};
+
+/** Translates one image, or shows its saved translation. */
+export const TranslatePageJob = z.object({
+	kind: z.literal('translate-page'),
+	imageUrl: ImageUrl,
+	...TranslatorChoice,
+	/** Ignore the saved translation and translate again. */
 	force: z.boolean()
 });
 
-export type TranslateJob = z.infer<typeof TranslateJob>;
+/** Reads, translates and cleans an area the user drew over a bubble the detector missed. */
+export const ReadAreaJob = z.object({
+	kind: z.literal('read-area'),
+	imageUrl: ImageUrl,
+	...TranslatorChoice,
+	box: BoxSchema,
+	/** The page's regions, in reading order, as context for the translator. */
+	regions: z.array(PageRegionSchema)
+});
+
+/** Translates one text of a page again; the local model sees the rest of the page. */
+export const TranslateBubbleJob = z.object({
+	kind: z.literal('translate-bubble'),
+	...TranslatorChoice,
+	texts: z.array(z.string()),
+	translations: z.array(z.string()),
+	index: z.number().int().nonnegative()
+});
+
+/** Saves a page the user edited, so it shows with the edits on the next visit. */
+export const SavePageJob = z.object({
+	kind: z.literal('save-page'),
+	imageUrl: ImageUrl,
+	targetLanguage: z.enum(TARGET_LANGUAGES),
+	page: z.object({
+		width: z.number(),
+		height: z.number(),
+		regions: z.array(PageRegionSchema)
+	})
+});
+
+export const Job = z.discriminatedUnion('kind', [
+	TranslatePageJob,
+	ReadAreaJob,
+	TranslateBubbleJob,
+	SavePageJob
+]);
+
+export type Job = z.infer<typeof Job>;
+export type TranslatePageJob = z.infer<typeof TranslatePageJob>;
+export type ReadAreaJob = z.infer<typeof ReadAreaJob>;
+export type TranslateBubbleJob = z.infer<typeof TranslateBubbleJob>;
+export type SavePageJob = z.infer<typeof SavePageJob>;
 
 export type JobProgress =
 	| { readonly kind: 'queued' }
@@ -43,6 +119,7 @@ export type JobErrorCode =
 	| 'local-model-missing'
 	| 'webgpu-required'
 	| 'image-unreadable'
+	| 'no-text'
 	| 'failed';
 
 export interface JobError {
@@ -56,10 +133,31 @@ export interface EncodedPatch {
 	readonly png: string;
 }
 
-export interface JobResult {
-	readonly page: TranslatedPage;
-	readonly patches: readonly EncodedPatch[];
-	readonly fromCache: boolean;
+export type JobResult =
+	| {
+			readonly kind: 'translate-page';
+			readonly page: TranslatedPage;
+			/** The patches of each region, in the order of `page.regions`. */
+			readonly patches: readonly (readonly EncodedPatch[])[];
+			readonly fromCache: boolean;
+			/** Whether the user changed the saved page by hand. */
+			readonly edited: boolean;
+	  }
+	| {
+			readonly kind: 'read-area';
+			readonly region: PageRegion;
+			readonly patches: readonly EncodedPatch[];
+	  }
+	| { readonly kind: 'translate-bubble'; readonly translation: string }
+	| { readonly kind: 'save-page' };
+
+export type ResultOf<Kind extends Job['kind']> = Extract<JobResult, { kind: Kind }>;
+
+export function isResultOf<Kind extends Job['kind']>(
+	result: JobResult,
+	kind: Kind
+): result is ResultOf<Kind> {
+	return result.kind === kind;
 }
 
 /** What a job reports: any number of `progress` updates, then `done` or `failed`. */

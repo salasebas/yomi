@@ -8,6 +8,8 @@ export interface CachedPage extends TranslatedPage {
 	readonly imageUrl: string;
 	readonly target: TargetLanguage;
 	readonly savedAt: number;
+	/** Whether the user changed the page by hand. Pages saved before manual edits leave it out. */
+	readonly edited?: boolean;
 }
 
 interface YomiDatabase extends DBSchema {

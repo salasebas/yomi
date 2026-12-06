@@ -1,5 +1,5 @@
-import type { Box, TranslatedPage } from '@yomi/engine';
 import type { JobError, JobProgress } from './job';
+import type { TranslatedImage } from './translated-image.svelte';
 
 /** Icons, avatars and thumbnails are smaller than this; manga pages are not. */
 const MIN_NATURAL_SIDE = 300;
@@ -13,19 +13,10 @@ export interface Placement {
 	readonly height: number;
 }
 
-export interface DecodedPatch {
-	readonly box: Box;
-	readonly bitmap: ImageBitmap;
-}
-
 export type ImageStatus =
 	| { readonly kind: 'idle' }
 	| { readonly kind: 'working'; readonly jobId: string; readonly progress: JobProgress }
-	| {
-			readonly kind: 'done';
-			readonly page: TranslatedPage;
-			readonly patches: readonly DecodedPatch[];
-	  }
+	| { readonly kind: 'done'; readonly translation: TranslatedImage }
 	| { readonly kind: 'failed'; readonly error: JobError };
 
 export function isMangaPage(image: HTMLImageElement): boolean {

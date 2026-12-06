@@ -1,13 +1,20 @@
 import { Detector } from './detection/detector';
 import { buildRegions, type TextRegion } from './detection/regions';
+import { clampToImage, type Box } from './geometry';
 import { readPixels, type PixelSource } from './image';
 import { Inpainter, removeText, type Patch } from './inpainting/remove';
 import { detectExecutionProvider } from './gpu';
 import { DETECTOR, INPAINTER, mangaOcr } from './models';
 import { MangaOcr } from './ocr/manga-ocr';
+import type { Lettering } from './rendering/lettering';
 import type { DownloadProgress, ModelDefinition } from './storage/model-store';
 
-export type PageRegion = TextRegion & { readonly source: string; readonly translation: string };
+/** A region with its text. `lettering` is set once the user places or styles it by hand. */
+export type PageRegion = TextRegion & {
+	readonly source: string;
+	readonly translation: string;
+	readonly lettering?: Lettering;
+};
 
 export interface TranslatedPage {
 	readonly width: number;
@@ -100,23 +107,45 @@ export async function readPage(
 	return { width: image.width, height: image.height, regions: read };
 }
 
-/** Step 5: removes the source text of every region. */
+/** Step 5: removes the source text of every region. Returns the patches of each region, in order. */
 export async function cleanPage(
 	image: PixelSource,
 	regions: readonly TextRegion[],
 	models: PipelineModels,
 	onEvent: PipelineListener
-): Promise<Patch[]> {
+): Promise<Patch[][]> {
 	return timed('clean', async () => {
 		const pixels = readPixels(image, { x1: 0, y1: 0, x2: image.width, y2: image.height });
-		const patches: Patch[] = [];
+		const patches: Patch[][] = [];
 		for (const region of regions) {
+			const own: Patch[] = [];
 			for (const box of region.texts) {
-				patches.push(await removeText(image, pixels, box, () => models.getInpainter(onEvent)));
+				own.push(await removeText(image, pixels, box, () => models.getInpainter(onEvent)));
 			}
+			patches.push(own);
 		}
 		return patches;
 	});
+}
+
+/**
+ * Steps 3 and 5 for one area the user marked, such as a bubble the detector missed: reads the
+ * text inside `box` and removes it. The area becomes a region of its own.
+ */
+export async function readArea(input: {
+	image: PixelSource;
+	box: Box;
+	models: PipelineModels;
+	onEvent: PipelineListener;
+}): Promise<{ region: TextRegion & { readonly source: string }; patches: Patch[] }> {
+	const { image, models, onEvent } = input;
+	const box = clampToImage(input.box, image);
+	const ocr = await models.getOcr(onEvent);
+	onEvent({ kind: 'stage', stage: 'read' });
+	const [source = ''] = await timed('read', () => ocr.read(image, [box]));
+	const region: TextRegion = { kind: 'bubble', bubble: box, texts: [box] };
+	const [patches = []] = await cleanPage(image, [region], models, onEvent);
+	return { region: { ...region, source }, patches };
 }
 
 /** Steps 1 to 5 for one image. Translation and text removal run in parallel. */
@@ -125,7 +154,7 @@ export async function translateImage(input: {
 	models: PipelineModels;
 	translate: PageTranslate;
 	onEvent: PipelineListener;
-}): Promise<{ page: TranslatedPage; patches: Patch[] }> {
+}): Promise<{ page: TranslatedPage; patches: Patch[][] }> {
 	const { image, models, onEvent } = input;
 	const read = await readPage(image, models, onEvent);
 	onEvent({ kind: 'stage', stage: 'translate' });

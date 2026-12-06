@@ -9,7 +9,7 @@
 		"preview": "astro preview",
 		"astro": "astro",
 		"check": "astro check",
-		"test:ocr-quality": "playwright test"
+		"test:ocr-quality": "playwright test tests/ocr-quality.spec.ts"
 	},
 	"dependencies": {
 		"@astrojs/svelte": "^9.1.6",

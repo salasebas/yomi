@@ -1,10 +1,19 @@
+import { readingIndex, type Box } from '@yomi/engine';
 import { base64ToBytes } from './base64';
 import type { ReaderHost, ReaderSettings } from './host';
-import type { EncodedPatch } from './job';
-import { imageUrl, isMangaPage, PageImage, type DecodedPatch } from './page-image.svelte';
+import { isResultOf, type EncodedPatch, type Job, type ResultOf } from './job';
+import { imageUrl, isMangaPage, PageImage } from './page-image.svelte';
+import {
+	Bubble,
+	TranslatedImage,
+	type DecodedPatch,
+	type PendingEdit
+} from './translated-image.svelte';
 
 /** Jobs a tab keeps in flight while translating a site automatically. */
 const AUTO_CONCURRENCY = 2;
+/** A burst of edits, such as a color dragged across the picker, saves once. */
+const SAVE_DELAY_MS = 300;
 
 async function decodePatches(patches: readonly EncodedPatch[]): Promise<DecodedPatch[]> {
 	return Promise.all(
@@ -13,6 +22,10 @@ async function decodePatches(patches: readonly EncodedPatch[]): Promise<DecodedP
 			bitmap: await createImageBitmap(new Blob([base64ToBytes(patch.png)], { type: 'image/png' }))
 		}))
 	);
+}
+
+function messageOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /** A `blob:` URL belongs to the page's origin, so a job that runs elsewhere gets its bytes instead. */
@@ -187,12 +200,14 @@ export class Reader {
 			return;
 		}
 		if (!isCurrent()) return;
-		this.host.translate(
+		const targetLanguage = this.settings.targetLanguage;
+		this.host.run(
 			jobId,
 			{
+				kind: 'translate-page',
 				imageUrl: url,
 				pageUrl: location.href,
-				targetLanguage: this.settings.targetLanguage,
+				targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
 				force
@@ -208,12 +223,144 @@ export class Reader {
 					this.pumpAutoTranslate();
 					return;
 				}
-				void decodePatches(update.result.patches).then((patches) => {
-					if (isCurrent()) image.status = { kind: 'done', page: update.result.page, patches };
+				const result = update.result;
+				if (!isResultOf(result, 'translate-page')) {
+					image.status = {
+						kind: 'failed',
+						error: { code: 'failed', message: `Unexpected ${result.kind} result` }
+					};
+					return;
+				}
+				void Promise.all(result.patches.map(decodePatches)).then((patches) => {
+					if (isCurrent()) {
+						const bubbles = result.page.regions.map(
+							(region, index) => new Bubble(region, patches[index] ?? [])
+						);
+						image.status = {
+							kind: 'done',
+							translation: this.editable({
+								jobUrl: url,
+								targetLanguage,
+								page: result.page,
+								bubbles,
+								edited: result.edited
+							})
+						};
+					}
 					this.pumpAutoTranslate();
 				});
 			}
 		);
+	}
+
+	private editable(input: {
+		jobUrl: string;
+		targetLanguage: ReaderSettings['targetLanguage'];
+		page: { width: number; height: number };
+		bubbles: readonly Bubble[];
+		edited: boolean;
+	}): TranslatedImage {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const translation = new TranslatedImage({
+			jobUrl: input.jobUrl,
+			target: input.targetLanguage,
+			width: input.page.width,
+			height: input.page.height,
+			bubbles: input.bubbles,
+			edited: input.edited,
+			onChange: () => {
+				clearTimeout(timer);
+				timer = setTimeout(() => void this.save(translation), SAVE_DELAY_MS);
+			}
+		});
+		return translation;
+	}
+
+	private async save(translation: TranslatedImage): Promise<void> {
+		try {
+			await this.runJob({
+				kind: 'save-page',
+				imageUrl: translation.jobUrl,
+				targetLanguage: translation.target,
+				page: { ...translation.page, regions: [...translation.page.regions] }
+			});
+		} catch (error) {
+			translation.error = `Could not save your edits: ${messageOf(error)}`;
+		}
+	}
+
+	/** Translates one bubble again; the local model sees the rest of the page. */
+	async translateBubble(translation: TranslatedImage, bubble: Bubble): Promise<void> {
+		const regions = translation.page.regions;
+		await this.edit(translation, { kind: 'translate-bubble', bubbleId: bubble.id }, async () => {
+			const result = await this.runJob({
+				kind: 'translate-bubble',
+				...this.translatorChoice(translation),
+				texts: regions.map((region) => region.source),
+				translations: regions.map((region) => region.translation),
+				index: translation.bubbles.indexOf(bubble)
+			});
+			if (translation.bubbles.includes(bubble))
+				translation.update(bubble, { translation: result.translation });
+		});
+	}
+
+	/** Reads, translates and cleans `box`, in image pixels, as a new bubble. */
+	async readArea(image: PageImage, translation: TranslatedImage, box: Box): Promise<void> {
+		await this.edit(translation, { kind: 'read-area', box }, async () => {
+			const result = await this.runJob({
+				kind: 'read-area',
+				imageUrl: translation.jobUrl,
+				...this.translatorChoice(translation),
+				box,
+				regions: [...translation.page.regions]
+			});
+			const patches = await decodePatches(result.patches);
+			if (image.status.kind === 'done' && image.status.translation === translation)
+				translation.insert(
+					new Bubble(result.region, patches),
+					readingIndex(translation.page.regions, result.region)
+				);
+		});
+	}
+
+	private async edit(
+		translation: TranslatedImage,
+		pending: PendingEdit,
+		run: () => Promise<void>
+	): Promise<void> {
+		if (translation.pending) return;
+		translation.pending = pending;
+		translation.error = undefined;
+		try {
+			await run();
+		} catch (error) {
+			translation.error = messageOf(error);
+		} finally {
+			translation.pending = undefined;
+		}
+	}
+
+	/** The current translator, into the language `translation` was translated into. */
+	private translatorChoice(translation: TranslatedImage) {
+		return {
+			pageUrl: location.href,
+			targetLanguage: translation.target,
+			translator: this.settings.translator,
+			localModel: this.settings.localModel
+		};
+	}
+
+	/** Runs a job that reports no progress, and resolves with its result. */
+	private runJob<Kind extends Job['kind']>(job: Job & { kind: Kind }): Promise<ResultOf<Kind>> {
+		return new Promise((resolve, reject) => {
+			this.host.run(crypto.randomUUID(), job, (update) => {
+				if (update.kind === 'progress') return;
+				if (update.kind === 'failed') reject(new Error(update.error.message));
+				else if (isResultOf(update.result, job.kind)) resolve(update.result);
+				else reject(new Error(`Unexpected ${update.result.kind} result`));
+			});
+		});
 	}
 
 	private startAutoTranslate(): void {

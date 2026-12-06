@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { Box } from '../geometry';
 import { tiles } from './tiles';
-import { buildRegions, sortReadingOrder, suppressDuplicates, type Detection } from './regions';
+import {
+	buildRegions,
+	readingIndex,
+	sortReadingOrder,
+	suppressDuplicates,
+	type Detection,
+	type TextRegion
+} from './regions';
 
 const box = (x1: number, y1: number, x2: number, y2: number): Box => ({ x1, y1, x2, y2 });
 
@@ -77,5 +84,22 @@ describe('tiles', () => {
 			const next = parts[index + 1];
 			if (next) expect(next.y1).toBeLessThan(part.y2);
 		}
+	});
+});
+
+describe('readingIndex', () => {
+	const free = (x1: number, y1: number): TextRegion => ({
+		kind: 'free',
+		texts: [box(x1, y1, x1 + 100, y1 + 100)]
+	});
+
+	test('places a drawn region where a reader meets it: right to left, then down', () => {
+		const regions = [free(400, 0), free(0, 0), free(400, 300), free(0, 300)];
+		const drawn = {
+			kind: 'bubble',
+			bubble: box(200, 300, 300, 400),
+			texts: [box(200, 300, 300, 400)]
+		} as const;
+		expect(readingIndex(regions, drawn)).toBe(3);
 	});
 });

@@ -60,7 +60,7 @@ self.onmessage = ({ data }: MessageEvent<TranslationRequest>) => {
 			(result) => report({ kind: 'done', result }),
 			(error: unknown) => {
 				if (controller.signal.aborted) return;
-				console.error('Yomi job failed', { imageUrl: job.imageUrl, error });
+				console.error('Yomi job failed', { kind: job.kind, error });
 				report({ kind: 'failed', error: toJobError(error) });
 			}
 		)

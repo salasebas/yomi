@@ -31,7 +31,16 @@
 			title: 'Settings and a model manager',
 			detail: 'Downloads that resume, and one place to clear them.'
 		},
-		{ issue: 13, title: 'Faster pages', detail: 'Text read 9 times faster, with a cached decoder.' }
+		{
+			issue: 13,
+			title: 'Faster pages',
+			detail: 'Text read 9 times faster, with a cached decoder.'
+		},
+		{
+			issue: 18,
+			title: 'Fix a bubble by hand',
+			detail: 'Edit a line, add a missed bubble, remove a wrong one.'
+		}
 	];
 
 	const next: readonly Entry[] = [
@@ -67,11 +76,6 @@
 			issue: 17,
 			title: 'Translate any area',
 			detail: 'For readers that draw on a canvas or block the image.'
-		},
-		{
-			issue: 18,
-			title: 'Fix a bubble by hand',
-			detail: 'Edit a line, add a missed bubble, remove a wrong one.'
 		},
 		{
 			issue: 19,

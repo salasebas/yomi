@@ -54,8 +54,9 @@
 					some do not.
 				</p>
 				<p>
-					Fixing a bubble by hand (<a href={issue(18)}>#18</a>), your own glossary (<a
-						href={issue(19)}>#19</a
+					When a line is wrong, fix it by hand: <strong>Edit bubbles</strong> lets you retype it,
+					read a bubble Yomi missed, or remove a wrong one. Your own glossary (<a href={issue(19)}
+						>#19</a
 					>) and larger models through your own API key (<a href={issue(6)}>#6</a>) are on the way.
 				</p>
 			</Accordion.Content>
