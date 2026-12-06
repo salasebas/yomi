@@ -45,6 +45,14 @@ bun run playwright install chromium
 bun run playwright test tests/popup.spec.ts --output=.output/test-results
 ```
 
+## Test manual edits
+
+With the same server and build, run this check after changing how the reader edits a translation or how the offscreen document saves it. It edits a translated page, reloads it and expects the edits back. Chromium for Testing cannot download Chrome's language packs, so the test gives the offscreen document a stand-in translator. The run downloads the models.
+
+```sh
+bun run playwright test tests/manual-edits.spec.ts --output=.output/test-results
+```
+
 ## Capture the store images
 
 The Chrome Web Store screenshots and the small promo tile in `store-assets/` come from the built extension. Capture them again when the buttons over images, the settings, or the promo tile change. The run needs WebGPU, so it runs only on a machine with a GPU, not in CI.

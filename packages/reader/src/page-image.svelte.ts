@@ -1,5 +1,6 @@
 import type { Box, TargetLanguage, TranslatedPage } from '@yomi/engine';
-import type { EncodedPatch, JobError, JobProgress } from './job';
+import type { JobError, JobProgress } from './job';
+import type { TranslatedImage } from './translated-image.svelte';
 
 /** Icons, avatars and thumbnails are smaller than this; manga pages are not. */
 const MIN_NATURAL_SIDE = 300;
@@ -45,16 +46,12 @@ export type ImageStatus =
 			/** The bubbles translated so far, until the whole page is; `undefined` before the first. */
 			readonly drawing: Drawing | undefined;
 	  }
-	| ({
-			readonly kind: 'done';
-			/** The patches as the job sent them, to draw the image again at full resolution. */
-			readonly encodedPatches: readonly EncodedPatch[];
-	  } & Drawing)
+	| { readonly kind: 'done'; readonly translation: TranslatedImage }
 	| { readonly kind: 'failed'; readonly error: JobError };
 
 /** The translation to draw: whole once the job ends, the bubbles so far while it works. */
 export function drawingOf(status: ImageStatus): Drawing | undefined {
-	if (status.kind === 'done') return status;
+	if (status.kind === 'done') return status.translation;
 	return status.kind === 'working' ? status.drawing : undefined;
 }
 
@@ -261,6 +258,8 @@ export class PageImage {
 	status = $state.raw<ImageStatus>({ kind: 'idle' });
 	download = $state.raw<DownloadStatus>({ kind: 'idle' });
 	showOriginal = $state(false);
+	/** The user asked to translate again an image they edited, and has not said whether to discard the edits. */
+	confirmingDiscard = $state(false);
 
 	/** The width the image's pixels were last drawn at. A viewer that shows one page at a time gives the others none. */
 	shownWidth = 0;

@@ -27,23 +27,105 @@ export function isTranslatorKind(value: unknown): value is TranslatorKind {
 
 const ImageUrl = z.url({ protocol: /^(https?|data|blob)$/ });
 
-/** One image to translate. */
-export const TranslateJob = z.object({
+const BoxSchema = z.object({ x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number() });
+
+const HexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
+
+const RegionText = {
+	texts: z.array(BoxSchema).readonly(),
+	source: z.string(),
+	translation: z.string(),
+	lettering: z
+		.object({
+			area: BoxSchema,
+			rotation: z.number(),
+			ink: HexColor,
+			outline: HexColor,
+			background: HexColor.nullable(),
+			layer: z.number()
+		})
+		.optional()
+};
+
+const PageRegionSchema: z.ZodType<PageRegion> = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('bubble'), bubble: BoxSchema, ...RegionText }),
+	z.object({ kind: z.literal('free'), ...RegionText })
+]);
+
+const PageSchema = z.object({
+	width: z.int().positive(),
+	height: z.int().positive(),
+	regions: z.array(PageRegionSchema).readonly()
+});
+
+/** The image a job works on, and what its saved translation is filed under. */
+const PageSource = z.object({
 	imageUrl: ImageUrl,
 	pageUrl: z.url(),
 	pageTitle: z.string(),
 	targetLanguage: z.enum(TARGET_LANGUAGES),
+	/** Translate only the text inside speech bubbles. */
+	bubblesOnly: z.boolean()
+});
+
+export type PageSource = z.infer<typeof PageSource>;
+
+/** The translator a job uses, and how the user wants it to translate. */
+const TranslatorSettings = z.object({
 	translator: z.enum(TRANSLATORS),
 	localModel: z.string(),
-	notes: TranslationNotes,
-	/** Translate only the text inside speech bubbles. */
-	bubblesOnly: z.boolean(),
+	notes: TranslationNotes
+});
+
+/** Translates one image, or shows its saved translation. */
+export const TranslatePageJob = z.object({
+	kind: z.literal('translate-page'),
+	...PageSource.shape,
+	...TranslatorSettings.shape,
 	/** Saved pages older than this are deleted before the job looks for its own. */
 	resultLifetime: z.enum(RESULT_LIFETIMES),
 	cache: z.enum(['read', 'refresh', 'off'])
 });
 
-export type TranslateJob = z.infer<typeof TranslateJob>;
+/** Reads, translates and cleans an area the user drew over text the detector missed. */
+export const ReadAreaJob = z.object({
+	kind: z.literal('read-area'),
+	...PageSource.pick({ imageUrl: true, pageUrl: true, targetLanguage: true }).shape,
+	...TranslatorSettings.shape,
+	box: BoxSchema,
+	/** The page's regions, in reading order, as context for the translator. */
+	regions: z.array(PageRegionSchema).readonly()
+});
+
+/** Translates one text of a page again, with the rest of the page as context. */
+export const TranslateBubbleJob = z.object({
+	kind: z.literal('translate-bubble'),
+	...PageSource.pick({ pageUrl: true, targetLanguage: true }).shape,
+	...TranslatorSettings.shape,
+	texts: z.array(z.string()),
+	translations: z.array(z.string()),
+	index: z.int().nonnegative()
+});
+
+/** Saves a page the user edited, so the next visit shows it with the edits. */
+export const SavePageJob = z.object({
+	kind: z.literal('save-page'),
+	...PageSource.shape,
+	page: PageSchema
+});
+
+export const Job = z.discriminatedUnion('kind', [
+	TranslatePageJob,
+	ReadAreaJob,
+	TranslateBubbleJob,
+	SavePageJob
+]);
+
+export type Job = z.infer<typeof Job>;
+export type TranslatePageJob = z.infer<typeof TranslatePageJob>;
+export type ReadAreaJob = z.infer<typeof ReadAreaJob>;
+export type TranslateBubbleJob = z.infer<typeof TranslateBubbleJob>;
+export type SavePageJob = z.infer<typeof SavePageJob>;
 
 export type JobProgress =
 	| { readonly kind: 'queued' }
@@ -58,6 +140,7 @@ export type JobErrorCode =
 	| 'webgpu-required'
 	| 'api-translator-setup'
 	| 'image-unreadable'
+	| 'no-text'
 	| 'failed';
 
 export interface JobError {
@@ -82,32 +165,10 @@ export interface EncodedBubble {
 	readonly patches: readonly EncodedPatch[];
 }
 
-const BoxSchema = z.object({ x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number() });
-
-const PageRegionSchema: z.ZodType<PageRegion> = z.discriminatedUnion('kind', [
-	z.object({
-		kind: z.literal('bubble'),
-		bubble: BoxSchema,
-		texts: z.array(BoxSchema).readonly(),
-		source: z.string(),
-		translation: z.string()
-	}),
-	z.object({
-		kind: z.literal('free'),
-		texts: z.array(BoxSchema).readonly(),
-		source: z.string(),
-		translation: z.string()
-	})
-]);
-
 /** A translated image to draw at its full resolution, exactly as the overlay shows it. */
 export const ComposeRequest = z.object({
 	imageUrl: ImageUrl,
-	page: z.object({
-		width: z.int().positive(),
-		height: z.int().positive(),
-		regions: z.array(PageRegionSchema).readonly()
-	}),
+	page: PageSchema,
 	patches: z.array(z.object({ box: BoxSchema, png: z.base64() })).readonly(),
 	lettering: LetteringPreferences,
 	targetLanguage: z.enum(TARGET_LANGUAGES),
@@ -117,10 +178,31 @@ export const ComposeRequest = z.object({
 
 export type ComposeRequest = z.infer<typeof ComposeRequest>;
 
-export interface JobResult {
-	readonly page: TranslatedPage;
-	readonly patches: readonly EncodedPatch[];
-	readonly fromCache: boolean;
+export type JobResult =
+	| {
+			readonly kind: 'translate-page';
+			readonly page: TranslatedPage;
+			/** The patches of each region, in the order of `page.regions`. */
+			readonly patches: readonly (readonly EncodedPatch[])[];
+			readonly fromCache: boolean;
+			/** Whether the user changed the saved page by hand. */
+			readonly edited: boolean;
+	  }
+	| {
+			readonly kind: 'read-area';
+			readonly region: PageRegion;
+			readonly patches: readonly EncodedPatch[];
+	  }
+	| { readonly kind: 'translate-bubble'; readonly translation: string }
+	| { readonly kind: 'save-page' };
+
+export type ResultOf<Kind extends Job['kind']> = Extract<JobResult, { kind: Kind }>;
+
+export function isResultOf<Kind extends Job['kind']>(
+	result: JobResult,
+	kind: Kind
+): result is ResultOf<Kind> {
+	return result.kind === kind;
 }
 
 /** What a job reports while it runs. A region can come again in a later `bubble` when the translator retries. */

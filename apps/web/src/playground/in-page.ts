@@ -15,8 +15,8 @@ import {
 import {
 	isFinal,
 	type ComposeRequest,
+	type Job,
 	type JobUpdate,
-	type TranslateJob,
 	type TranslatorKind
 } from '@yomi/reader/job';
 import { mount, unmount } from 'svelte';
@@ -136,7 +136,7 @@ class InPageHost implements ReaderHost {
 		return () => void unmount(form);
 	}
 
-	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void {
+	run(jobId: string, job: Job, listener: (update: JobUpdate) => void): void {
 		this.jobs.set(jobId, listener);
 		listener({ kind: 'progress', progress: { kind: 'queued' } });
 		try {

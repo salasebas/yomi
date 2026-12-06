@@ -98,7 +98,7 @@ The test starts the dev server, or reuses one on port 4321. Its profile under `n
 
 ## Check the reader
 
-Run this check after any change to how the reader shows a translation. It opens the playground, replaces the worker that translates with a stand-in that needs no model, and presses the shortcuts while a translation is still arriving. It also checks that a download asks for the chosen lettering, in the page's own language and at the size it shows on screen. Shortcuts that Chrome assigns to the extension are covered by `apps/extension/tests/popup.spec.ts`.
+Run this check after any change to how the reader shows a translation. It opens the playground, replaces the worker that translates with a stand-in that needs no model, and presses the shortcuts while a translation is still arriving. It also checks that a download asks for the chosen lettering, in the page's own language and at the size it shows on screen, and that edits made by hand reach the saved page and the download and are discarded only when the user agrees. Shortcuts that Chrome assigns to the extension are covered by `apps/extension/tests/popup.spec.ts`.
 
 From `apps/web`, run the Playwright test.
 
@@ -106,6 +106,19 @@ From `apps/web`, run the Playwright test.
 bunx playwright install chromium
 bun run test:reader
 ```
+
+## Check manual edits
+
+Run this check after any change to editing a translated page. It translates a playground page with a stand-in for Chrome's translator, edits it by hand, and checks that the next visit shows the edits.
+
+From `apps/web`, run the Playwright test.
+
+```sh
+bunx playwright install chromium
+bun run test:manual-edits
+```
+
+The test starts the dev server, or reuses one on port 4321. It hides WebGPU, so the models run on the WASM path. Each run downloads the models, about 193 MB.
 
 ## Check glossary placeholders
 

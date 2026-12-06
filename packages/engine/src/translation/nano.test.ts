@@ -51,7 +51,7 @@ afterEach(async () => {
 
 test('a valid page follows bubble numbers even when the model writes them out of order', async () => {
 	const destroyed = install(async () => '{"2":"Hasta luego","1":"Hola"}');
-	const translate = await prepareNano(page, 'es');
+	const { page: translate } = await prepareNano(page, 'es');
 	expect(await translate(texts, partial)).toEqual(['Hola', 'Hasta luego']);
 	expect(destroyed()).toBe(true);
 });
@@ -64,16 +64,16 @@ test('Nano sees only the two latest pages of the current series in the target la
 		return JSON.stringify({ '1': answers.shift() });
 	});
 	for (const line of ['一', '二', '三']) {
-		const translate = await prepareNano(page, 'es');
+		const { page: translate } = await prepareNano(page, 'es');
 		await translate([line], partial);
 	}
-	const english = await prepareNano(page, 'en');
+	const { page: english } = await prepareNano(page, 'en');
 	await english(['三'], partial);
-	const other = await prepareNano('https://reader.example/manga/hiroya/1', 'es');
+	const { page: other } = await prepareNano('https://reader.example/manga/hiroya/1', 'es');
 	await other(['五'], partial);
-	const privatePage = await prepareNano(page, 'es', undefined, true);
+	const { page: privatePage } = await prepareNano(page, 'es', undefined, true);
 	await privatePage(['六'], partial);
-	const next = await prepareNano(page, 'es');
+	const { page: next } = await prepareNano(page, 'es');
 	await next(['四'], partial);
 	expect(prompts[3]).not.toContain('Tercera');
 	expect(prompts[4]).not.toContain('Tercera');
@@ -82,12 +82,25 @@ test('Nano sees only the two latest pages of the current series in the target la
 	expect(prompts[6]).not.toMatch(/Primera|English|Otro manga|Privada/);
 });
 
+test('Nano translates one bubble with the rest of the page as context', async () => {
+	let prompt = '';
+	install(async (input) => {
+		prompt = input;
+		return '{"1":"Nos vemos"}';
+	});
+	const { bubble } = await prepareNano(page, 'es');
+	expect(await bubble({ texts, translations: ['Hola', 'Chau'], index: 1 })).toBe('Nos vemos');
+	expect(prompt).toContain('こんにちは → Hola');
+	expect(prompt).toContain('1. またね');
+	expect(prompt).not.toContain('Chau');
+});
+
 test.each(['{"1":"Hola"}', '{"1":"Hola","2":"またね"}', '{"1":"Hola","2":"Hasta luego, niño/a"}'])(
 	'Chrome replaces the entire rejected page %s',
 	async (raw) => {
 		const destroyed = install(async () => raw);
 		installPack();
-		const translate = await prepareNano(page, 'es');
+		const { page: translate } = await prepareNano(page, 'es');
 		expect(await translate(texts, partial)).toEqual(['Buenas', 'Adiós']);
 		expect(destroyed()).toBe(true);
 	}
@@ -108,7 +121,7 @@ test('the pack replaces a whole page detected as English on a Spanish job', asyn
 		}
 	});
 	installPack();
-	const translate = await prepareNano(page, 'es');
+	const { page: translate } = await prepareNano(page, 'es');
 	expect(
 		await translate(
 			['難しいことはわかっています', 'でもどうしても姉にお化粧をしてあげたくて'],
@@ -132,7 +145,7 @@ test('cancelling a pending prompt releases the model without starting the fallba
 			})
 		);
 	});
-	const translate = await prepareNano(page, 'es', controller.signal);
+	const { page: translate } = await prepareNano(page, 'es', controller.signal);
 	const answer = translate(texts, partial);
 	await started.promise;
 	controller.abort();

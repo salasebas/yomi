@@ -33,7 +33,7 @@ export interface PagePrompt {
 	readonly schema: string;
 	/**
 	 * The answer's shape without `minLength`, which OpenAI's strict structured outputs reject.
-	 * `parsePageAnswer` rejects an empty translation either way.
+	 * The answer's parser rejects an empty translation either way.
 	 */
 	readonly apiOutput: z.ZodType;
 	/**
@@ -97,16 +97,35 @@ function contextBlock(context: SeriesContext, terms: readonly GlossaryTerm[]): s
 	return parts.join('\n\n');
 }
 
+/**
+ * Opens with what changes least: the instructions, the reader's notes, then the reader's terms
+ * that appear on the page, sorted. It stays the same up to the series context while those terms
+ * and notes do not change.
+ */
+function systemPrompt(input: {
+	task: string;
+	target: TargetLanguage;
+	context: SeriesContext;
+	terms: readonly GlossaryTerm[];
+	notes: TranslationNotes;
+}): string {
+	return [
+		`You translate Japanese manga into ${LANGUAGE_NAMES[input.target]}.`,
+		input.task,
+		notesBlock(input.notes),
+		termsBlock(input.terms),
+		contextBlock(input.context, input.terms)
+	]
+		.filter(Boolean)
+		.join('\n\n');
+}
+
 /** Room for the refreshed summary and a full glossary. */
 const CONTEXT_TOKENS = 1024;
 
 /**
  * One request per page: the numbered texts in reading order, the series context, and a JSON
  * schema for the answer. `refresh` also asks for a new summary and glossary.
- *
- * The system prompt opens with what changes least: the instructions, the reader's notes, then
- * the reader's terms that appear on the page, sorted. It stays the same up to the series context
- * while those terms and notes do not change.
  */
 export function buildPagePrompt(input: {
 	texts: readonly string[];
@@ -116,19 +135,14 @@ export function buildPagePrompt(input: {
 	terms: readonly GlossaryTerm[];
 	notes: TranslationNotes;
 }): PagePrompt {
-	const language = LANGUAGE_NAMES[input.target];
-	const system = [
-		`You translate Japanese manga into ${language}.`,
-		'You receive the numbered texts of one page in reading order. Translate every text into natural, ' +
-			`spoken ${language} that fits a speech bubble. Keep the tone of each character, sound ` +
+	const system = systemPrompt({
+		...input,
+		task:
+			'You receive the numbered texts of one page in reading order. Translate every text into natural, ' +
+			`spoken ${LANGUAGE_NAMES[input.target]} that fits a speech bubble. Keep the tone of each character, sound ` +
 			'effects as sound effects, and names consistent with the glossary. Answer with JSON only: ' +
-			'`translations` maps the number of every text to its translation.',
-		notesBlock(input.notes),
-		termsBlock(input.terms),
-		contextBlock(input.context, input.terms)
-	]
-		.filter(Boolean)
-		.join('\n\n');
+			'`translations` maps the number of every text to its translation.'
+	});
 	const user = [
 		input.texts.map((text, index) => `${index + 1}. ${text}`).join('\n'),
 		input.refresh
@@ -214,6 +228,14 @@ export class PageAnswerStream {
 	}
 }
 
+function parseJsonAnswer(raw: string): unknown {
+	try {
+		return JSON.parse(raw.replace(LEADING_REASONING, ''));
+	} catch {
+		throw new TranslationFormatError('The model did not answer with JSON');
+	}
+}
+
 /** Parses the model's answer to `texts`; every text must come back exactly once. */
 export function parsePageAnswer(
 	raw: string,
@@ -221,13 +243,7 @@ export function parsePageAnswer(
 	refresh: boolean,
 	terms: readonly GlossaryTerm[] = []
 ): PageAnswer {
-	let json: unknown;
-	try {
-		json = JSON.parse(raw.replace(LEADING_REASONING, ''));
-	} catch {
-		throw new TranslationFormatError('The model did not answer with JSON');
-	}
-	return validatePageAnswer(json, texts, refresh, terms);
+	return validatePageAnswer(parseJsonAnswer(raw), texts, refresh, terms);
 }
 
 export function validatePageAnswer(
@@ -268,6 +284,62 @@ export function validatePageAnswer(
 	};
 }
 
+const BubbleOutput = z.object({ translation: z.string().min(1) });
+
+/**
+ * One request for text `index` of a page: every text of the page, the others with their current
+ * translations, so names and tone match the rest of the page. The text to translate comes without
+ * its current translation, which the model would copy.
+ */
+export function buildBubblePrompt(input: {
+	texts: readonly string[];
+	translations: readonly string[];
+	index: number;
+	target: TargetLanguage;
+	context: SeriesContext;
+	terms: readonly GlossaryTerm[];
+	notes: TranslationNotes;
+}): PagePrompt {
+	const system = systemPrompt({
+		...input,
+		task:
+			'You receive the numbered texts of one page in reading order, with the translations they have ' +
+			'so far. Translate only the text you are asked for into natural, spoken ' +
+			`${LANGUAGE_NAMES[input.target]} that fits a speech bubble and the rest of the page. Keep the ` +
+			'tone of its character, and names consistent with the glossary. Answer with JSON only: ' +
+			'`translation` is the translation of that text.'
+	});
+	const lines = input.texts.map((text, index) => {
+		const translation = index === input.index ? '' : input.translations[index];
+		return `${index + 1}. ${text}${translation ? ` → ${translation}` : ''}`;
+	});
+	return {
+		system,
+		user: `${lines.join('\n')}\n\nTranslate text ${input.index + 1}.`,
+		schema: JSON.stringify(z.toJSONSchema(BubbleOutput)),
+		apiOutput: z.object({ translation: z.string() }),
+		maxTokens: 80 + 4 * (input.texts[input.index] ?? '').length
+	};
+}
+
+/** Parses the model's answer to `buildBubblePrompt` for the text `source`. */
+export function parseBubbleAnswer(
+	raw: string,
+	source: string,
+	terms: readonly GlossaryTerm[] = []
+): string {
+	const parsed = BubbleOutput.safeParse(parseJsonAnswer(raw));
+	if (!parsed.success) {
+		throw new TranslationFormatError(`Unexpected answer: ${parsed.error.message}`);
+	}
+	const translation = parsed.data.translation.trim();
+	if (!translation) throw new TranslationFormatError('The model left the text out');
+	if (isRunaway(translation, source, terms)) {
+		throw new TranslationFormatError('The translation ran away');
+	}
+	return translation;
+}
+
 /** The texts of one page to translate, with what the translator knows about the series. */
 export interface PageRequest {
 	readonly texts: readonly string[];
@@ -286,33 +358,47 @@ export interface LocalInstructions {
 	readonly notes?: TranslationNotes;
 }
 
-/** A translator that answers a whole page in one request. */
+/** Text `index` of a page to translate again, with the page's other texts and translations. */
+export interface BubbleRequest {
+	readonly texts: readonly string[];
+	readonly translations: readonly string[];
+	readonly index: number;
+	readonly target: TargetLanguage;
+	readonly context: SeriesContext;
+}
+
+/** A translator that answers a whole page, or one text of it, in one request. */
 export interface PageTranslator {
 	translatePage(request: PageRequest): Promise<PageAnswer>;
+	translateBubble(request: BubbleRequest): Promise<string>;
 }
 
 /**
- * Asks for the answer to a page, and asks once more when the answer fails its check. `ask` sends
- * the prompt, writes each piece of the answer to `stream` as it arrives, and returns the whole
- * answer with why the model stopped, such as `length` when it ran out of tokens.
+ * Sends the prompt, writes each piece of the answer to `stream` as it arrives, and returns the
+ * whole answer with why the model stopped, such as `length` when it ran out of tokens.
  */
-export async function answerPage(
-	request: PageRequest,
-	ask: (input: {
-		prompt: PagePrompt;
-		stream: PageAnswerStream;
-		attempt: number;
-	}) => Promise<{ answer: string; finishReason: string | null | undefined }>,
-	{ terms = [], notes = NO_NOTES }: LocalInstructions = {}
-): Promise<PageAnswer> {
-	const refresh = needsRefresh(request.context);
-	const prompt = buildPagePrompt({ ...request, terms, notes, refresh });
+export type AskModel = (input: {
+	prompt: PagePrompt;
+	stream: Pick<PageAnswerStream, 'write'>;
+	attempt: number;
+}) => Promise<{ answer: string; finishReason: string | null | undefined }>;
+
+/** Asks for an answer, and asks once more when the answer fails its check. */
+async function checkedAnswer<T>(input: {
+	prompt: PagePrompt;
+	ask: AskModel;
+	openStream: () => Pick<PageAnswerStream, 'write'>;
+	parse: (answer: string) => T;
+}): Promise<T> {
 	let lastError: unknown;
 	for (let attempt = 0; attempt < 2; attempt++) {
-		const stream = new PageAnswerStream(request.texts, request.onTranslation, terms);
-		const { answer, finishReason } = await ask({ prompt, stream, attempt });
+		const { answer, finishReason } = await input.ask({
+			prompt: input.prompt,
+			stream: input.openStream(),
+			attempt
+		});
 		try {
-			return parsePageAnswer(answer, request.texts, refresh, terms);
+			return input.parse(answer);
 		} catch (error) {
 			if (!(error instanceof TranslationFormatError)) throw error;
 			console.warn('Yomi: unexpected answer from the translator', {
@@ -325,4 +411,31 @@ export async function answerPage(
 		}
 	}
 	throw lastError;
+}
+
+export function answerPage(
+	request: PageRequest,
+	ask: AskModel,
+	{ terms = [], notes = NO_NOTES }: LocalInstructions = {}
+): Promise<PageAnswer> {
+	const refresh = needsRefresh(request.context);
+	return checkedAnswer({
+		prompt: buildPagePrompt({ ...request, terms, notes, refresh }),
+		ask,
+		openStream: () => new PageAnswerStream(request.texts, request.onTranslation, terms),
+		parse: (answer) => parsePageAnswer(answer, request.texts, refresh, terms)
+	});
+}
+
+export function answerBubble(
+	request: BubbleRequest,
+	ask: AskModel,
+	{ terms = [], notes = NO_NOTES }: LocalInstructions = {}
+): Promise<string> {
+	return checkedAnswer({
+		prompt: buildBubblePrompt({ ...request, terms, notes }),
+		ask,
+		openStream: () => ({ write() {} }),
+		parse: (answer) => parseBubbleAnswer(answer, request.texts[request.index] ?? '', terms)
+	});
 }

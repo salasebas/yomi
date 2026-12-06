@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PageTranslate } from '../pipeline';
+import type { TextTranslator } from '../pipeline';
 import { getSeriesContext, putSeriesContext } from '../storage/database';
 import type { TargetLanguage } from './languages';
 import type { PageTranslator } from './page-prompt';
@@ -92,6 +92,19 @@ export function withoutPage(context: SeriesContext, texts: readonly string[]): S
 	};
 }
 
+/**
+ * The context without earlier translations of these texts, for translating one of them again. The
+ * page can have changed since, so its lines leave the recent pages one by one.
+ */
+function withoutLines(context: SeriesContext, texts: readonly string[]): SeriesContext {
+	return {
+		...context,
+		recentPages: context.recentPages
+			.map((page) => page.filter((line) => !texts.includes(line.source)))
+			.filter((page) => page.length > 0)
+	};
+}
+
 export function needsRefresh(context: SeriesContext): boolean {
 	return context.summary === '' || context.pagesSinceRefresh >= REFRESH_EVERY;
 }
@@ -126,15 +139,19 @@ export function nanoSeriesKey(series: string, target: TargetLanguage): string {
 	return `nano:${target}:${series}`;
 }
 
-/** Translates each page with the series context, and records the page in it afterwards. */
+/**
+ * Translates each page with the series context, and records the page in it afterwards. One text
+ * translated again gets the same context and records nothing.
+ */
 export function withSeriesContext(
 	location: SeriesLocation,
 	target: TargetLanguage,
 	translator: PageTranslator,
 	incognito: boolean
-): PageTranslate {
-	return async (texts, onTranslation) => {
-		const context = contextFor(await getSeriesContext(location.series), location);
+): TextTranslator {
+	const readContext = async () => contextFor(await getSeriesContext(location.series), location);
+	const page: TextTranslator['page'] = async (texts, onTranslation) => {
+		const context = await readContext();
 		const answer = await translator.translatePage({
 			texts,
 			target,
@@ -151,5 +168,14 @@ export function withSeriesContext(
 				savedAt: Date.now()
 			});
 		return answer.translations;
+	};
+	return {
+		page,
+		bubble: async (input) =>
+			translator.translateBubble({
+				...input,
+				target,
+				context: withoutLines(await readContext(), input.texts)
+			})
 	};
 }

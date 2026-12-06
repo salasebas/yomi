@@ -1,5 +1,5 @@
 export type { Box, Size } from './geometry';
-export type { DetectionKind, TextRegion } from './detection/regions';
+export { readingIndex, type DetectionKind, type TextRegion } from './detection/regions';
 export type { Patch } from './inpainting/remove';
 export {
 	ALL_MODELS,
@@ -15,18 +15,22 @@ export { useOnnxRuntimeFiles } from './onnx';
 export {
 	cleanPage,
 	PipelineModels,
+	readArea,
 	readPage,
 	translateImage,
+	type BubbleTranslate,
 	type PageRegion,
 	type PageTranslate,
 	type PipelineEvent,
 	type PipelineListener,
 	type PipelineStage,
 	type ReadPage,
+	type TextTranslator,
 	type TranslatedBubble,
 	type TranslatedPage
 } from './pipeline';
 export { drawLayout, layoutPage, type LetteringStyle } from './rendering/draw';
+export { letteringOf, type HexColor, type Lettering } from './rendering/lettering';
 export {
 	clearCachedPages,
 	clearSeriesContexts,
@@ -40,6 +44,7 @@ export {
 	indexedDbBytes,
 	listGlossaryTerms,
 	putCachedPage,
+	putEditedPage,
 	putGlossaryTerms,
 	putSeriesContext,
 	watchGlossary,

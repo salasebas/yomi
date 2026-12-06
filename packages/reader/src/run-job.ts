@@ -19,6 +19,9 @@ import {
 	PipelineModels,
 	prepareNano,
 	putCachedPage,
+	putEditedPage,
+	readArea,
+	readingIndex,
 	termsForPage,
 	translateWithTerms,
 	translateImage,
@@ -28,19 +31,24 @@ import {
 	type ApiConnection,
 	type LocalModel,
 	type ModelLibrary,
-	type PageTranslate,
 	type PageTranslator,
-	type Patch
+	type Patch,
+	type TextTranslator
 } from '@yomi/engine';
 import { bytesToBase64 } from './base64';
 import type {
 	EncodedPatch,
+	Job,
 	JobError,
 	JobErrorCode,
 	JobProgress,
 	JobReport,
 	JobResult,
-	TranslateJob
+	ReadAreaJob,
+	ResultOf,
+	SavePageJob,
+	TranslateBubbleJob,
+	TranslatePageJob
 } from './job';
 
 export class JobFailure extends Error {
@@ -67,6 +75,9 @@ export function toJobError(error: unknown): JobError {
 
 type Report = (report: JobReport) => void;
 type ReportProgress = (progress: JobProgress) => void;
+
+/** A job that translates, and so needs a translator. */
+type TranslatingJob = Exclude<Job, SavePageJob>;
 
 export interface RunOptions {
 	/** Drops the job if it aborts before its turn. */
@@ -108,6 +119,13 @@ export async function fetchImage(url: string): Promise<ImageBitmap> {
 	}
 }
 
+function encodePatches(
+	patches: readonly Patch[],
+	encode: (patch: Patch) => Promise<EncodedPatch> = encodePatch
+): Promise<EncodedPatch[]> {
+	return Promise.all(patches.map((patch) => encode(patch)));
+}
+
 async function encodePatch(patch: Patch): Promise<EncodedPatch> {
 	const canvas = new OffscreenCanvas(patch.pixels.width, patch.pixels.height);
 	const context = canvas.getContext('2d');
@@ -138,7 +156,7 @@ async function withImage<T>(url: string, use: (image: ImageBitmap) => Promise<T>
 	}
 }
 
-async function pageTerms(job: TranslateJob, texts: readonly string[]) {
+async function pageTerms(job: TranslatingJob, texts: readonly string[]) {
 	return termsForPage({
 		terms: await listGlossaryTerms(),
 		texts,
@@ -147,7 +165,7 @@ async function pageTerms(job: TranslateJob, texts: readonly string[]) {
 }
 
 /**
- * Runs translation jobs one at a time: the models share one GPU and one WASM heap. Create one per
+ * Runs jobs one at a time: the models share one GPU and one WASM heap. Create one per
  * page or document. ONNX Runtime has a single WASM instance there, and two runners would run
  * models at the same time on it.
  */
@@ -158,8 +176,12 @@ export class JobRunner {
 
 	constructor(private readonly options: JobRunnerOptions) {}
 
-	/** Queues a job; if `signal` aborts before its turn, it rejects without running. */
-	run(job: TranslateJob, report: Report, options: RunOptions): Promise<JobResult> {
+	/**
+	 * Queues a job; if `signal` aborts before its turn, it rejects without running. A save needs no
+	 * model, so it runs at once and never waits on a page.
+	 */
+	run(job: Job, report: Report, options: RunOptions): Promise<JobResult> {
+		if (job.kind === 'save-page') return this.savePage(job, options);
 		const turn = this.queue.then(() => {
 			options.signal?.throwIfAborted();
 			return this.runNow(job, report, options);
@@ -168,15 +190,30 @@ export class JobRunner {
 		return turn;
 	}
 
+	private runNow(job: TranslatingJob, report: Report, options: RunOptions): Promise<JobResult> {
+		switch (job.kind) {
+			case 'translate-page':
+				return this.translatePage(job, report, options);
+			case 'read-area':
+				return this.readArea(job, report, options);
+			case 'translate-bubble':
+				return this.translateBubble(job, report, options);
+			default: {
+				const _exhaustive: never = job;
+				return _exhaustive;
+			}
+		}
+	}
+
 	/**
-	 * Steps 0 to 5 for one image, or, for a cached page, only the text removal under its boxes. Each
+	 * Steps 0 to 5 for one image, or, for a saved page, only the text removal under its boxes. Each
 	 * bubble the pipeline finishes early is reported before the result.
 	 */
-	private async runNow(
-		job: TranslateJob,
+	private async translatePage(
+		job: TranslatePageJob,
 		report: Report,
 		{ signal, incognito }: RunOptions
-	): Promise<JobResult> {
+	): Promise<ResultOf<'translate-page'>> {
 		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
 		await forgetExpired(job.resultLifetime, Date.now());
 		const key = job.cache === 'off' ? undefined : await imageKey(job.imageUrl);
@@ -194,7 +231,13 @@ export class JobRunner {
 					models: this.models,
 					onEvent: reportProgress
 				});
-				return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: true };
+				return {
+					kind: 'translate-page',
+					page,
+					patches: await Promise.all(patches.map((region) => encodePatches(region))),
+					fromCache: true,
+					edited: cached.edited ?? false
+				};
 			});
 		}
 		const translate = await this.prepareTranslator(job, reportProgress, { signal, incognito });
@@ -204,7 +247,7 @@ export class JobRunner {
 			const { page, patches } = await translateImage({
 				image,
 				models: this.models,
-				translate,
+				translate: translate.page,
 				onEvent: reportProgress,
 				bubblesOnly: job.bubblesOnly,
 				onBubble: ({ index, region, patches }) => {
@@ -216,7 +259,7 @@ export class JobRunner {
 								width: image.width,
 								height: image.height,
 								region,
-								patches: await Promise.all(patches.map(encode))
+								patches: await encodePatches(patches, encode)
 							}
 						})
 					);
@@ -233,18 +276,84 @@ export class JobRunner {
 					savedAt: Date.now()
 				});
 			}
-			const encoded = await Promise.all(patches.map(encode));
+			const encoded = await Promise.all(patches.map((region) => encodePatches(region, encode)));
 			await bubblesSent;
-			return { page, patches: encoded, fromCache: false };
+			return {
+				kind: 'translate-page',
+				page,
+				patches: encoded,
+				fromCache: false,
+				edited: false
+			};
 		});
+	}
+
+	private async readArea(
+		job: ReadAreaJob,
+		report: Report,
+		options: RunOptions
+	): Promise<ResultOf<'read-area'>> {
+		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
+		const translate = await this.prepareTranslator(job, reportProgress, options);
+		return withImage(job.imageUrl, async (image) => {
+			const { region, patches } = await readArea({
+				image,
+				box: job.box,
+				models: this.models,
+				onEvent: reportProgress
+			});
+			if (!region.source) throw new JobFailure('no-text', 'Yomi found no text in that area.');
+			const index = readingIndex(job.regions, region);
+			const regions = job.regions.toSpliced(index, 0, { ...region, translation: '' });
+			reportProgress({ kind: 'stage', stage: 'translate' });
+			const translation = await translate.bubble({
+				texts: regions.map((other) => other.source),
+				translations: regions.map((other) => other.translation),
+				index
+			});
+			return {
+				kind: 'read-area',
+				region: { ...region, translation },
+				patches: await encodePatches(patches)
+			};
+		});
+	}
+
+	private async translateBubble(
+		job: TranslateBubbleJob,
+		report: Report,
+		options: RunOptions
+	): Promise<ResultOf<'translate-bubble'>> {
+		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
+		const translate = await this.prepareTranslator(job, reportProgress, options);
+		reportProgress({ kind: 'stage', stage: 'translate' });
+		return { kind: 'translate-bubble', translation: await translate.bubble(job) };
+	}
+
+	private async savePage(
+		{ page, imageUrl, targetLanguage, pageUrl, pageTitle, bubblesOnly }: SavePageJob,
+		{ incognito }: RunOptions
+	): Promise<ResultOf<'save-page'>> {
+		if (!incognito) {
+			await putEditedPage({
+				...page,
+				imageKey: await imageKey(imageUrl),
+				target: targetLanguage,
+				pageUrl,
+				pageTitle,
+				bubblesOnly,
+				savedAt: Date.now()
+			});
+		}
+		return { kind: 'save-page' };
 	}
 
 	/** Checks that the chosen translator can run before any model works on the image. */
 	private async prepareTranslator(
-		job: TranslateJob,
+		job: TranslatingJob,
 		report: ReportProgress,
 		{ signal, incognito }: RunOptions
-	): Promise<PageTranslate> {
+	): Promise<TextTranslator> {
 		switch (job.translator) {
 			case 'chrome':
 				return this.prepareChromeTranslator(job);
@@ -271,7 +380,7 @@ export class JobRunner {
 		}
 	}
 
-	private async prepareChromeTranslator(job: TranslateJob): Promise<PageTranslate> {
+	private async prepareChromeTranslator(job: TranslatingJob): Promise<TextTranslator> {
 		const chrome = this.options.chromeTranslator;
 		const availability = await (chrome?.availability ?? chromeTranslatorAvailability)(
 			job.targetLanguage
@@ -289,16 +398,23 @@ export class JobRunner {
 			);
 		}
 		const translate = chrome?.translate ?? translateWithChrome;
-		return async (texts) =>
+		const page = async (texts: readonly string[]) =>
 			translateWithTerms({
 				texts,
 				terms: await pageTerms(job, texts),
 				translate: (protectedTexts) => translate(protectedTexts, job.targetLanguage)
 			});
+		return {
+			page,
+			bubble: async ({ texts, index }) => {
+				const [translation = ''] = await page([texts[index] ?? '']);
+				return translation;
+			}
+		};
 	}
 
 	private async prepareLocalTranslator(
-		job: TranslateJob,
+		job: TranslatingJob,
 		report: ReportProgress
 	): Promise<PageTranslator> {
 		const model = findLocalModel(job.localModel);
@@ -325,6 +441,12 @@ export class JobRunner {
 				translator.translatePage({
 					...request,
 					context: withoutPage(request.context, request.texts),
+					terms: await pageTerms(job, request.texts),
+					notes: job.notes
+				}),
+			translateBubble: async (request) =>
+				translator.translateBubble({
+					...request,
 					terms: await pageTerms(job, request.texts),
 					notes: job.notes
 				})

@@ -10,6 +10,7 @@ import {
 	getSeriesContext,
 	imageKey,
 	putCachedPage,
+	putEditedPage,
 	putSeriesContext,
 	readHistory,
 	restoreHistoryEntry,
@@ -228,16 +229,66 @@ test('a shared CDN image only reuses a translation on its original site', async 
 	);
 });
 
+test('a page edited by hand answers on every site and with free text on, so no visit replaces it', async () => {
+	await putEditedPage(page({ regions: [speech], bubblesOnly: true }));
+	expect(
+		await getCachedPage(page({}).imageKey, 'en', false, 'https://other.example/manga')
+	).toMatchObject({ regions: [speech], edited: true });
+});
+
+test('editing a page with bubbles only keeps the free text saved with it', async () => {
+	await putCachedPage(page({ regions: [speech, soundEffect] }));
+	const fixed = { ...speech, translation: 'What?!' };
+	await putEditedPage(page({ regions: [fixed], bubblesOnly: true }));
+	expect((await getCachedPage(page({}).imageKey, 'en', true))?.regions).toEqual([fixed]);
+	const whole = await getCachedPage(page({}).imageKey, 'en', false);
+	expect(whole?.regions).toHaveLength(2);
+	expect(whole?.regions).toContainEqual(soundEffect);
+});
+
+test('a bubble translated again sees earlier pages without its own page, and records nothing', async () => {
+	const location = { series: 'example.com/story', chapter: 'example.com/story/1' };
+	const earlier = [{ source: 'はい', translation: 'Yes' }];
+	const samePage = [{ source: 'なに', translation: 'What' }];
+	const stored = {
+		...emptyContext(location),
+		recentPages: [earlier, samePage],
+		savedAt: NOW
+	};
+	await putSeriesContext(stored);
+	const { bubble } = withSeriesContext(
+		location,
+		'en',
+		{
+			async translatePage() {
+				throw new Error('Not asked for');
+			},
+			async translateBubble({ context }) {
+				expect(context.recentPages).toEqual([earlier]);
+				return 'Huh?';
+			}
+		},
+		false
+	);
+	expect(await bubble({ texts: ['なに', '猫'], translations: ['What', 'Cat'], index: 0 })).toBe(
+		'Huh?'
+	);
+	expect(await getSeriesContext(location.series)).toEqual(stored);
+});
+
 test('the shared translator keeps repeated dialogue in both the request and saved history', async () => {
 	const location = { series: 'example.com/story', chapter: 'example.com/story/1' };
 	const seen: number[] = [];
-	const translate = withSeriesContext(
+	const { page: translate } = withSeriesContext(
 		location,
 		'en',
 		{
 			async translatePage({ context }) {
 				seen.push(context.recentPages.length);
 				return { translations: ['Yes'] };
+			},
+			async translateBubble() {
+				throw new Error('Not asked for');
 			}
 		},
 		false

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { TargetLanguage, TranslatedPage } from '@yomi/engine';
+	import type { PageRegion, TargetLanguage, TranslatedPage } from '@yomi/engine';
 	import { drawTranslation } from '../drawing';
 	import { fontOf, loadLetteringFont, type FontUrl, type LetteringPreferences } from '../lettering';
 	import type { DecodedPatch } from '../page-image.svelte';
@@ -14,7 +14,8 @@
 		height,
 		fontUrl,
 		lettering,
-		targetLanguage
+		targetLanguage,
+		hiddenRegion
 	}: {
 		page: TranslatedPage;
 		patches: readonly DecodedPatch[];
@@ -23,13 +24,16 @@
 		fontUrl: FontUrl;
 		lettering: LetteringPreferences;
 		targetLanguage: TargetLanguage;
+		/** A region whose translation the user is typing over the page, so the canvas leaves it out. */
+		hiddenRegion?: PageRegion;
 	} = $props();
 
 	let latestDraw = 0;
 
 	/** Svelte draws again when a prop read before the first `await` changes, so all of them are read there. */
 	async function draw(canvas: HTMLCanvasElement) {
-		const scene = { page, patches, width, height, lettering, targetLanguage };
+		const drawn = { ...page, regions: page.regions.filter((region) => region !== hiddenRegion) };
+		const scene = { page: drawn, patches, width, height, lettering, targetLanguage };
 		const id = ++latestDraw;
 		const font = fontOf(scene.lettering, scene.targetLanguage);
 		await loadLetteringFont(font, fontUrl(font), document.fonts);

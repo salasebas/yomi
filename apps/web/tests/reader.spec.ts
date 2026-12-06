@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
 					window.dispatchEvent(new CustomEvent('test:compose', { detail: request }));
 				}
 				if (request.kind !== 'run') return;
+				window.dispatchEvent(new CustomEvent('test:run', { detail: request }));
 				window.addEventListener('test:update', (event) => {
 					if (!(event instanceof CustomEvent)) return;
 					const data = { kind: 'job', jobId: request.jobId, update: event.detail };
@@ -50,7 +51,7 @@ test('Alt+Shift+O and Shift hide a translation, even while it is still arriving'
 	await expect(translation).toHaveCount(0);
 	await report(page, {
 		kind: 'done',
-		result: { page: { ...size, regions: [region] }, patches: [] }
+		result: { kind: 'translate-page', page: { ...size, regions: [region] }, patches: [] }
 	});
 	await expect(page.locator('[data-yomi-frame="done"]')).toBeAttached();
 	await expect(translation).toHaveCount(0);
@@ -92,7 +93,11 @@ test('a download asks for the chosen lettering at the size the image shows on sc
 	const region = { kind: 'free', texts: [box], source: '\u732b', translation: 'A cat' };
 	await report(page, {
 		kind: 'done',
-		result: { page: { width: 1000, height: 1400, regions: [region] }, patches: [] }
+		result: {
+			kind: 'translate-page',
+			page: { width: 1000, height: 1400, regions: [region] },
+			patches: []
+		}
 	});
 
 	await pick('Translate into', 'Spanish');
@@ -140,7 +145,11 @@ test('only a user action saves a glossary term and retranslates the image', asyn
 	const region = { kind: 'free', texts: [box], source: '猫', translation: 'Cat' };
 	await report(page, {
 		kind: 'done',
-		result: { page: { width: 1000, height: 1400, regions: [region] }, patches: [] }
+		result: {
+			kind: 'translate-page',
+			page: { width: 1000, height: 1400, regions: [region] },
+			patches: []
+		}
 	});
 	await page.getByRole('button', { name: 'Add a term' }).click();
 	const term = page.locator('[data-yomi-frame]').getByLabel('Term', { exact: true });
@@ -155,6 +164,74 @@ test('only a user action saves a glossary term and retranslates the image', asyn
 	});
 	await expect(save).toBeEnabled();
 	await save.click();
+	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
+});
+
+/** The first message of `kind` the reader sends its worker from now on. */
+function nextMessage(page: Page, kind: 'compose' | 'run'): Promise<unknown> {
+	return page.evaluate(
+		(name) =>
+			new Promise<unknown>((resolve) =>
+				window.addEventListener(
+					name,
+					(event) => resolve(event instanceof CustomEvent && event.detail),
+					{ once: true }
+				)
+			),
+		`test:${kind}`
+	);
+}
+
+test('edits stay out of the page, reach the saved page and the download, and go only when the user agrees', async ({
+	page
+}) => {
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await image.hover();
+	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
+	await page.keyboard.press('Alt+Shift+KeyM');
+	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
+	const box = { x1: 100, y1: 300, x2: 300, y2: 500 };
+	const region = { kind: 'free', texts: [box], source: '猫', translation: 'Cat' };
+	await report(page, {
+		kind: 'done',
+		result: {
+			kind: 'translate-page',
+			page: { width: 1000, height: 1400, regions: [region] },
+			patches: []
+		}
+	});
+	const frame = page.locator('[data-yomi-frame]');
+	await page.evaluate(() =>
+		document.addEventListener('keydown', ({ key }) => {
+			document.body.dataset.keys = `${document.body.dataset.keys ?? ''} ${key}`;
+		})
+	);
+
+	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+	const bubble = frame.locator('[data-yomi-bubble]');
+	await bubble.click();
+	await bubble.press('ArrowRight');
+	await bubble.press('Enter');
+	const field = frame.getByRole('textbox', { name: 'Translation' });
+	await field.fill('');
+	await field.press('Shift+KeyK');
+	await field.pressSequentially('itty');
+	const saved = nextMessage(page, 'run');
+	await field.press('Enter');
+	const edited = { page: { regions: [{ source: '猫', translation: 'Kitty' }] } };
+	expect(await saved).toMatchObject({ job: { kind: 'save-page', ...edited } });
+	expect(await page.locator('body').getAttribute('data-keys')).toBeNull();
+
+	await frame.getByRole('button', { name: 'Done' }).click();
+	await image.hover();
+	const composed = nextMessage(page, 'compose');
+	await frame.getByRole('button', { name: 'Download translation' }).click();
+	expect(await composed).toMatchObject({ request: edited });
+
+	await frame.getByRole('button', { name: 'Translate again' }).click();
+	await expect(frame.getByText('Discard your edits?')).toBeVisible();
+	await expect(page.locator('[data-yomi-frame="done"]')).toBeAttached();
+	await frame.getByRole('button', { name: 'Discard and translate' }).click();
 	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
 });
 

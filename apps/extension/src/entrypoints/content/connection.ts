@@ -5,8 +5,8 @@ import {
 	isFinal,
 	TRANSLATORS,
 	type ComposeRequest,
+	type Job,
 	type JobUpdate,
-	type TranslateJob,
 	type TranslatorKind
 } from '@yomi/reader/job';
 import type { Browser } from 'wxt/browser';
@@ -41,8 +41,8 @@ export class OffscreenConnection implements ReaderHost {
 	private readonly listeners = new Map<string, Listener>();
 	private readonly compositions = new Map<string, Composition>();
 
-	translate(jobId: string, job: TranslateJob, listener: Listener): void {
-		const request = PageRequest.safeParse({ kind: 'translate', jobId, job });
+	run(jobId: string, job: Job, listener: Listener): void {
+		const request = PageRequest.safeParse({ kind: 'run', jobId, job });
 		if (!request.success) {
 			listener({
 				kind: 'failed',
