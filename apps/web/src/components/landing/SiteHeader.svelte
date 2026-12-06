@@ -4,7 +4,7 @@
 	import { LINKS } from '../../landing/links';
 	import Wordmark from './Wordmark.svelte';
 
-	let { current }: { current?: 'playground' } = $props();
+	let { current, solid = false }: { current?: 'playground'; solid?: boolean } = $props();
 	let scrollY = $state(0);
 	let header = $state<HTMLElement>();
 
@@ -27,7 +27,10 @@
 
 <header
 	bind:this={header}
-	class="sticky inset-bs-0 z-30 content-grid border-be bg-background/80 backdrop-blur-md"
+	class={[
+		'sticky inset-bs-0 z-30 content-grid border-be',
+		solid ? 'bg-background' : 'bg-background/80 backdrop-blur-md'
+	]}
 	class:divided
 >
 	<div class="flex h-14 items-center gap-3 md:gap-6">
