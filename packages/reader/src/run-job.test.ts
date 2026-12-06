@@ -5,6 +5,7 @@ import type { JobProgress, TranslateJob } from './job';
 import { JobRunner } from './run-job';
 
 const fetched: string[] = [];
+const hungFetches: ((error: Error) => void)[] = [];
 const realFetch = globalThis.fetch;
 
 beforeEach(() => {
@@ -18,13 +19,15 @@ beforeEach(() => {
 	globalThis.fetch = Object.assign(
 		(input: string | URL | Request) => {
 			fetched.push(String(input));
-			return new Promise<Response>(() => {});
+			return new Promise<Response>((_, reject) => hungFetches.push(reject));
 		},
 		{ preconnect: realFetch.preconnect }
 	);
 });
 
-afterEach(() => {
+afterEach(async () => {
+	for (const reject of hungFetches.splice(0)) reject(new Error('The test ended'));
+	await new Promise((resolve) => setTimeout(resolve, 10));
 	globalThis.fetch = realFetch;
 	fetched.length = 0;
 });
@@ -62,8 +65,8 @@ test('a job queued behind another reports the download both wait on', async () =
 	const jobs = runner('available');
 	const first: JobProgress[] = [];
 	const second: JobProgress[] = [];
-	void jobs.run(job(1), (progress) => first.push(progress));
-	void jobs.run(job(2), (progress) => second.push(progress));
+	jobs.run(job(1), (progress) => first.push(progress)).catch(() => undefined);
+	jobs.run(job(2), (progress) => second.push(progress)).catch(() => undefined);
 
 	await until(() => first.some(isDownload) && second.some(isDownload));
 
