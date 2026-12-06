@@ -1,4 +1,4 @@
-import type { TargetLanguage } from '@yomi/engine';
+import type { GlossaryTerm, TargetLanguage, TranslationNotes } from '@yomi/engine';
 import type { JobUpdate, TranslateJob, TranslatorKind } from './job';
 
 /** The settings a reader works with, for the page it runs on. */
@@ -6,6 +6,7 @@ export interface ReaderSettings {
 	readonly targetLanguage: TargetLanguage;
 	readonly translator: TranslatorKind;
 	readonly localModel: string;
+	readonly notes: TranslationNotes;
 	/** Translate each manga image as it scrolls into view. */
 	readonly autoTranslate: boolean;
 }
@@ -18,6 +19,8 @@ export interface ReaderHost {
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void;
 	/** Drops a job that has not started; a running job finishes, and its updates are ignored. */
 	cancel(jobId: string): void;
+	/** Saves a term to the glossary that jobs read; resolves once a new job would use it. */
+	saveTerm(term: GlossaryTerm): Promise<void>;
 	/** Shows where the user changes the translator and the language pack. */
 	openSettings(): void;
 }

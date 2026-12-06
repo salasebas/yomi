@@ -7,8 +7,15 @@
 		LOCAL_MODELS,
 		TARGET_LANGUAGES
 	} from '@yomi/engine';
-	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
+	import {
+		ChromeLanguagePack,
+		GlossaryEditor,
+		ModelRow,
+		TranslationNotesFields,
+		type ReaderSettings
+	} from '@yomi/reader';
 	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
+	import * as Accordion from '@yomi/svelte-ui/components/accordion';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as Select from '@yomi/svelte-ui/components/select';
@@ -25,6 +32,7 @@
 	let targetLanguage = $state(initial.targetLanguage);
 	let translator = $state(initial.translator);
 	let autoTranslate = $state(initial.autoTranslate);
+	let notes = $state.raw(initial.notes);
 	let session = $state.raw<InPageSession>();
 	let extensionActive = $state(false);
 	let webGpu = $state<boolean | undefined>();
@@ -33,6 +41,7 @@
 		targetLanguage,
 		translator,
 		localModel: localModel?.id ?? '',
+		notes,
 		autoTranslate
 	});
 
@@ -63,7 +72,7 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({ targetLanguage, translator, autoTranslate });
+		savePreferences({ targetLanguage, translator, autoTranslate, notes });
 	});
 
 	function setTarget(value: string): void {
@@ -148,5 +157,22 @@
 			</Field.Content>
 			<Switch id="in-page-auto" bind:checked={autoTranslate} />
 		</Field.Field>
+
+		<Accordion.Root type="multiple">
+			<Accordion.Item value="glossary">
+				<Accordion.Trigger>Glossary</Accordion.Trigger>
+				<Accordion.Content>
+					<GlossaryEditor />
+				</Accordion.Content>
+			</Accordion.Item>
+			<Accordion.Item value="notes">
+				<Accordion.Trigger>Translation notes</Accordion.Trigger>
+				<Accordion.Content>
+					<Field.Group>
+						<TranslationNotesFields {notes} onChange={(next) => (notes = next)} />
+					</Field.Group>
+				</Accordion.Content>
+			</Accordion.Item>
+		</Accordion.Root>
 	</Field.Group>
 {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BookPlusIcon from '@lucide/svelte/icons/book-plus';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
@@ -12,11 +13,14 @@
 	import type { PageImage } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
 	import Overlay from './Overlay.svelte';
+	import TermForm from './TermForm.svelte';
 
 	let { image, reader, hovered }: { image: PageImage; reader: Reader; hovered: boolean } = $props();
 
+	let addingTerm = $state(false);
+
 	const showsToolbar = $derived(
-		hovered || image.status.kind === 'working' || image.status.kind === 'failed'
+		hovered || addingTerm || image.status.kind === 'working' || image.status.kind === 'failed'
 	);
 
 	function place(node: HTMLElement) {
@@ -75,6 +79,16 @@
 					<Button
 						size="icon-sm"
 						variant="secondary"
+						aria-label="Add a term"
+						title="Add a term"
+						aria-pressed={addingTerm}
+						onclick={() => (addingTerm = !addingTerm)}
+					>
+						<BookPlusIcon />
+					</Button>
+					<Button
+						size="icon-sm"
+						variant="secondary"
 						aria-label="Translate again"
 						title="Translate again"
 						onclick={() => reader.translate(image, true)}
@@ -82,6 +96,17 @@
 						<RotateCwIcon />
 					</Button>
 				</div>
+				{#if addingTerm}
+					<TermForm
+						page={image.status.page}
+						site={reader.site}
+						onSave={async (term) => {
+							await reader.addTerm(image, term);
+							addingTerm = false;
+						}}
+						onCancel={() => (addingTerm = false)}
+					/>
+				{/if}
 			{:else}
 				<Alert.Root variant="destructive">
 					<CircleAlertIcon />

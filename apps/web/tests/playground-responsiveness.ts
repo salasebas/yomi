@@ -1,3 +1,4 @@
+import { NO_NOTES } from '@yomi/engine';
 import { startInPageReader } from '../src/playground/in-page';
 
 const button = document.querySelector('button');
@@ -9,6 +10,7 @@ const settings = {
 	targetLanguage: 'es',
 	translator: 'chrome',
 	localModel: '',
+	notes: NO_NOTES,
 	autoTranslate: false
 } as const;
 const session = startInPageReader(settings, () => {});

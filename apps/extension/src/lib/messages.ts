@@ -1,4 +1,4 @@
-import type { DownloadEvent, ModelDownload } from '@yomi/engine';
+import { GlossaryTerm, type DownloadEvent, type ModelDownload } from '@yomi/engine';
 import { TranslateJob, type JobUpdate } from '@yomi/reader/job';
 import { z } from 'zod';
 
@@ -9,6 +9,14 @@ export const MODELS_PORT = 'yomi:models';
 
 export const EnsureOffscreen = z.object({ type: z.literal('ensure-offscreen') });
 export const OpenSettings = z.object({ type: z.literal('open-settings') });
+/** From a content script to the offscreen document, which owns the extension's glossary. */
+export const SaveTerm = z.object({ type: z.literal('save-term'), term: GlossaryTerm });
+export const SaveTermReply = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('saved') }),
+	z.object({ kind: z.literal('failed'), message: z.string() })
+]);
+
+export type SaveTermReply = z.infer<typeof SaveTermReply>;
 
 export const PageRequest = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('translate'), jobId: z.string(), job: TranslateJob }),
@@ -43,4 +51,15 @@ export async function openSettings(): Promise<void> {
 	await browser.runtime.sendMessage({ type: 'open-settings' } satisfies z.infer<
 		typeof OpenSettings
 	>);
+}
+
+/** Saves a term from a content script, whose own IndexedDB belongs to the page's origin. */
+export async function saveTerm(term: GlossaryTerm): Promise<void> {
+	await ensureOffscreen();
+	const reply = SaveTermReply.parse(
+		await browser.runtime.sendMessage({ type: 'save-term', term } satisfies z.input<
+			typeof SaveTerm
+		>)
+	);
+	if (reply.kind === 'failed') throw new Error(reply.message);
 }

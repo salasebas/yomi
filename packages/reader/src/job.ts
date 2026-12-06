@@ -1,5 +1,6 @@
 import {
 	TARGET_LANGUAGES,
+	TranslationNotes,
 	type Box,
 	type DownloadProgress,
 	type PipelineStage,
@@ -26,6 +27,8 @@ export const TranslateJob = z.object({
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
 	localModel: z.string(),
+	/** How the local model should translate; Chrome's translator takes no instructions. */
+	notes: TranslationNotes,
 	/** Ignore the cached result and translate again. */
 	force: z.boolean()
 });

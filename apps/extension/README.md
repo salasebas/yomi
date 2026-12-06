@@ -39,14 +39,14 @@ bun run playwright test tests/popup.spec.ts --output=.output/test-results
 
 ## Where things are
 
-| Path                            | Runs in                                                                               |
-| ------------------------------- | ------------------------------------------------------------------------------------- |
-| `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button and draws the translation. |
-| `src/entrypoints/background.ts` | The service worker: creates the offscreen document and opens the settings.            |
-| `src/entrypoints/offscreen/`    | The offscreen document: fetches images and runs every model, one image at a time.     |
-| `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, and per-site auto-translation.     |
-| `src/entrypoints/options/`      | Settings: onboarding, translator, sites, models and saved translations.               |
-| `src/lib/`                      | Settings, messages between contexts, and components the popup and settings share.     |
-| `modules/model-libraries.ts`    | Build step that downloads, verifies and bundles each WebLLM model library.            |
+| Path                            | Runs in                                                                                  |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button and draws the translation.    |
+| `src/entrypoints/background.ts` | The service worker: creates the offscreen document and opens the settings.               |
+| `src/entrypoints/offscreen/`    | The offscreen document: fetches images and runs every model, one image at a time.        |
+| `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, and per-site auto-translation.        |
+| `src/entrypoints/options/`      | Settings: onboarding, translator, notes, glossary, sites, models and saved translations. |
+| `src/lib/`                      | Settings, messages between contexts, and components the popup and settings share.        |
+| `modules/model-libraries.ts`    | Build step that downloads, verifies and bundles each WebLLM model library.               |
 
 Each pipeline stage records a User Timing measure (`yomi:detect`, `yomi:read`, `yomi:translate`, `yomi:clean`). To see them, open `chrome://extensions`, choose "Inspect views: offscreen.html" under Yomi, and record in the Performance panel.
