@@ -19,6 +19,14 @@ export function isTranslatorKind(value: unknown): value is TranslatorKind {
 	return TRANSLATORS.some((kind) => kind === value);
 }
 
+/**
+ * How a job uses the saved results: `read` returns the saved result when there is one, `refresh`
+ * translates again and saves, and `off` neither reads nor saves. A screen area has no lasting URL
+ * to save its result under, so it runs with `off`.
+ */
+export const CACHE_MODES = ['read', 'refresh', 'off'] as const;
+export type CacheMode = (typeof CACHE_MODES)[number];
+
 /** One image to translate. */
 export const TranslateJob = z.object({
 	imageUrl: z.url({ protocol: /^(https?|data|blob)$/ }),
@@ -26,8 +34,7 @@ export const TranslateJob = z.object({
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
 	localModel: z.string(),
-	/** Ignore the cached result and translate again. */
-	force: z.boolean()
+	cache: z.enum(CACHE_MODES)
 });
 
 export type TranslateJob = z.infer<typeof TranslateJob>;

@@ -1,32 +1,8 @@
-import type { Box, TranslatedPage } from '@yomi/engine';
-import type { JobError, JobProgress } from './job';
+import { Translation, type Placement } from './translation.svelte';
 
 /** Icons, avatars and thumbnails are smaller than this; manga pages are not. */
 const MIN_NATURAL_SIDE = 300;
 const MIN_DISPLAYED_SIDE = 200;
-
-/** Where the image content is drawn, in document coordinates. */
-export interface Placement {
-	readonly left: number;
-	readonly top: number;
-	readonly width: number;
-	readonly height: number;
-}
-
-export interface DecodedPatch {
-	readonly box: Box;
-	readonly bitmap: ImageBitmap;
-}
-
-export type ImageStatus =
-	| { readonly kind: 'idle' }
-	| { readonly kind: 'working'; readonly jobId: string; readonly progress: JobProgress }
-	| {
-			readonly kind: 'done';
-			readonly page: TranslatedPage;
-			readonly patches: readonly DecodedPatch[];
-	  }
-	| { readonly kind: 'failed'; readonly error: JobError };
 
 export function isMangaPage(image: HTMLImageElement): boolean {
 	if (!image.complete || image.naturalWidth === 0) return false;
@@ -62,13 +38,11 @@ function samePlacement(a: Placement, b: Placement): boolean {
 }
 
 /** One `<img>` of the page that Yomi has translated, is translating, or is hovered. */
-export class PageImage {
+export class PageImage extends Translation {
 	readonly url: string;
-	placement = $state<Placement>({ left: 0, top: 0, width: 0, height: 0 });
-	status = $state<ImageStatus>({ kind: 'idle' });
-	showOriginal = $state(false);
 
 	constructor(readonly element: HTMLImageElement) {
+		super();
 		this.url = imageUrl(element);
 		this.measure();
 	}

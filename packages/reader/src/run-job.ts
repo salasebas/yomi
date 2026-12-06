@@ -129,7 +129,8 @@ export class JobRunner {
 	/** Steps 0 to 5 for one image, or, for a cached page, only the text removal under its boxes. */
 	private async runNow(job: TranslateJob, report: Report): Promise<JobResult> {
 		const onEvent = reportPipeline(report);
-		const cached = job.force ? undefined : await getCachedPage(job.imageUrl, job.targetLanguage);
+		const cached =
+			job.cache === 'read' ? await getCachedPage(job.imageUrl, job.targetLanguage) : undefined;
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
@@ -146,12 +147,14 @@ export class JobRunner {
 				translate,
 				onEvent
 			});
-			await putCachedPage({
-				...page,
-				imageUrl: job.imageUrl,
-				target: job.targetLanguage,
-				savedAt: Date.now()
-			});
+			if (job.cache !== 'off') {
+				await putCachedPage({
+					...page,
+					imageUrl: job.imageUrl,
+					target: job.targetLanguage,
+					savedAt: Date.now()
+				});
+			}
 			return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: false };
 		});
 	}

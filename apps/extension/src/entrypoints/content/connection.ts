@@ -1,7 +1,8 @@
-import type { ReaderHost } from '@yomi/reader';
+import type { ReaderHost, TabCapture } from '@yomi/reader';
 import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
 import type { Browser } from 'wxt/browser';
 import {
+	captureTab,
 	ensureOffscreen,
 	openSettings,
 	PAGE_PORT,
@@ -46,6 +47,16 @@ export class OffscreenConnection implements ReaderHost {
 		void this.port?.then((port) =>
 			port.postMessage({ kind: 'cancel', jobId } satisfies PageRequest)
 		);
+	}
+
+	async captureTab(): Promise<TabCapture> {
+		return {
+			async frame() {
+				const dataUrl = await captureTab();
+				return createImageBitmap(await (await fetch(dataUrl)).blob());
+			},
+			stop() {}
+		};
 	}
 
 	openSettings(): void {

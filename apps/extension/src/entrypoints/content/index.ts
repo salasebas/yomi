@@ -1,7 +1,22 @@
 import { Reader } from '@yomi/reader';
 import { mount, unmount } from 'svelte';
+import { AreaRequest } from '@/lib/messages';
 import { loadSettings, readerSettings, watchSettings, type Settings } from '@/lib/settings';
 import App from './App.svelte';
+
+/**
+ * WXT's shadow root reset, `:host { all: initial !important }`, also clears the position and
+ * z-index WXT sets on the host, which leaves the overlay under any positioned page content. These
+ * rules come after the reset and restore them.
+ */
+const HOST_CSS = `:host {
+	display: block !important;
+	position: relative !important;
+	z-index: 2147483647 !important;
+	width: 0 !important;
+	height: 0 !important;
+	overflow: visible !important;
+}`;
 import { OffscreenConnection } from './connection';
 import '@/lib/styles.css';
 
@@ -13,7 +28,7 @@ export default defineContentScript({
 		const ui = await createShadowRootUi(ctx, {
 			name: 'yomi-reader',
 			position: 'overlay',
-			zIndex: 2147483647,
+			css: HOST_CSS,
 			anchor: 'html',
 			append: 'first',
 			onMount(container) {
@@ -46,6 +61,15 @@ export default defineContentScript({
 				ui.mount();
 			}
 		}
+
+		const onMessage = (message: unknown) => {
+			const request = AreaRequest.safeParse(message);
+			const reader = ui.mounted?.reader;
+			if (!request.success || !reader) return;
+			void (request.data.command === 'select-area' ? reader.selectArea() : reader.repeatArea());
+		};
+		browser.runtime.onMessage.addListener(onMessage);
+		ctx.onInvalidated(() => browser.runtime.onMessage.removeListener(onMessage));
 
 		let receivedUpdate = false;
 		const unwatch = watchSettings((next) => {

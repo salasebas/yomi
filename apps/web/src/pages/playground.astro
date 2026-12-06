@@ -214,6 +214,36 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 					}
 
 					<EmbedCase
+						id="canvas"
+						series="tojime_no_siora"
+						title="Drawn on a canvas"
+						expect="No Translate button: select the area instead."
+					>
+						<canvas
+							data-canvas-src={page('tojime_no_siora-006')}
+							width="830"
+							height="1170"
+							aria-label="Tojime no Siora, page 6, drawn on a canvas"
+							role="img"
+							class="h-auto w-full rounded-2xl border"></canvas>
+					</EmbedCase>
+
+					<EmbedCase
+						id="background"
+						series="boureisougi"
+						title="CSS background image"
+						expect="No Translate button: select the area instead."
+					>
+						<div
+							data-background-src={page('boureisougi-011')}
+							role="img"
+							aria-label="Boureisougi, page 11, as a CSS background"
+							class="w-full rounded-2xl border bg-contain bg-center bg-no-repeat"
+						>
+						</div>
+					</EmbedCase>
+
+					<EmbedCase
 						id="late"
 						series="rasetugari"
 						title="Added after load"
@@ -288,6 +318,21 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 
 	for (const image of document.querySelectorAll<HTMLImageElement>('img[data-cross-origin-src]')) {
 		image.src = `${otherOrigin()}${image.dataset.crossOriginSrc ?? ''}`;
+	}
+
+	for (const canvas of document.querySelectorAll<HTMLCanvasElement>('canvas[data-canvas-src]')) {
+		const image = new Image();
+		image.onload = () => canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+		image.src = canvas.dataset.canvasSrc ?? '';
+	}
+
+	for (const element of document.querySelectorAll<HTMLElement>('[data-background-src]')) {
+		const image = new Image();
+		image.onload = () => {
+			element.style.aspectRatio = `${image.naturalWidth} / ${image.naturalHeight}`;
+			element.style.backgroundImage = `url("${image.src}")`;
+		};
+		image.src = element.dataset.backgroundSrc ?? '';
 	}
 
 	for (const slot of document.querySelectorAll<HTMLElement>('[data-late-src]')) {

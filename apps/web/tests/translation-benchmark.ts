@@ -121,7 +121,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 					targetLanguage,
 					translator,
 					localModel: model.id,
-					force: true
+					cache: 'refresh'
 				},
 				() => {}
 			);

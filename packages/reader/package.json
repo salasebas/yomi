@@ -10,7 +10,8 @@
 		"./styles.css": "./src/styles.css"
 	},
 	"scripts": {
-		"check": "svelte-check --tsconfig ./tsconfig.json"
+		"check": "svelte-check --tsconfig ./tsconfig.json",
+		"test": "bun test"
 	},
 	"dependencies": {
 		"@lucide/svelte": "^1.87.0",
@@ -19,6 +20,7 @@
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
+		"@types/bun": "^1.4.5",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
 		"typescript": "^6.0.3"
