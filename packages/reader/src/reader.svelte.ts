@@ -35,6 +35,19 @@ function afterPaint(): Promise<void> {
 	);
 }
 
+const SCROLL_AREA_INTO_VIEW = 'Scroll the area into view to translate it again.';
+
+/** The part of `area` inside the viewport, or `undefined` when too little of it shows to capture. */
+function visibleBox(area: PageArea): ViewportRect | undefined {
+	const shown = area.viewportRect();
+	const box = boxBetween(
+		shown,
+		{ x: shown.x + shown.width, y: shown.y + shown.height },
+		{ width: window.innerWidth, height: window.innerHeight }
+	);
+	return box.width >= MIN_AREA_SIDE && box.height >= MIN_AREA_SIDE ? box : undefined;
+}
+
 function contains(placement: Placement, x: number, y: number): boolean {
 	return (
 		x >= placement.left &&
@@ -265,6 +278,11 @@ export class Reader {
 	/** Captures what the tab shows in `area` now and translates it. */
 	async translateAreaAgain(area: PageArea): Promise<void> {
 		if (!this.running || this.capturing || this.isSelecting) return;
+		if (!visibleBox(area)) {
+			this.selection = { kind: 'failed', message: SCROLL_AREA_INTO_VIEW };
+			return;
+		}
+		this.selection = { kind: 'off' };
 		const capture = await this.openCapture();
 		if (!capture) return;
 		if (!this.running || !this.areas.includes(area)) {
@@ -294,24 +312,16 @@ export class Reader {
 
 	/** Captures the part of `area` inside the viewport and translates it, replacing its last job. */
 	private async translateArea(area: PageArea, capture: TabCapture): Promise<void> {
+		const rect = visibleBox(area);
+		if (!rect) {
+			capture.stop();
+			this.selection = { kind: 'failed', message: SCROLL_AREA_INTO_VIEW };
+			return;
+		}
 		if (area.status.kind === 'working') this.host.cancel(area.status.jobId);
 		const jobId = crypto.randomUUID();
 		area.status = { kind: 'working', jobId, progress: { kind: 'queued' } };
 		area.showOriginal = false;
-		const shown = area.viewportRect();
-		const rect = boxBetween(
-			shown,
-			{ x: shown.x + shown.width, y: shown.y + shown.height },
-			{ width: window.innerWidth, height: window.innerHeight }
-		);
-		if (rect.width < MIN_AREA_SIDE || rect.height < MIN_AREA_SIDE) {
-			capture.stop();
-			area.status = {
-				kind: 'failed',
-				error: { code: 'failed', message: 'Scroll the area into view to translate it again.' }
-			};
-			return;
-		}
 		area.pin(rect);
 		let url: string;
 		this.capturing = true;
