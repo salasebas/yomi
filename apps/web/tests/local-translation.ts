@@ -29,7 +29,7 @@ const run = requireValue(document.querySelector<HTMLButtonElement>('#run'), 'run
 const status = requireValue(document.querySelector('[role="status"]'), 'status');
 const output = requireValue(document.querySelector('pre'), 'output');
 const modelId = new URLSearchParams(location.search).get('model') ?? 'Qwen3-4B-q4f16_1-MLC';
-const rounds = Number(new URLSearchParams(location.search).get('rounds') ?? '3');
+const rounds = Number(new URLSearchParams(location.search).get('rounds') ?? '1');
 const model = requireValue(
 	LOCAL_MODELS.find(({ id }) => id === modelId),
 	modelId
@@ -37,6 +37,7 @@ const model = requireValue(
 
 /** The detail of each `yomi:local-model` measure that `LocalTranslator` records. */
 const RequestDetail = z.object({
+	format: z.enum(['json_object', 'grammar']),
 	attempt: z.number(),
 	finishReason: z.string().optional(),
 	usage: z
@@ -70,8 +71,9 @@ function median(values: readonly number[]): number {
 function requests(): unknown[] {
 	return performance.getEntriesByName('yomi:local-model', 'measure').map((entry) => {
 		if (!(entry instanceof PerformanceMeasure)) throw new Error('Expected a measure');
-		const { attempt, finishReason, usage } = RequestDetail.parse(entry.detail);
+		const { format, attempt, finishReason, usage } = RequestDetail.parse(entry.detail);
 		return {
+			format,
 			attempt,
 			finishReason,
 			ms: rounded(entry.duration),

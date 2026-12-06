@@ -117,13 +117,18 @@ export class LocalTranslator {
 				],
 				temperature: 0.3,
 				max_tokens: prompt.maxTokens,
-				response_format: { type: 'json_object', schema: prompt.schema },
+				response_format: prompt.format,
 				extra_body: { enable_thinking: false }
 			});
 			const choice = reply.choices[0];
 			performance.measure('yomi:local-model', {
 				start,
-				detail: { attempt, finishReason: choice?.finish_reason, usage: reply.usage }
+				detail: {
+					format: prompt.format.type,
+					attempt,
+					finishReason: choice?.finish_reason,
+					usage: reply.usage
+				}
 			});
 			try {
 				return parsePageAnswer(choice?.message.content ?? '', input.texts, refresh);

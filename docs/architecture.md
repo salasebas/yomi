@@ -116,7 +116,9 @@ The user picks one translator:
 
 Where the Translator API is missing, the first translation tells the user to choose the local model.
 
-The local model gets one request per page through WebLLM's OpenAI-shaped API. The answer's JSON schema has one required key per text number, `"1"` to `"n"`, so constrained decoding cannot leave a text out. A plain array let Qwen3 4B skip texts on long pages. Qwen3 also opens every answer with an empty `<think></think>` block, even with thinking off, and the parser strips it. An answer that still fails to parse is retried once.
+The local model gets one request per page through WebLLM's OpenAI-shaped API. Constrained decoding holds the answer to one entry per text, so the model cannot leave a text out. A plain array let Qwen3 4B skip texts on long pages. Most pages use an EBNF grammar of numbered lines, `1. …` to `n. …`. A page that refreshes the summary and glossary uses a JSON schema with one required key per text number, `"1"` to `"n"`, next to `summary` and `glossary`. Qwen3 also opens every answer with an empty `<think></think>` block, even with thinking off, and the parser strips it. An answer that still fails to parse is retried once.
+
+Numbered lines take about 20% fewer completion tokens than the same translations in JSON, which spends about 40% of its tokens on keys, quotes, and indentation. The refresh keeps JSON. With the glossary as lines, Qwen3 4B sometimes added entries until it hit `max_tokens`, and it copied whole bubbles into the glossary. A separate request for the summary and glossary also copied whole bubbles, and its round took 77.5 seconds against 67.2 with JSON. [Local model answer format](#local-model-answer-format) has the measurements.
 
 `max_tokens` caps each answer at about three times the longest answer measured. Without the cap, Qwen3 4B sometimes repeats one character, such as `¡`, until the context is full: 3,857 tokens and over three minutes on one 12-text page. The cap for that page is 576 tokens, about 20 seconds, after which the retry starts. A shorter loop can still fit under the cap inside one text, so the parser also rejects a translation longer than 40 characters plus ten per source character. Of 1,724 translations measured, only that loop crossed the limit.
 
@@ -263,11 +265,33 @@ Three other candidates produced mixed timing results.
 | Cleaning  | Read each MI-GAN crop from the existing page buffer  | Patch boxes and RGBA bytes matched. The median change across five pages was 0.3% faster, with two pages taking longer.                                 |
 | Qwen3 4B  | Ask for compact one-line JSON                        | In four pairs with fixed inputs, context, and seed, total translation time rose from 58.0 to 59.8 seconds. Completion tokens rose from 1,695 to 1,773. |
 
+#### Local model answer format
+
+The [local translation benchmark](../apps/web/tests/README.md#measure-the-local-model) translates the reference Japanese text of nine OpenMantra pages with Qwen3 4B, three pages for each of three series in reading order. The first page of each series refreshes the summary and glossary. It ran in headless Chromium on WebGPU on the Apple M5 Pro. Times are medians, in seconds.
+
+| Page                | Bubbles | Refresh | JSON | Lines |
+| ------------------- | ------: | ------- | ---: | ----: |
+| Balloon Dream 007   |      15 | Yes     | 9.12 |  9.71 |
+| Balloon Dream 008   |      13 | No      | 6.02 |  5.03 |
+| Balloon Dream 009   |      16 | No      | 8.21 |  6.61 |
+| Tencho Isoro 020    |      13 | Yes     | 8.60 |  7.96 |
+| Tencho Isoro 021    |      11 | No      | 4.05 |  3.10 |
+| Tencho Isoro 029    |      11 | No      | 5.13 |  3.61 |
+| Tojime no Siora 004 |      17 | Yes     | 9.79 |  9.64 |
+| Tojime no Siora 006 |      13 | No      | 7.24 |  6.00 |
+| Tojime no Siora 007 |      16 | No      | 9.27 |  7.57 |
+
+JSON ran three rounds and lines ran two. A round went from 67.2 to 59.2 seconds. The six pages without a refresh went from 39.9 to 31.9 seconds, 20% faster. Refresh pages send the same JSON request as before, so their difference is noise. Decoding runs at 35 to 52 tokens per second and takes most of each request. Prefill reaches about 550 tokens per second, and grammar matching takes 0.1 ms per token.
+
+A reviewer compared both answers for the 160 bubbles of the pages without a refresh in two rounds, blind to the format, against OpenMantra's English text. It judged 29 JSON translations and 22 line translations misleading, and found no translation placed on a neighboring bubble in either format.
+
+The previous pages in the prompt cost time too. On the third page of a series, the prompt reaches about 1,000 tokens. Time to first token grows from 0.6 to 2 seconds, and decoding slows from about 50 to 36 tokens per second.
+
 #### What to optimize
 
 - **Text removal.** MI-GAN runs one crop at a time and takes about 1.1 s of a 1.7 s page with Chrome's translator. Test batching the crops that need it, and check the patch bytes and the peak GPU memory. [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
 - **manga-ocr.** Without WebGPU, the int8 encoder on WASM takes most of the 122 s that 46 pages need. With WebGPU, the encoder output reaches `cross_kv` through CPU memory, and keeping it on the GPU would save a copy per batch. [ONNX Runtime Web I/O binding](https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html#keep-tensor-data-on-gpu-io-binding)
-- **Qwen3 4B.** Compare completion tokens, prompt tokens, time to first token, retries, and whole-page latency. Start with the output generated for summary and glossary refreshes. Check that names stay consistent and every translation maps to its source bubble. WebLLM 0.2.89 resets the KV cache for Yomi's independent system and user prompts on each page. A repeated system prompt alone provides no cache reuse. [WebLLM request preparation](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1630-L1657) · [WebLLM completion metrics](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1112-L1160)
+- **Qwen3 4B.** Measure each change with the [local translation benchmark](../apps/web/tests/README.md#measure-the-local-model). The previous pages now cost the most after the translations themselves, through time to first token and slower decoding. WebLLM 0.2.89 resets the KV cache for Yomi's independent system and user prompts on each page. A repeated system prompt alone provides no cache reuse. Sending the previous pages as earlier chat turns would let WebLLM keep them in its KV cache. Check that names stay consistent and every translation maps to its source bubble. [WebLLM request preparation](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1630-L1657) · [WebLLM completion metrics](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1112-L1160)
 - **Page scheduling.** Measure click-to-overlay and time until the next page is ready. The reader already queues up to two images against a 50% vertical margin, and jobs wait in submission order. Give the visible job priority before trying a single slot that reads the next page during translation. Keep Qwen requests and series context writes in order. Compare the visible page's latency and peak WASM and GPU memory before keeping any overlap. [Chrome offscreen documents](https://developer.chrome.com/docs/extensions/reference/api/offscreen) · [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
 - **Image work and rendering.** Trace image fetch and decode, mask creation, PNG encoding and decoding, and the font load and canvas draw in the reader. Moving image work to a worker also adds transfer overhead. Keep time to the first complete bubble separate from time to the full overlay when evaluating progressive drawing. [Chrome Performance panel](https://developer.chrome.com/docs/devtools/performance/reference) · [Transferable objects](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects)
 
