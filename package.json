@@ -16,7 +16,7 @@
 		"test": "bun --filter '*' test"
 	},
 	"devDependencies": {
-		"@salasebas/shadcn-lint-extra": "^0.2.0",
+		"@salasebas/shadcn-lint-extra": "^0.2.2",
 		"@shadcn/lint": "^0.2.5",
 		"@typescript-eslint/parser": "^8.74.0",
 		"@yomi/svelte-ui": "workspace:*",
