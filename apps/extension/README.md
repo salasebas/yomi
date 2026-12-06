@@ -28,14 +28,16 @@ Open `http://localhost:4321/playground`, hover over a page and press Translate. 
 
 The popup's **Enable Yomi** switch pauses translation across all tabs. Turn it off to use the Playground's built-in reader, then turn it on to resume the extension.
 
-## Test the popup
+## Test the extension
 
-Start the web dev server on port 4321 and build the extension. From `apps/extension`, run these commands to check the global switch and the shared colors with an isolated browser profile.
+Start the web dev server on port 4321 and build the extension. From `apps/extension`, run these commands to check the extension with an isolated browser profile.
 
 ```sh
 bun run playwright install chromium
-bun run playwright test tests/popup.spec.ts --output=.output/test-results
+bun run playwright test --output=.output/test-results
 ```
+
+`tests/popup.spec.ts` checks the global switch and the shared colors. `tests/manual-edits.spec.ts` edits a translated page and checks that the offscreen document saves the edits. Chromium for Testing cannot download Chrome's language packs, so that test gives the offscreen document a stand-in translator.
 
 ## Where things are
 

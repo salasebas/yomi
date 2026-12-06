@@ -1,5 +1,6 @@
 import { Detector } from './detection/detector';
 import { buildRegions, type TextRegion } from './detection/regions';
+import { clampToImage, type Box } from './geometry';
 import { readPixels, type PixelSource } from './image';
 import {
 	Inpainter,
@@ -12,9 +13,15 @@ import { TextSegmenter } from './inpainting/text-segmenter';
 import { detectExecutionProvider } from './gpu';
 import { DETECTOR, INPAINTER, mangaOcr, TEXT_SEGMENTER } from './models';
 import { MangaOcr } from './ocr/manga-ocr';
+import type { Lettering } from './rendering/lettering';
 import type { DownloadProgress, ModelDefinition } from './storage/model-store';
 
-export type PageRegion = TextRegion & { readonly source: string; readonly translation: string };
+/** A region with its text. `lettering` is set once the user places or styles it by hand. */
+export type PageRegion = TextRegion & {
+	readonly source: string;
+	readonly translation: string;
+	readonly lettering?: Lettering;
+};
 
 export interface TranslatedPage {
 	readonly width: number;
@@ -116,29 +123,64 @@ export async function readPage(
 	return { width: image.width, height: image.height, regions: read };
 }
 
-/** Step 5: removes the source text of every region. */
+/** Step 5: removes the source text of every region. Returns the patches of each region, in order. */
 export async function cleanPage(input: {
 	image: PixelSource;
 	regions: readonly TextRegion[];
 	models: PipelineModels;
 	removal: TextRemoval;
 	onEvent: PipelineListener;
-}): Promise<Patch[]> {
+}): Promise<Patch[][]> {
 	const { image, regions, models, onEvent } = input;
 	return timed('clean', async () => {
 		const pixels = readPixels(image, { x1: 0, y1: 0, x2: image.width, y2: image.height });
 		const inpainter = () => models.getInpainter(onEvent);
-		const boxes = regions.flatMap((region) => region.texts);
-		if (input.removal === 'standard' || boxes.length === 0) {
-			const patches: Patch[] = [];
-			for (const box of boxes) patches.push(await removeText(image, pixels, box, inpainter));
-			return patches;
+		const hasText = regions.some((region) => region.texts.length > 0);
+		const text =
+			input.removal === 'text-mask' && hasText
+				? await (await models.getTextSegmenter(onEvent)).segment(image)
+				: undefined;
+		const patches: Patch[][] = [];
+		for (const region of regions) {
+			const own: Patch[] = [];
+			for (const box of region.texts) {
+				own.push(
+					text
+						? await removeLetters(image, pixels, box, text, inpainter)
+						: await removeText(image, pixels, box, inpainter)
+				);
+			}
+			patches.push(own);
 		}
-		const text = await (await models.getTextSegmenter(onEvent)).segment(image);
-		const patches: Patch[] = [];
-		for (const box of boxes) patches.push(await removeLetters(image, pixels, box, text, inpainter));
 		return patches;
 	});
+}
+
+/**
+ * Steps 3 and 5 for one area the user marked, such as a bubble the detector missed: reads the
+ * text inside `box` and removes it. The area becomes a region of its own.
+ */
+export async function readArea(input: {
+	image: PixelSource;
+	box: Box;
+	models: PipelineModels;
+	removal: TextRemoval;
+	onEvent: PipelineListener;
+}): Promise<{ region: TextRegion & { readonly source: string }; patches: Patch[] }> {
+	const { image, models, onEvent } = input;
+	const box = clampToImage(input.box, image);
+	const ocr = await models.getOcr(onEvent);
+	onEvent({ kind: 'stage', stage: 'read' });
+	const [source = ''] = await timed('read', () => ocr.read(image, [box]));
+	const region: TextRegion = { kind: 'bubble', bubble: box, texts: [box] };
+	const [patches = []] = await cleanPage({
+		image,
+		regions: [region],
+		models,
+		removal: input.removal,
+		onEvent
+	});
+	return { region: { ...region, source }, patches };
 }
 
 /** Steps 1 to 5 for one image. Translation and text removal run in parallel. */
@@ -148,7 +190,7 @@ export async function translateImage(input: {
 	translate: PageTranslate;
 	removal: TextRemoval;
 	onEvent: PipelineListener;
-}): Promise<{ page: TranslatedPage; patches: Patch[] }> {
+}): Promise<{ page: TranslatedPage; patches: Patch[][] }> {
 	const { image, models, onEvent } = input;
 	const read = await readPage(image, models, onEvent);
 	onEvent({ kind: 'stage', stage: 'translate' });

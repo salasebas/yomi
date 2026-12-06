@@ -67,3 +67,16 @@ The test starts the dev server, or reuses one on port 4321. It hides WebGPU and 
 The report gives the total `yomi:read` and the character error rate against the reference text. Each reference line counts the edits to the closest text read on its page, so a line the detector missed counts as fully wrong. Compare two reports page by page through their `sources`. Also check the bottom-left ad of `ppc-literacy01`: its date uses placeholders, so a fully specified date is an OCR error.
 
 To read on WebGPU instead, start the dev server, open `tests/ocr-quality.html` under `/@fs` as in the translation benchmark, and select **Read every sample**.
+
+## Check manual edits
+
+Run this check after any change to editing a translated page. It translates a playground page with a stand-in for Chrome's translator, then edits it by hand. It checks each edit and that the next visit shows the saved edits.
+
+From `apps/web`, run the Playwright test.
+
+```sh
+bunx playwright install chromium
+bunx playwright test tests/manual-edits.spec.ts
+```
+
+The test starts the dev server, or reuses one on port 4321. It hides WebGPU, so the models run on the WASM path. The first run downloads about 155 MB of models.
