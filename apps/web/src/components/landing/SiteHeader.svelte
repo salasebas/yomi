@@ -28,7 +28,7 @@
 <header
 	bind:this={header}
 	class={[
-		'sticky inset-bs-0 z-30 content-grid border-be',
+		'sticky inset-bs-0 z-30 content-grid border-be transition-name-site-header',
 		solid ? 'bg-background' : 'bg-background/80 backdrop-blur-md'
 	]}
 	class:divided

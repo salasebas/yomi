@@ -21,8 +21,17 @@ const { title, description } = Astro.props;
 		<title>{title}</title>
 		{description && <meta name="description" content={description} />}
 		<script is:inline set:html={createInitialModeExpression()} />
+		<script is:inline>
+			addEventListener('pagereveal', (event) => {
+				event.viewTransition?.types.add(location.pathname.startsWith('/playground') ? 'forward' : 'back');
+			});
+		</script>
 	</head>
-	<body>
+	<body class="relative isolate">
+		<div
+			aria-hidden="true"
+			class="pointer-events-none absolute inset-x-0 inset-bs-0 -z-10 h-svh screentone"
+		></div>
 		<ModeWatcher client:load synchronousModeChanges />
 		<slot />
 	</body>
