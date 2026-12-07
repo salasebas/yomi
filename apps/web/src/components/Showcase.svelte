@@ -3,7 +3,6 @@
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
 	import ScanTextIcon from '@lucide/svelte/icons/scan-text';
-	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { Badge } from '@yomi/svelte-ui/components/badge';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Card from '@yomi/svelte-ui/components/card';
@@ -40,11 +39,6 @@
 </script>
 
 <div class="mx-auto flex max-w-5xl flex-col gap-16 px-6 py-6">
-	<header class="flex items-center justify-between">
-		<span class="text-sm font-semibold">Yomi</span>
-		<ModeToggle />
-	</header>
-
 	<section class="flex flex-col items-start gap-4 py-12">
 		<Badge variant="secondary">Runs in your browser</Badge>
 		<h1 class="max-w-2xl text-4xl font-semibold tracking-tight">Read manga in your language.</h1>

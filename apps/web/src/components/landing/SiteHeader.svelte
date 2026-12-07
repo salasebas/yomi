@@ -16,7 +16,6 @@
 
 	const sections = [
 		{ href: '/#how-it-works', label: 'How it works' },
-		{ href: '/#local-first', label: 'Privacy' },
 		{ href: '/#models', label: 'Models' },
 		{ href: '/#roadmap', label: 'Roadmap' },
 		{ href: '/#faq', label: 'FAQ' }
@@ -28,7 +27,7 @@
 <header
 	bind:this={header}
 	class={[
-		'sticky inset-bs-0 z-30 content-grid border-be transition-name-site-header',
+		'sticky inset-bs-0 z-30 content-grid border-be',
 		solid ? 'bg-background' : 'bg-background/80 backdrop-blur-md'
 	]}
 	class:divided

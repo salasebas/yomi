@@ -3,12 +3,9 @@ import Faq from '../components/landing/Faq.svelte';
 import Hero from '../components/landing/Hero.svelte';
 import HowItWorks from '../components/landing/HowItWorks.svelte';
 import Install from '../components/landing/Install.svelte';
-import LocalFirst from '../components/landing/LocalFirst.svelte';
 import Models from '../components/landing/Models.svelte';
 import PipelineStages from '../components/landing/PipelineStages.svelte';
 import Roadmap from '../components/landing/Roadmap.svelte';
-import SiteFooter from '../components/landing/SiteFooter.svelte';
-import SiteHeader from '../components/landing/SiteHeader.svelte';
 import TextRemoval from '../components/landing/TextRemoval.svelte';
 import Translators from '../components/landing/Translators.svelte';
 import Layout from '../layouts/Layout.astro';
@@ -18,12 +15,10 @@ import Layout from '../layouts/Layout.astro';
 	title="Yomi — Manga Translator"
 	description="A Chrome extension that translates manga in place, on any site. Detection, OCR, text removal and translation run in your browser, so your pages never leave your device."
 >
-	<SiteHeader client:load />
-	<main class="transition-name-page content-grid gap-y-32 pbe-32">
+	<main class="content-grid gap-y-32 pbe-32">
 		<Hero client:load />
 		<HowItWorks />
 		<PipelineStages client:visible />
-		<LocalFirst />
 		<Translators />
 		<TextRemoval />
 		<Models />
@@ -31,7 +26,4 @@ import Layout from '../layouts/Layout.astro';
 		<Install />
 		<Faq client:visible />
 	</main>
-	<div class="content-grid">
-		<SiteFooter />
-	</div>
 </Layout>

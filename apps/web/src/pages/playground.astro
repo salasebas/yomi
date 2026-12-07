@@ -1,5 +1,4 @@
 ---
-import SiteHeader from '../components/landing/SiteHeader.svelte';
 import EmbedCase from '../components/playground/EmbedCase.astro';
 import InPageReader from '../components/playground/InPageReader.svelte';
 import PlaygroundFilters from '../components/playground/PlaygroundFilters.svelte';
@@ -19,9 +18,8 @@ import {
 const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 ---
 
-<Layout title="Yomi playground">
-	<SiteHeader client:load current="playground" solid />
-	<main class="transition-name-page content-grid gap-y-12 pbe-16">
+<Layout title="Yomi playground" header={{ current: 'playground', solid: true }}>
+	<main class="content-grid gap-y-12 pbe-16">
 		<section class="full-width pbs-12 pbe-4" aria-labelledby="playground-title">
 			<div class="with-sidebar items-start gap-x-16 gap-y-10">
 				<div class="flex sidebar-side flex-col gap-6">
