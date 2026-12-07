@@ -3,7 +3,6 @@ import Faq from '../components/landing/Faq.svelte';
 import Hero from '../components/landing/Hero.svelte';
 import HowItWorks from '../components/landing/HowItWorks.svelte';
 import Install from '../components/landing/Install.svelte';
-import LocalFirst from '../components/landing/LocalFirst.svelte';
 import Models from '../components/landing/Models.svelte';
 import PipelineStages from '../components/landing/PipelineStages.svelte';
 import Roadmap from '../components/landing/Roadmap.svelte';
@@ -19,11 +18,10 @@ import Layout from '../layouts/Layout.astro';
 	description="A Chrome extension that translates manga in place, on any site. Detection, OCR, text removal and translation run in your browser, so your pages never leave your device."
 >
 	<SiteHeader client:load />
-	<main class="transition-name-page content-grid gap-y-32 pbe-32">
+	<main class="content-grid gap-y-32 pbe-32">
 		<Hero client:load />
 		<HowItWorks />
 		<PipelineStages client:visible />
-		<LocalFirst />
 		<Translators />
 		<TextRemoval />
 		<Models />
