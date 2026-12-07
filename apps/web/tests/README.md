@@ -28,7 +28,7 @@ printf 'http://localhost:4321/@fs%s/tests/translation-benchmark.html\n' "$PWD"
 2. Reload the page, select **Measure Chrome**, and keep the tab in the foreground. Save the JSON output when the status reads **Complete**.
 3. Reload the page, select **Measure Qwen3 4B**, and save the second report.
 
-To measure the experimental text removal, check **Text mask** before step 2. Its model downloads with **Prepare models**.
+To measure fast text removal, check **Text mask** before step 2. Its model downloads with **Prepare models**.
 
 Each run starts with a cold pass on the first image, then runs five pages with the same model sessions. The run timer starts after the weight check. The per-page total covers the shared `JobRunner` from submission through PNG encoding and ends before the overlay draws. The four `stageMs` fields come from User Timing. Translation and cleaning overlap. Chrome also reports session creation time on the first page and one duration per bubble.
 

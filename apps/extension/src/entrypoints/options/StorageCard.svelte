@@ -9,6 +9,7 @@
 		TEXT_SEGMENTER,
 		type ModelDefinition
 	} from '@yomi/engine';
+	import * as AlertDialog from '@yomi/svelte-ui/components/alert-dialog';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Card from '@yomi/svelte-ui/components/card';
 	import * as Item from '@yomi/svelte-ui/components/item';
@@ -58,7 +59,27 @@
 					</Item.Description>
 				</Item.Content>
 				<Item.Actions>
-					<Button variant="outline" size="sm" disabled={!pages} onclick={clear}>Clear</Button>
+					<AlertDialog.Root>
+						<AlertDialog.Trigger disabled={!pages}>
+							{#snippet child({ props })}
+								<Button {...props} variant="outline" size="sm">Clear</Button>
+							{/snippet}
+						</AlertDialog.Trigger>
+						<AlertDialog.Content size="sm">
+							<AlertDialog.Header>
+								<AlertDialog.Title>Clear saved translations?</AlertDialog.Title>
+								<AlertDialog.Description>
+									Yomi forgets {pages}
+									{pages === 1 ? 'page' : 'pages'} and the story so far of each series. Pages translate
+									again when you open them.
+								</AlertDialog.Description>
+							</AlertDialog.Header>
+							<AlertDialog.Footer>
+								<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+								<AlertDialog.Action variant="destructive" onclick={clear}>Clear</AlertDialog.Action>
+							</AlertDialog.Footer>
+						</AlertDialog.Content>
+					</AlertDialog.Root>
 				</Item.Actions>
 			</Item.Root>
 		</Item.Group>

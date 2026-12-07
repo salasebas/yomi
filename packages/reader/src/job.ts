@@ -19,7 +19,7 @@ export const TRANSLATOR_NAMES: Record<TranslatorKind, string> = {
 
 export const TEXT_REMOVAL_NAMES: Record<TextRemoval, string> = {
 	standard: 'Standard',
-	'text-mask': 'Text mask (experimental)'
+	'text-mask': 'Fast'
 };
 
 export const TEXT_REMOVAL_DESCRIPTIONS: Record<TextRemoval, string> = {

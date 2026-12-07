@@ -31,8 +31,7 @@
 
 		<Card.Root>
 			<Card.Header>
-				<Card.Title>Text mask</Card.Title>
-				<Card.Action><Badge variant="outline">Experimental</Badge></Card.Action>
+				<Card.Title>Fast</Card.Title>
 				<Card.Description>
 					A second model finds the letters, so most bubbles get a clean fill and their outlines stay
 					intact. Downloads 66 MB more.

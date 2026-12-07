@@ -31,7 +31,7 @@ One image goes through these steps in order. Steps 4 and 5 are independent and r
 | 2. Mask      | text boxes → text pixel mask                   | Inside each text box, the minority side of Otsu's threshold: dark strokes on a light bubble, light strokes on a dark one. The mask grows to cover anti-aliasing. |
 | 3. Read      | text box crops → source text, in reading order | manga-ocr. One encoder run reads up to 16 crops. Manga reads right to left, then top to bottom.                                                                  |
 | 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages.    |
-| 5. Remove    | mask → cleaned patches                         | The method chosen in the settings, standard or text mask; see below.                                                                                             |
+| 5. Remove    | mask → cleaned patches                         | The method chosen in the settings, standard or fast; see below.                                                                                                  |
 | 6. Render    | patches + translations → overlay               | A canvas in the overlay. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size.              |
 
 Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`, `yomi:translate` and `yomi:clean`, in the offscreen document's **Performance** panel.
@@ -41,7 +41,7 @@ Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`,
 The options page and the playground offer both. Standard stays the default, because text mask downloads 66 MB more.
 
 - **Standard.** A flat fill of the text box when the ring around it is one color. Otherwise MI-GAN on the strokes of step 2.
-- **Text mask (experimental).** comic-text-detector marks the text pixels of the whole page in one run. The letters are the strokes of step 2 that it marks, and the other strokes belong to the artwork, such as a bubble outline that crosses the text box. When the band around the letters is one color, the letters take that color and the artwork keeps its pixels. Otherwise MI-GAN runs on the strokes, as in standard.
+- **Fast (text mask).** comic-text-detector marks the text pixels of the whole page in one run. The letters are the strokes of step 2 that it marks, and the other strokes belong to the artwork, such as a bubble outline that crosses the text box. When the band around the letters is one color, the letters take that color and the artwork keeps its pixels. Otherwise MI-GAN runs on the strokes, as in standard.
 
 A text box usually holds a piece of its bubble's outline, so its ring is rarely one color: standard fills only 16 of the 111 boxes of the translation benchmark and sends the rest to MI-GAN. Text mask fills 102 of them. MI-GAN costs about 70 ms per box on WebGPU whatever the box's size, because `migan_pipeline_v2` scales every crop to 512 × 512.
 

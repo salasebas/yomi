@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { deleteModel, downloadedBytes, modelSize, type ModelDefinition } from '@yomi/engine';
+	import * as AlertDialog from '@yomi/svelte-ui/components/alert-dialog';
 	import { Badge } from '@yomi/svelte-ui/components/badge';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Item from '@yomi/svelte-ui/components/item';
@@ -69,7 +70,26 @@
 		{:else if status.kind === 'downloaded'}
 			<Badge variant="secondary">Downloaded</Badge>
 			{#if removable}
-				<Button variant="ghost" size="sm" onclick={remove}>Delete</Button>
+				<AlertDialog.Root>
+					<AlertDialog.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} variant="ghost" size="sm">Delete</Button>
+						{/snippet}
+					</AlertDialog.Trigger>
+					<AlertDialog.Content size="sm">
+						<AlertDialog.Header>
+							<AlertDialog.Title>Delete this model?</AlertDialog.Title>
+							<AlertDialog.Description>
+								{model.name} takes {formatBytes(size)}. Yomi downloads it again the next time it
+								needs it.
+							</AlertDialog.Description>
+						</AlertDialog.Header>
+						<AlertDialog.Footer>
+							<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+							<AlertDialog.Action variant="destructive" onclick={remove}>Delete</AlertDialog.Action>
+						</AlertDialog.Footer>
+					</AlertDialog.Content>
+				</AlertDialog.Root>
 			{/if}
 		{:else if status.kind === 'missing' || status.kind === 'paused'}
 			<Button
