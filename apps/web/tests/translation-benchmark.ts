@@ -12,7 +12,7 @@ import {
 	useOnnxRuntimeFiles,
 	type TextRemoval
 } from '@yomi/engine';
-import type { TranslatorKind } from '@yomi/reader/job';
+import { isResultOf, type TranslatorKind } from '@yomi/reader/job';
 import { JobRunner } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
@@ -123,6 +123,7 @@ async function benchmark(translator: TranslatorKind, textRemoval: TextRemoval): 
 			const start = performance.now();
 			const result = await runner.run(
 				{
+					kind: 'translate-page',
 					imageUrl: imageUrl.href,
 					pageUrl: pageUrl.href,
 					targetLanguage,
@@ -134,6 +135,8 @@ async function benchmark(translator: TranslatorKind, textRemoval: TextRemoval): 
 				() => {}
 			);
 			const totalMs = milliseconds(performance.now() - start);
+			if (!isResultOf(result, 'translate-page'))
+				throw new Error(`Expected a translated page, got ${result.kind}`);
 			if (result.fromCache || result.page.regions.length === 0)
 				throw new Error(`Expected a fresh page with text for ${sample}`);
 			const stageMs = Object.fromEntries(
@@ -152,7 +155,7 @@ async function benchmark(translator: TranslatorKind, textRemoval: TextRemoval): 
 				ocrSha256: await fingerprint(
 					result.page.regions.map(({ translation: _translation, ...region }) => region)
 				),
-				patchSha256: await fingerprint(result.patches),
+				patchSha256: await fingerprint(result.patches.flat()),
 				...(translator === 'chrome' && {
 					bubbleMs: [...bubbleMs],
 					...(index === 0 && { createChromeMs })

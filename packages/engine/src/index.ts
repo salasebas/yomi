@@ -1,5 +1,5 @@
 export type { Box, Size } from './geometry';
-export type { DetectionKind, TextRegion } from './detection/regions';
+export { readingIndex, type DetectionKind, type TextRegion } from './detection/regions';
 export { isTextRemoval, TEXT_REMOVALS, type Patch, type TextRemoval } from './inpainting/remove';
 export { DETECTOR, INPAINTER, mangaOcr, pipelineModels, TEXT_SEGMENTER } from './models';
 export { detectExecutionProvider, type ExecutionProvider } from './gpu';
@@ -7,6 +7,7 @@ export { useOnnxRuntimeFiles } from './onnx';
 export {
 	cleanPage,
 	PipelineModels,
+	readArea,
 	readPage,
 	translateImage,
 	type PageRegion,
@@ -18,6 +19,14 @@ export {
 	type TranslatedPage
 } from './pipeline';
 export { drawLayout, layoutPage } from './rendering/draw';
+export {
+	automaticLettering,
+	DEFAULT_INK,
+	DEFAULT_OUTLINE,
+	letteringOf,
+	type HexColor,
+	type Lettering
+} from './rendering/lettering';
 export {
 	clearCachedPages,
 	clearSeriesContexts,

@@ -1,6 +1,6 @@
 import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
 import { Reader, ReaderLayer, type ReaderHost, type ReaderSettings } from '@yomi/reader';
-import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
+import type { Job, JobUpdate } from '@yomi/reader/job';
 import { mount, unmount } from 'svelte';
 import type {
 	ChromeReply,
@@ -32,7 +32,7 @@ class InPageHost implements ReaderHost {
 
 	constructor(readonly openSettings: () => void) {}
 
-	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void {
+	run(jobId: string, job: Job, listener: (update: JobUpdate) => void): void {
 		this.jobs.set(jobId, listener);
 		listener({ kind: 'progress', progress: { kind: 'queued' } });
 		try {

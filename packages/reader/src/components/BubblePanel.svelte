@@ -1,0 +1,230 @@
+<script lang="ts">
+	import BringToFrontIcon from '@lucide/svelte/icons/bring-to-front';
+	import CheckIcon from '@lucide/svelte/icons/check';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import PipetteIcon from '@lucide/svelte/icons/pipette';
+	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
+	import SendToBackIcon from '@lucide/svelte/icons/send-to-back';
+	import TextCursorInputIcon from '@lucide/svelte/icons/text-cursor-input';
+	import TrashIcon from '@lucide/svelte/icons/trash';
+	import type { HexColor, Lettering } from '@yomi/engine';
+	import { Button } from '@yomi/svelte-ui/components/button';
+	import * as Field from '@yomi/svelte-ui/components/field';
+	import { Input } from '@yomi/svelte-ui/components/input';
+	import { Spinner } from '@yomi/svelte-ui/components/spinner';
+	import { Switch } from '@yomi/svelte-ui/components/switch';
+	import { Textarea } from '@yomi/svelte-ui/components/textarea';
+	import { canSampleColor, sampleColor } from '../eye-dropper';
+	import type { Reader } from '../reader.svelte';
+	import type { Bubble, TranslatedImage } from '../translated-image.svelte';
+
+	/** A paper-white fill, the usual color behind lettering. */
+	const DEFAULT_BACKGROUND = '#ffffff';
+	const COPIED_MS = 1500;
+
+	let {
+		translation,
+		bubble,
+		reader,
+		onEditText,
+		onRemoved
+	}: {
+		translation: TranslatedImage;
+		bubble: Bubble;
+		reader: Reader;
+		onEditText: () => void;
+		onRemoved: () => void;
+	} = $props();
+
+	let copied = $state<'source' | 'translation'>();
+	let lastBackground = $state(DEFAULT_BACKGROUND);
+	const retranslating = $derived(
+		translation.pending?.kind === 'translate-bubble' && translation.pending.bubbleId === bubble.id
+	);
+	const id = $derived(`yomi-bubble-${bubble.id}`);
+	const colors: { key: 'ink' | 'outline'; label: string }[] = [
+		{ key: 'ink', label: 'Text color' },
+		{ key: 'outline', label: 'Outline color' }
+	];
+
+	async function copy(which: 'source' | 'translation'): Promise<void> {
+		await navigator.clipboard.writeText(bubble.region[which]);
+		copied = which;
+		setTimeout(() => {
+			if (copied === which) copied = undefined;
+		}, COPIED_MS);
+	}
+
+	function restyle(change: Partial<Lettering>): void {
+		translation.restyle(bubble, change);
+	}
+
+	async function sample(apply: (color: HexColor) => void): Promise<void> {
+		try {
+			const color = await sampleColor();
+			if (color) apply(color);
+		} catch (error) {
+			translation.error = `Could not sample a color: ${error instanceof Error ? error.message : String(error)}`;
+		}
+	}
+
+	function setColor(key: 'ink' | 'outline', color: HexColor): void {
+		restyle(key === 'ink' ? { ink: color } : { outline: color });
+	}
+
+	function setBackground(on: boolean): void {
+		restyle({ background: on ? lastBackground : null });
+	}
+
+	function setBackgroundColor(color: HexColor): void {
+		lastBackground = color;
+		restyle({ background: color });
+	}
+
+	function remove(): void {
+		translation.remove(bubble);
+		onRemoved();
+	}
+</script>
+
+<div
+	class="pointer-events-auto flex w-full flex-col gap-4 rounded-3xl border bg-popover p-4 text-popover-foreground shadow-md"
+	role="group"
+	aria-label="Selected bubble"
+	data-yomi-bubble-panel
+>
+	<div class="flex flex-wrap gap-1">
+		<Button
+			size="icon-sm"
+			variant="secondary"
+			aria-label="Edit text"
+			title="Edit text"
+			onclick={onEditText}
+		>
+			<TextCursorInputIcon />
+		</Button>
+		<Button
+			size="icon-sm"
+			variant="secondary"
+			aria-label="Translate bubble again"
+			title="Translate bubble again"
+			disabled={translation.pending !== undefined}
+			onclick={() => reader.translateBubble(translation, bubble)}
+		>
+			{#if retranslating}
+				<Spinner />
+			{:else}
+				<RotateCwIcon />
+			{/if}
+		</Button>
+		<Button
+			size="icon-sm"
+			variant="secondary"
+			aria-label="Bring to front"
+			title="Bring to front"
+			onclick={() => translation.reorder(bubble, 'front')}
+		>
+			<BringToFrontIcon />
+		</Button>
+		<Button
+			size="icon-sm"
+			variant="secondary"
+			aria-label="Send to back"
+			title="Send to back"
+			onclick={() => translation.reorder(bubble, 'back')}
+		>
+			<SendToBackIcon />
+		</Button>
+		<Button
+			size="icon-sm"
+			variant="destructive"
+			aria-label="Remove bubble"
+			title="Remove bubble"
+			onclick={remove}
+		>
+			<TrashIcon />
+		</Button>
+	</div>
+
+	<Field.Group>
+		<Field.Field>
+			<Field.Label for="{id}-source">Japanese</Field.Label>
+			<Textarea
+				id="{id}-source"
+				lang="ja"
+				value={bubble.region.source}
+				oninput={(event: Event & { currentTarget: HTMLTextAreaElement }) =>
+					translation.update(bubble, { source: event.currentTarget.value })}
+			/>
+			<Field.Description>Fix a misread, then translate the bubble again.</Field.Description>
+		</Field.Field>
+
+		<div class="flex flex-wrap gap-1">
+			<Button size="sm" variant="secondary" onclick={() => copy('source')}>
+				{#if copied === 'source'}<CheckIcon />{:else}<CopyIcon />{/if}
+				Copy Japanese
+			</Button>
+			<Button size="sm" variant="secondary" onclick={() => copy('translation')}>
+				{#if copied === 'translation'}<CheckIcon />{:else}<CopyIcon />{/if}
+				Copy translation
+			</Button>
+		</div>
+
+		<Field.Separator />
+
+		{#each colors as color (color.key)}
+			<Field.Field orientation="horizontal">
+				<Field.Label for="{id}-{color.key}">{color.label}</Field.Label>
+				<Input
+					id="{id}-{color.key}"
+					type="color"
+					class="w-16"
+					value={bubble.lettering[color.key]}
+					oninput={(event: Event & { currentTarget: HTMLInputElement }) =>
+						setColor(color.key, event.currentTarget.value)}
+				/>
+				{#if canSampleColor()}
+					<Button
+						size="icon-sm"
+						variant="ghost"
+						aria-label="Sample {color.label.toLowerCase()} from the page"
+						title="Sample from the page"
+						onclick={() => sample((value) => setColor(color.key, value))}
+					>
+						<PipetteIcon />
+					</Button>
+				{/if}
+			</Field.Field>
+		{/each}
+
+		<Field.Field orientation="horizontal">
+			<Switch
+				id="{id}-background-on"
+				checked={bubble.lettering.background !== null}
+				onCheckedChange={setBackground}
+			/>
+			<Field.Label for="{id}-background-on">Background</Field.Label>
+			<Input
+				id="{id}-background"
+				type="color"
+				class="w-16"
+				aria-label="Background color"
+				disabled={bubble.lettering.background === null}
+				value={bubble.lettering.background ?? lastBackground}
+				oninput={(event: Event & { currentTarget: HTMLInputElement }) =>
+					setBackgroundColor(event.currentTarget.value)}
+			/>
+			{#if canSampleColor()}
+				<Button
+					size="icon-sm"
+					variant="ghost"
+					aria-label="Sample background color from the page"
+					title="Sample from the page"
+					onclick={() => sample(setBackgroundColor)}
+				>
+					<PipetteIcon />
+				</Button>
+			{/if}
+		</Field.Field>
+	</Field.Group>
+</div>

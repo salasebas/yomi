@@ -9,10 +9,13 @@ import type { TargetLanguage } from './languages';
 import qwen3_4b from './local-models/Qwen3-4B-q4f16_1-MLC.json';
 import { QWEN3_4B_LIBRARY, type ModelLibrary } from './model-libraries';
 import {
+	buildBubblePrompt,
 	buildPagePrompt,
+	parseBubbleAnswer,
 	parsePageAnswer,
 	TranslationFormatError,
-	type PageAnswer
+	type PageAnswer,
+	type PagePrompt
 } from './page-prompt';
 import { needsRefresh, type SeriesContext } from './series';
 
@@ -125,7 +128,26 @@ export class LocalTranslator {
 		context: SeriesContext;
 	}): Promise<PageAnswer> {
 		const refresh = needsRefresh(input.context);
-		const prompt = buildPagePrompt({ ...input, refresh });
+		return this.complete(buildPagePrompt({ ...input, refresh }), (answer) =>
+			parsePageAnswer(answer, input.texts, refresh)
+		);
+	}
+
+	/** Translates text `index` again, with the page's other texts and translations as context. */
+	async translateBubble(input: {
+		texts: readonly string[];
+		translations: readonly string[];
+		index: number;
+		target: TargetLanguage;
+		context: SeriesContext;
+	}): Promise<string> {
+		return this.complete(buildBubblePrompt(input), (answer) =>
+			parseBubbleAnswer(answer, input.texts[input.index] ?? '')
+		);
+	}
+
+	/** Asks for an answer held to the prompt's schema, and retries once if it does not parse. */
+	private async complete<T>(prompt: PagePrompt, parse: (answer: string) => T): Promise<T> {
 		let lastError: unknown;
 		for (let attempt = 0; attempt < 2; attempt++) {
 			const start = performance.now();
@@ -148,7 +170,7 @@ export class LocalTranslator {
 				answer: choice?.message.content
 			});
 			try {
-				return parsePageAnswer(choice?.message.content ?? '', input.texts, refresh);
+				return parse(choice?.message.content ?? '');
 			} catch (error) {
 				if (!(error instanceof TranslationFormatError)) throw error;
 				console.warn('Yomi: unexpected answer from the local model', {

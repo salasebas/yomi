@@ -19,6 +19,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
 6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
 7. The popup and the options page hold the target language and the translator. The options page also holds the text removal method and lists the sites that translate as you scroll, the downloaded models and the saved translations.
+8. **Edit bubbles** on a translated image fixes it by hand. The user can type a translation over its bubble, fix the Japanese and translate that bubble again, draw a box over text Yomi missed, and remove a wrong detection. The user can also move, resize, rotate, color and reorder the lettering of each bubble. The edits are saved with the image's result, and **Translate again** asks before it discards them.
 
 ## Pipeline
 
@@ -33,6 +34,8 @@ One image goes through these steps in order. Steps 4 and 5 are independent and r
 | 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages.    |
 | 5. Remove    | mask → cleaned patches                         | The method chosen in the settings, standard or fast; see below.                                                                                                  |
 | 6. Render    | patches + translations → overlay               | A canvas in the overlay. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size.              |
+
+A box the user draws runs steps 3 to 5 on that area alone and becomes a region of its own, placed in reading order. Translating one bubble again sends the local model every text of the page with its current translation, so names and tone match the rest of the page. Chrome's translator translates the bubble alone.
 
 Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`, `yomi:translate` and `yomi:clean`, in the offscreen document's **Performance** panel.
 
@@ -138,11 +141,11 @@ The series context comes from the page URL: the series is the host and the path 
 
 ## Storage
 
-| Store                  | Holds                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                       |
-| IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts. |
-| `chrome.storage.local` | Settings. Never `storage.sync`.                                                                               |
+| Store                  | Holds                                                                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                                            |
+| IndexedDB              | Results per image URL and target language (boxes, source text, translations and the user's edits; no images), and series contexts. |
+| `chrome.storage.local` | Settings. Never `storage.sync`.                                                                                                    |
 
 The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 
