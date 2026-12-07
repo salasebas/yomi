@@ -31,6 +31,9 @@ Read `DESIGN.md` before changing any interface.
 - Models run in the offscreen document. The service worker only routes messages; the content script only finds images and renders.
 - Bundle every JavaScript and WASM file, including ONNX Runtime's `.wasm` and `.mjs` files and each WebLLM model library. Only model weights download at runtime.
 
-## Dev server
+## Dev servers
 
-Start the web app with `bunx astro dev --background` in `apps/web`, so it keeps running after your task ends. Check it with `bunx astro dev status` and stop it with `bunx astro dev stop`.
+When you finish a change, start this checkout's web app and extension so the user can try them, and give the user the web URL. Both keep running after your task ends.
+
+- Web: `bunx astro dev --background` in `apps/web`, on port 4321 or the next free one. Check it with `bunx astro dev status` and stop it with `bunx astro dev stop`.
+- Extension: `bun run dev` in `apps/extension`. WXT opens Chrome with the extension loaded and reloads it on changes. The profile lives in `apps/extension/.wxt/chrome-data`, so models download once per checkout.

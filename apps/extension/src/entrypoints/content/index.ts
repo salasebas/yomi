@@ -13,7 +13,9 @@ export default defineContentScript({
 		const ui = await createShadowRootUi(ctx, {
 			name: 'yomi-reader',
 			position: 'overlay',
-			zIndex: 2147483647,
+			// WXT's `zIndex` option sets inline styles on the host, which its own
+			// `:host { all: initial !important }` reset overrides.
+			css: ':host { position: relative !important; z-index: 2147483647 !important; }',
 			anchor: 'html',
 			append: 'first',
 			onMount(container) {
