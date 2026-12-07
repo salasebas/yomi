@@ -10,7 +10,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 > Translate Japanese manga in place on any site. Images never leave your device.
 
-**Category:** Productivity
+**Category:** Productivity → Tools
 
 **Description:**
 
