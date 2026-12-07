@@ -12,12 +12,7 @@ A change that alters a fact the repo states elsewhere updates every statement of
 
 ## Commits and pull requests
 
-Title every commit and pull request as a Conventional Commit, `type(scope): summary`. release-please builds the next version and `CHANGELOG.md` from the titles merged into `main`, and a squash merge keeps the title.
-
-- `feat`, `fix` and `perf` reach the changelog and start a release. Use them for changes a user notices; use `refactor`, `docs`, `test`, `build`, `ci` or `chore` for the rest.
-- The scope names the app or package the change touches: `extension`, `web`, `engine`, `reader`, `svelte-ui`, `theme`. Leave it out when the change spans several.
-- Mark a breaking change with `!` after the scope, as in `feat(engine)!: …`.
-- The summary is lowercase and says what the user gets: `perf(engine): read manga text 9 times faster with a cached OCR decoder`.
+Use Conventional Commits.
 
 ## UI
 
