@@ -27,6 +27,13 @@
 			license: 'MIT'
 		},
 		{
+			step: 'Clean',
+			name: 'Text mask (optional)',
+			url: 'https://huggingface.co/salasebas/comic-text-detector-seg-onnx',
+			size: '66 MB',
+			license: 'GPL-3.0'
+		},
+		{
 			step: 'Translate',
 			name: 'Qwen3 4B (optional)',
 			url: 'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC',

@@ -4,11 +4,11 @@ import {
 	MODEL_LIBRARY_DIR,
 	pipelineModels,
 	runningDownloads,
+	TEXT_SEGMENTER,
 	useOnnxRuntimeFiles,
 	watchDownloads
 } from '@yomi/engine';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
-import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Browser } from 'wxt/browser';
 import {
@@ -19,10 +19,11 @@ import {
 	type ModelsResponse,
 	type PageResponse
 } from '@/lib/messages';
+import { ONNX_RUNTIME_MJS } from '@/lib/onnx-runtime-files';
 
 type Port = Browser.runtime.Port;
 
-useOnnxRuntimeFiles({ mjs: ortMjs, wasm: ortWasm });
+useOnnxRuntimeFiles({ mjs: new URL(`/${ONNX_RUNTIME_MJS}`, location.origin).href, wasm: ortWasm });
 
 const runner = new JobRunner({
 	modelLibraryUrl: (model) =>
@@ -74,7 +75,12 @@ function servePage(port: Port): void {
 	});
 }
 
-const ALL_MODELS = [...pipelineModels('webgpu'), ...pipelineModels('wasm'), ...LOCAL_MODELS];
+const ALL_MODELS = [
+	...pipelineModels('webgpu'),
+	...pipelineModels('wasm'),
+	TEXT_SEGMENTER,
+	...LOCAL_MODELS
+];
 
 /** A download reports every network chunk; a page redraws its progress bar at most this often. */
 const PROGRESS_INTERVAL_MS = 100;

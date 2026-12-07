@@ -4,7 +4,29 @@ import { readPixels, type PixelSource, type RgbaImage } from '../image';
 import { INPAINTER } from '../models';
 import { createSession, ort } from '../onnx';
 import { loadModel, type ProgressListener } from '../storage/model-store';
-import { dilationFor, textMask, uniformRingColor, type Mask, type Rgb } from './mask';
+import {
+	dilationFor,
+	grow,
+	letterMask,
+	textMask,
+	textStrokes,
+	uniformBandColor,
+	uniformRingColor,
+	type Mask,
+	type Rgb
+} from './mask';
+
+/**
+ * How text is removed. `standard` fills text on a plain bubble with the bubble's color and runs
+ * MI-GAN on the rest. `text-mask` first finds the text pixels of the page with comic-text-detector,
+ * which tells letters from the artwork around them, so far more text takes the fill.
+ */
+export const TEXT_REMOVALS = ['standard', 'text-mask'] as const;
+export type TextRemoval = (typeof TEXT_REMOVALS)[number];
+
+export function isTextRemoval(value: unknown): value is TextRemoval {
+	return TEXT_REMOVALS.some((removal) => removal === value);
+}
 
 /** Replacement pixels for `box`; pixels with alpha 0 keep the original image. */
 export interface Patch {
@@ -18,6 +40,15 @@ export function flatFill(box: Box, color: Rgb): Patch {
 		pixels.data.set([color[0], color[1], color[2], 255], offset);
 	}
 	return { box, pixels };
+}
+
+/** Paints the marked pixels of `mask` in `color` and keeps every other pixel. */
+function fillMask(mask: Mask, color: Rgb): Patch {
+	const pixels = new ImageData(boxWidth(mask.box), boxHeight(mask.box));
+	mask.data.forEach((isMarked, index) => {
+		if (isMarked) pixels.data.set([color[0], color[1], color[2], 255], index * 4);
+	});
+	return { box: mask.box, pixels };
 }
 
 /** MI-GAN, run on a crop around each mask with enough context for the surrounding artwork. */
@@ -92,4 +123,23 @@ export async function removeText(
 	const color = uniformRingColor(pixels, area);
 	if (color) return flatFill(area, color);
 	return (await inpainter()).inpaint(source, textMask(pixels, textBox, dilation));
+}
+
+/**
+ * Removes the letters in `textBox` that `text`, the page's text pixels, marks: a fill of the
+ * letters when the band around them is one color, the inpainting model otherwise.
+ */
+export async function removeLetters(
+	source: PixelSource,
+	pixels: RgbaImage,
+	textBox: Box,
+	text: Mask,
+	inpainter: () => Promise<Inpainter>
+): Promise<Patch> {
+	const dilation = dilationFor(pixels);
+	const strokes = textStrokes(pixels, textBox, dilation);
+	const letters = letterMask(strokes, text, dilation);
+	const color = uniformBandColor(pixels, letters);
+	if (color) return fillMask(letters, color);
+	return (await inpainter()).inpaint(source, grow(strokes, dilation));
 }
