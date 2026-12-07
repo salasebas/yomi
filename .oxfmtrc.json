@@ -11,6 +11,7 @@
 	},
 	"ignorePatterns": [
 		"bun.lock",
+		"CHANGELOG.md",
 		"skills-lock.json",
 		".claude/",
 		".agents/",
