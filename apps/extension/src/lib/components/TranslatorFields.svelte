@@ -18,6 +18,7 @@
 	const localModel = $derived(findLocalModel(current.localModel));
 
 	let webGpu = $state<boolean | undefined>();
+	let languagePackDownloading = $state(false);
 	void detectExecutionProvider().then((provider) => (webGpu = provider === 'webgpu'));
 
 	function setTarget(value: string): void {
@@ -48,6 +49,7 @@
 	<PlatformSelect
 		id="yomi-target-language"
 		options={languageOptions}
+		disabled={languagePackDownloading}
 		bind:value={() => current.targetLanguage, setTarget}
 	/>
 </Field.Field>
@@ -74,7 +76,7 @@
 </Field.Field>
 
 {#if current.translator === 'chrome'}
-	<ChromeLanguagePack target={current.targetLanguage} />
+	<ChromeLanguagePack target={current.targetLanguage} bind:downloading={languagePackDownloading} />
 {:else if localModel}
 	<ModelRow model={localModel} {downloads} />
 {/if}

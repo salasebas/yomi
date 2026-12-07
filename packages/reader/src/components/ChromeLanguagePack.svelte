@@ -14,7 +14,10 @@
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { percent } from '../format';
 
-	let { target }: { target: TargetLanguage } = $props();
+	let {
+		target,
+		downloading = $bindable(false)
+	}: { target: TargetLanguage; downloading?: boolean } = $props();
 
 	let availability = $state<ChromeTranslatorAvailability | undefined>();
 	let progress = $state<DownloadProgress | undefined>();
@@ -64,6 +67,7 @@
 	async function download(): Promise<void> {
 		error = undefined;
 		progress = { loaded: 0, total: 1 };
+		downloading = true;
 		try {
 			const translator = await createChromeTranslator(target, (next) => (progress = next));
 			translator.destroy();
@@ -72,6 +76,7 @@
 			error = cause instanceof Error ? cause.message : String(cause);
 		} finally {
 			progress = undefined;
+			downloading = false;
 		}
 	}
 </script>
@@ -91,7 +96,9 @@
 		{#if availability === 'available'}
 			<Badge variant="secondary">Ready</Badge>
 		{:else if progress}
-			<Badge variant="secondary">{percent(progress.loaded, progress.total)}%</Badge>
+			<Badge variant="secondary" class="min-w-12"
+				><span class="tabular-nums">{percent(progress.loaded, progress.total)}%</span></Badge
+			>
 		{:else if availability === 'downloading'}
 			<Spinner aria-label="Downloading" />
 		{:else if availability === 'downloadable'}

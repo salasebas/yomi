@@ -38,6 +38,7 @@
 	let session = $state.raw<InPageSession>();
 	let extensionActive = $state(false);
 	let webGpu = $state<boolean | undefined>();
+	let languagePackDownloading = $state(false);
 
 	const settings: ReaderSettings = $derived({
 		targetLanguage,
@@ -104,7 +105,11 @@
 		<div class="grid grid-steps items-start gap-6">
 			<Field.Field>
 				<Field.Label for="in-page-language">Translate into</Field.Label>
-				<Select.Root type="single" bind:value={() => targetLanguage, setTarget}>
+				<Select.Root
+					disabled={languagePackDownloading}
+					type="single"
+					bind:value={() => targetLanguage, setTarget}
+				>
 					<Select.Trigger id="in-page-language" class="w-full">
 						{LANGUAGE_NAMES[targetLanguage]}
 					</Select.Trigger>
@@ -149,7 +154,7 @@
 		</div>
 
 		{#if translator === 'chrome'}
-			<ChromeLanguagePack target={targetLanguage} />
+			<ChromeLanguagePack target={targetLanguage} bind:downloading={languagePackDownloading} />
 		{:else if localModel}
 			<ModelRow model={localModel} downloads={inPageDownloads} />
 		{/if}

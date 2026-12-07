@@ -75,7 +75,7 @@
 								</AlertDialog.Description>
 							</AlertDialog.Header>
 							<AlertDialog.Footer>
-								<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+								<AlertDialog.Cancel variant="secondary">Cancel</AlertDialog.Cancel>
 								<AlertDialog.Action variant="destructive" onclick={clear}>Clear</AlertDialog.Action>
 							</AlertDialog.Footer>
 						</AlertDialog.Content>

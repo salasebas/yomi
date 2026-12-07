@@ -54,7 +54,7 @@
 			{:else if image.status.kind === 'working'}
 				<Button size="sm" variant="secondary" disabled>
 					<Spinner />
-					{progressLabel(image.status.progress)}
+					<span class="tabular-nums">{progressLabel(image.status.progress)}</span>
 				</Button>
 			{:else if image.status.kind === 'done'}
 				<div class="flex gap-1">

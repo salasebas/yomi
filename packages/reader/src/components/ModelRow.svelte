@@ -53,9 +53,12 @@
 	<Item.Content>
 		<Item.Title>{model.name}</Item.Title>
 		<Item.Description>
-			{status.kind === 'downloading' || status.kind === 'paused'
-				? `${formatBytes(status.loaded)} of ${formatBytes(size)}`
-				: formatBytes(size)} · {model.license}
+			<span class="tabular-nums"
+				>{status.kind === 'downloading' || status.kind === 'paused'
+					? `${formatBytes(status.loaded)} of ${formatBytes(size)}`
+					: formatBytes(size)}</span
+			>
+			· {model.license}
 		</Item.Description>
 		{#if status.kind === 'downloading' || status.kind === 'paused'}
 			<Progress value={status.loaded} max={size} aria-label="Download progress" />
@@ -66,7 +69,9 @@
 	</Item.Content>
 	<Item.Actions>
 		{#if status.kind === 'downloading'}
-			<Badge variant="secondary">{percent(status.loaded, size)}%</Badge>
+			<Badge variant="secondary" class="min-w-12"
+				><span class="tabular-nums">{percent(status.loaded, size)}%</span></Badge
+			>
 		{:else if status.kind === 'downloaded'}
 			<Badge variant="secondary">Downloaded</Badge>
 			{#if removable}
@@ -85,7 +90,7 @@
 							</AlertDialog.Description>
 						</AlertDialog.Header>
 						<AlertDialog.Footer>
-							<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+							<AlertDialog.Cancel variant="secondary">Cancel</AlertDialog.Cancel>
 							<AlertDialog.Action variant="destructive" onclick={remove}>Delete</AlertDialog.Action>
 						</AlertDialog.Footer>
 					</AlertDialog.Content>

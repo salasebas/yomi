@@ -15,14 +15,15 @@
 	let {
 		id,
 		value = $bindable(),
-		options
-	}: { id: string; value: string; options: readonly SelectOption[] } = $props();
+		options,
+		disabled = false
+	}: { id: string; value: string; options: readonly SelectOption[]; disabled?: boolean } = $props();
 
 	const selected = $derived(options.find((option) => option.value === value));
 </script>
 
 {#if NATIVE}
-	<NativeSelect.Root {id} class="w-full" bind:value>
+	<NativeSelect.Root {id} class="w-full" {disabled} bind:value>
 		{#each options as option (option.value)}
 			<NativeSelect.Option value={option.value} disabled={option.disabled}>
 				{option.label}
@@ -30,7 +31,7 @@
 		{/each}
 	</NativeSelect.Root>
 {:else}
-	<Select.Root type="single" bind:value>
+	<Select.Root type="single" {disabled} bind:value>
 		<Select.Trigger {id} class="w-full">{selected?.label}</Select.Trigger>
 		<Select.Content>
 			<Select.Group>

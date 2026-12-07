@@ -39,6 +39,8 @@ Quiet, dense and tool-like, in the spirit of Linear: neutral gray surfaces, one 
 - **Filled buttons** shift their own fill on hover: `primary` drops to 80% opacity, `secondary` mixes in 5% `foreground`.
 - **Destructive** is text in `destructive` on a `destructive/10` fill (`/20` in dark), in buttons and menu items alike.
 - **Focus** shows `ring` at 30% with a `ring`-colored border.
+- **Confirmations** use `AlertDialog`: `secondary` for Cancel, `destructive` for the action. Its backdrop is black at 10% with a medium blur, the one change made in `alert-dialog-overlay.svelte`, so the page stays recognizable behind the question.
+- **Changing numbers**, such as download sizes and percentages, sit in a `tabular-nums` span, and a badge that shows a percentage has `min-w-12`, so its width stays the same from 0% to 100%.
 - **Inputs, checkboxes and switches** fill with `input`; checked states switch to `primary`.
 - **Skeletons** take the size and corner shape of the control they stand in for, such as a pill for a select or a round track for a switch, so the page keeps its shape when the control loads. Lint allows shape classes on `Skeleton` for this.
 - **Cursor**: enabled buttons and `role="button"` elements show the pointer, set once in the theme's base layer.
