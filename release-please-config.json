@@ -6,6 +6,7 @@
 	"packages": {
 		".": {
 			"release-type": "node",
+			"initial-version": "0.0.1",
 			"package-name": "yomi",
 			"extra-files": [
 				{ "type": "json", "path": "apps/extension/package.json", "jsonpath": "$.version" }
