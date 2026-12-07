@@ -10,7 +10,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 > Translate Japanese manga in place on any site. Images never leave your device.
 
-**Category:** Productivity
+**Category:** Productivity → Tools
 
 **Description:**
 
@@ -26,6 +26,8 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 > Turn on "Translate this site as I scroll" for the sites you read, and pages translate as they come into view. Translations are saved, so a page you read again appears at once.
 >
 > Yomi translates into English and Spanish. It reads Japanese only for now.
+>
+> The example page in the screenshots is Tojime no Siora, page 4, from the OpenMantra dataset by Mantra Inc. and the original authors, under CC BY-NC 4.0.
 
 ## Privacy practices
 
@@ -49,5 +51,5 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 ## Assets to prepare
 
 - Icon at 128 × 128 (in `apps/extension/public/icon/128.png`).
-- At least one screenshot at 1280 × 800: a page before and after translation, taken on the playground.
+- At least one screenshot at 1280 × 800: a page before and after translation, taken from the landing page's demo.
 - A small promo tile at 440 × 280.
