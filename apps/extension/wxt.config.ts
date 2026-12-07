@@ -10,7 +10,7 @@ export default defineConfig({
 	vite: () => ({
 		plugins: [tailwindcss()]
 	}),
-	zip: { name: 'yomi' },
+	zip: { artifactTemplate: 'yomi-{{browser}}.zip' },
 	// WXT's development browser starts from a new profile each time unless given one.
 	webExt: {
 		chromiumArgs: ['--user-data-dir=./.wxt/chrome-data']

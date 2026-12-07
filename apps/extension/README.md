@@ -39,17 +39,10 @@ bun run playwright test tests/popup.spec.ts --output=.output/test-results
 
 ## Release a version
 
-1. In a pull request, set `version` in `apps/extension/package.json`. WXT copies it into the manifest.
-2. After the pull request merges, publish a GitHub release whose tag is that version with a `v` prefix:
+release-please reads the Conventional Commit titles merged into `main` and keeps a release pull request open. That pull request sets the next version in `package.json` and `apps/extension/package.json` and adds the changes to `CHANGELOG.md`. Before 1.0.0, `feat` and `fix` raise the patch version and a breaking change raises the minor version.
 
-   ```sh
-   gh release create v0.0.1 --generate-notes
-   ```
-
-   The release notes list the titles of the pull requests merged since the last release.
-
-3. The `Release` workflow checks that the tag matches the version, builds `yomi-<version>-chrome.zip` and attaches it to the release.
-4. Upload that zip in the Chrome Web Store dashboard. [docs/store-listing.md](../../docs/store-listing.md) has the listing text.
+1. Merge the release pull request. The `Release` workflow tags `v<version>`, publishes a GitHub release and attaches `yomi-chrome.zip` to it. The website's download button links to that file in the latest release.
+2. Upload that zip in the Chrome Web Store dashboard. [docs/store-listing.md](../../docs/store-listing.md) has the listing text.
 
 `bun run --filter @yomi/extension zip` builds the same zip locally. Only `wxt dev` puts the manifest `key` in the extension, because the Chrome Web Store rejects a new item whose manifest has one.
 
