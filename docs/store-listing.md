@@ -44,7 +44,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 **Data usage:** Yomi collects no user data. Check none of the data types. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
 
-**Privacy policy URL:** the website's `/privacy` page, from `apps/web/src/pages/privacy.astro`.
+**Privacy policy URL:** https://yomi.sebastiansala.dev/privacy, built from `apps/web/src/pages/privacy.astro`.
 
 ## Assets to prepare
 
