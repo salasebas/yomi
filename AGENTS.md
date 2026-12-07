@@ -10,6 +10,10 @@ Images never leave the user's device: detection, OCR, text removal and rendering
 
 A change that alters a fact the repo states elsewhere updates every statement of it in the same change. Facts include a measurement, a model, a feature, a command, or an issue's state. Statements live in `docs/`, the READMEs, `AGENTS.md`, and the landing page (`apps/web/src/landing` and `apps/web/src/components/landing`). Before you commit, search the repo for the old value and for the names the change touches, and leave no stale copy.
 
+## Commits and pull requests
+
+Use Conventional Commits.
+
 ## UI
 
 Read `DESIGN.md` before changing any interface.

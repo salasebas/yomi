@@ -37,6 +37,15 @@ bun run playwright install chromium
 bun run playwright test tests/popup.spec.ts --output=.output/test-results
 ```
 
+## Release a version
+
+release-please reads the Conventional Commit titles merged into `main` and keeps a release pull request open. That pull request sets the next version in `package.json` and `apps/extension/package.json` and adds the changes to `CHANGELOG.md`. Before 1.0.0, `feat` and `fix` raise the patch version and a breaking change raises the minor version.
+
+1. Merge the release pull request. The `Release` workflow tags `v<version>`, publishes a GitHub release and attaches `yomi-chrome.zip` to it. The website's download button links to that file in the latest release.
+2. Upload that zip in the Chrome Web Store dashboard. [docs/store-listing.md](../../docs/store-listing.md) has the listing text.
+
+`bun run --filter @yomi/extension zip` builds the same zip locally. Only `wxt dev` puts the manifest `key` in the extension, because the Chrome Web Store rejects a new item whose manifest has one.
+
 ## Where things are
 
 | Path                            | Runs in                                                                               |
