@@ -2,7 +2,6 @@ import {
 	downloadModel,
 	LOCAL_MODELS,
 	runningDownloads,
-	TEXT_SEGMENTER,
 	watchDownloads,
 	type DownloadProgress
 } from '@yomi/engine';
@@ -45,7 +44,7 @@ class InPageDownloads implements ModelDownloads {
 	}
 
 	async download(modelId: string, from: DownloadProgress): Promise<void> {
-		const model = [TEXT_SEGMENTER, ...LOCAL_MODELS].find((candidate) => candidate.id === modelId);
+		const model = LOCAL_MODELS.find((candidate) => candidate.id === modelId);
 		if (!model) {
 			this.#errors.set(modelId, `Unknown model ${modelId}`);
 			return;

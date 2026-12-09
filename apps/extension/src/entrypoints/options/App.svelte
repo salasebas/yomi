@@ -8,7 +8,6 @@
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import SitesCard from './SitesCard.svelte';
 	import StorageCard from './StorageCard.svelte';
-	import TextRemovalCard from './TextRemovalCard.svelte';
 	import Welcome from './Welcome.svelte';
 
 	let { settings, downloads }: { settings: SettingsState; downloads: ModelDownloads } = $props();
@@ -42,7 +41,6 @@
 		</Card.Content>
 	</Card.Root>
 
-	<TextRemovalCard {settings} {downloads} />
 	<SitesCard {settings} />
 	<StorageCard {downloads} />
 </main>

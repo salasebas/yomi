@@ -219,7 +219,6 @@ export class Reader {
 				targetLanguage: this.settings.targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
-				textRemoval: this.settings.textRemoval,
 				force
 			},
 			(update) => {

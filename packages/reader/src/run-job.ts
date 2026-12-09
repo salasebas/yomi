@@ -138,7 +138,6 @@ export class JobRunner {
 					image,
 					regions: page.regions,
 					models: this.models,
-					removal: job.textRemoval,
 					onEvent
 				});
 				return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: true };
@@ -150,7 +149,6 @@ export class JobRunner {
 				image,
 				models: this.models,
 				translate,
-				removal: job.textRemoval,
 				onEvent
 			});
 			await putCachedPage({

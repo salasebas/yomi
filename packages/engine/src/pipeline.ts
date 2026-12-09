@@ -1,13 +1,7 @@
 import { Detector } from './detection/detector';
 import { buildRegions, type TextRegion } from './detection/regions';
 import { readPixels, type PixelSource } from './image';
-import {
-	Inpainter,
-	removeLetters,
-	removeText,
-	type Patch,
-	type TextRemoval
-} from './inpainting/remove';
+import { Inpainter, removeLetters, type Patch } from './inpainting/remove';
 import { TextSegmenter } from './inpainting/text-segmenter';
 import { detectExecutionProvider } from './gpu';
 import { DETECTOR, INPAINTER, mangaOcr, TEXT_SEGMENTER } from './models';
@@ -121,19 +115,14 @@ export async function cleanPage(input: {
 	image: PixelSource;
 	regions: readonly TextRegion[];
 	models: PipelineModels;
-	removal: TextRemoval;
 	onEvent: PipelineListener;
 }): Promise<Patch[]> {
 	const { image, regions, models, onEvent } = input;
 	return timed('clean', async () => {
+		const boxes = regions.flatMap((region) => region.texts);
+		if (boxes.length === 0) return [];
 		const pixels = readPixels(image, { x1: 0, y1: 0, x2: image.width, y2: image.height });
 		const inpainter = () => models.getInpainter(onEvent);
-		const boxes = regions.flatMap((region) => region.texts);
-		if (input.removal === 'standard' || boxes.length === 0) {
-			const patches: Patch[] = [];
-			for (const box of boxes) patches.push(await removeText(image, pixels, box, inpainter));
-			return patches;
-		}
 		const text = await (await models.getTextSegmenter(onEvent)).segment(image);
 		const patches: Patch[] = [];
 		for (const box of boxes) patches.push(await removeLetters(image, pixels, box, text, inpainter));
@@ -146,7 +135,6 @@ export async function translateImage(input: {
 	image: PixelSource;
 	models: PipelineModels;
 	translate: PageTranslate;
-	removal: TextRemoval;
 	onEvent: PipelineListener;
 }): Promise<{ page: TranslatedPage; patches: Patch[] }> {
 	const { image, models, onEvent } = input;
@@ -156,7 +144,7 @@ export async function translateImage(input: {
 		read.regions.length > 0
 			? timed('translate', () => input.translate(read.regions.map((region) => region.source)))
 			: Promise.resolve([]),
-		cleanPage({ image, regions: read.regions, models, removal: input.removal, onEvent })
+		cleanPage({ image, regions: read.regions, models, onEvent })
 	]);
 	if (translations.length !== read.regions.length) {
 		throw new Error(

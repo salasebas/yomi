@@ -16,22 +16,22 @@
 			step: 'Read',
 			name: 'manga-ocr',
 			url: 'https://huggingface.co/onnx-community/manga-ocr-base-ONNX',
-			size: '79–117 MB',
+			size: '86–117 MB',
 			license: 'Apache-2.0'
 		},
 		{
 			step: 'Clean',
-			name: 'MI-GAN',
-			url: 'https://huggingface.co/andraniksargsyan/migan',
-			size: '27 MB',
-			license: 'MIT'
-		},
-		{
-			step: 'Clean',
-			name: 'Text mask (optional)',
+			name: 'Text mask',
 			url: 'https://huggingface.co/salasebas/comic-text-detector-seg-onnx',
 			size: '66 MB',
 			license: 'GPL-3.0'
+		},
+		{
+			step: 'Clean',
+			name: 'MI-GAN (when needed)',
+			url: 'https://huggingface.co/andraniksargsyan/migan',
+			size: '28 MB',
+			license: 'MIT'
 		},
 		{
 			step: 'Translate',
@@ -45,7 +45,8 @@
 
 <section class="flex flex-col gap-8" aria-labelledby="models">
 	<SectionHeading id="models" title="Model downloads">
-		The first translation with Chrome downloads about 117–155 MB of Yomi models.
+		The first translation with Chrome downloads about 163–193 MB of Yomi models. MI-GAN follows the
+		first time a page has text over artwork.
 	</SectionHeading>
 
 	<Card.Root>
