@@ -7,8 +7,7 @@ import { detectExecutionProvider } from './gpu';
 import { DETECTOR, INPAINTER, mangaOcr, pageModels, TEXT_SEGMENTER } from './models';
 import { MangaOcr } from './ocr/manga-ocr';
 import {
-	downloadModel,
-	modelSize,
+	JointDownload,
 	type DownloadProgress,
 	type ModelDefinition,
 	type ProgressListener
@@ -44,8 +43,7 @@ export class PipelineModels {
 	private inpainter?: Promise<Inpainter>;
 	private textSegmenter?: Promise<TextSegmenter>;
 	private pageDownloads?: Promise<void>;
-	/** Each page model's progress while the page downloads run. */
-	private pageProgress?: Map<string, DownloadProgress>;
+	private pageDownload?: JointDownload;
 
 	/**
 	 * Starts downloading every model a page with text needs, all at once, so they arrive while the
@@ -54,35 +52,33 @@ export class PipelineModels {
 	 * download fails here, the stage that needs the model starts it again and reports the error if
 	 * it fails again.
 	 */
-	async startPageDownloads(): Promise<void> {
-		const models = pageModels(await detectExecutionProvider());
-		if (this.pageDownloads) return;
-		const progress = new Map(
-			models.map((model) => [model.id, { loaded: 0, total: modelSize(model) }])
-		);
-		this.pageProgress = progress;
-		this.pageDownloads = Promise.all(
-			models.map((model) =>
-				downloadModel(model, { onProgress: (update) => progress.set(model.id, update) })
-			)
-		).then(
-			() => {
-				this.pageProgress = undefined;
-			},
-			() => {
-				this.pageProgress = undefined;
+	startPageDownloads(): Promise<void> {
+		this.pageDownloads ??= detectExecutionProvider()
+			.then((provider) => JointDownload.start(pageModels(provider)))
+			.then((download) => {
+				this.pageDownload = download;
+				void download.finished.then(
+					() => {
+						this.pageDownload = undefined;
+					},
+					() => {
+						this.pageDownload = undefined;
+						this.pageDownloads = undefined;
+					}
+				);
+			})
+			.catch(() => {
 				this.pageDownloads = undefined;
-			}
-		);
+			});
+		return this.pageDownloads;
 	}
 
-	/** A listener that reports a model's download, summed with the page models while they run. */
 	private reportDownload(model: ModelDefinition, onEvent: PipelineListener): ProgressListener {
 		return (progress) => {
-			const page = this.pageProgress;
+			const page = this.pageDownload;
 			onEvent({
 				kind: 'download',
-				progress: page?.has(model.id) ? sumProgress(page.values()) : progress
+				progress: page?.includes(model.id) ? page.progress() : progress
 			});
 		};
 	}
@@ -126,16 +122,6 @@ async function timed<T>(stage: string, run: () => Promise<T>): Promise<T> {
 	} finally {
 		performance.measure(`yomi:${stage}`, { start });
 	}
-}
-
-function sumProgress(downloads: Iterable<DownloadProgress>): DownloadProgress {
-	let loaded = 0;
-	let total = 0;
-	for (const download of downloads) {
-		loaded += download.loaded;
-		total += download.total;
-	}
-	return { loaded, total };
 }
 
 export interface ReadPage {

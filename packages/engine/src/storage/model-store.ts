@@ -212,6 +212,50 @@ export async function downloadModel(
 	}
 }
 
+/** Models downloading at once, with their progress summed. */
+export class JointDownload {
+	private constructor(
+		private readonly progressById: Map<string, DownloadProgress>,
+		readonly finished: Promise<void>
+	) {}
+
+	/**
+	 * Counts the files each model already stores, then starts downloading the models together, so
+	 * the summed progress starts from what is on disk.
+	 */
+	static async start(models: readonly ModelDefinition[]): Promise<JointDownload> {
+		const progressById = new Map(
+			await Promise.all(
+				models.map(async (model): Promise<[string, DownloadProgress]> => [
+					model.id,
+					{ loaded: await downloadedBytes(model), total: modelSize(model) }
+				])
+			)
+		);
+		const finished = Promise.all(
+			models.map((model) =>
+				downloadModel(model, { onProgress: (progress) => progressById.set(model.id, progress) })
+			)
+		).then(() => undefined);
+		return new JointDownload(progressById, finished);
+	}
+
+	includes(modelId: string): boolean {
+		return this.progressById.has(modelId);
+	}
+
+	/** The bytes of every model, stored or downloaded so far, against their total. */
+	progress(): DownloadProgress {
+		let loaded = 0;
+		let total = 0;
+		for (const progress of this.progressById.values()) {
+			loaded += progress.loaded;
+			total += progress.total;
+		}
+		return { loaded, total };
+	}
+}
+
 /**
  * Reads a cached file after checking its SHA-256. A corrupt file is deleted, so the next
  * `downloadModel` fetches it again.

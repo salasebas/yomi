@@ -1,5 +1,10 @@
 import { beforeEach, expect, spyOn, test } from 'bun:test';
-import { downloadModel, type DownloadProgress, type PinnedFile } from './model-store';
+import {
+	downloadModel,
+	JointDownload,
+	type DownloadProgress,
+	type PinnedFile
+} from './model-store';
 
 const stored = new Map<string, Response>();
 
@@ -112,4 +117,57 @@ test('a model starts no new file after one fails', async () => {
 	await expect(downloadModel(model)).rejects.toThrow('failed verification');
 	expect(fetched).toHaveLength(6);
 	expect(stored.size).toBe(5);
+});
+
+test('a joint download of models already stored starts at their full size', async () => {
+	const detector = await pinned('detector', new Uint8Array([1, 2]));
+	const encoder = await pinned('encoder', new Uint8Array([3, 4, 5]));
+	const decoder = await pinned('decoder', new Uint8Array([6]));
+	for (const [file, bytes] of [
+		[detector, [1, 2]],
+		[encoder, [3, 4, 5]],
+		[decoder, [6]]
+	] as const) {
+		stored.set(file.url, new Response(new Uint8Array(bytes)));
+	}
+	spyOn(globalThis, 'fetch').mockRejectedValue(new Error('stored models need no fetch'));
+	const models = [
+		{ id: 'detector', name: 'Detector', license: 'MIT', source: '', files: [detector] },
+		{ id: 'ocr', name: 'OCR', license: 'MIT', source: '', files: [encoder, decoder] }
+	];
+
+	const download = await JointDownload.start(models);
+	expect(download.progress()).toEqual({ loaded: 6, total: 6 });
+	await download.finished;
+});
+
+test('a joint download never drops its sum when one model finishes first', async () => {
+	const detector = await pinned('detector', new Uint8Array([1, 2]));
+	const shards = await Promise.all(
+		Array.from({ length: 3 }, (_, index) => pinned(`ocr-${index}`, new Uint8Array([index, index])))
+	);
+	const huggingFace = Object.assign(
+		async (input: RequestInfo | URL) => {
+			const url = String(input);
+			if (url === detector.url) return new Response(new Uint8Array([1, 2]));
+			const index = shards.findIndex((file) => file.url === url);
+			await Bun.sleep(10 * (index + 1));
+			return new Response(new Uint8Array([index, index]));
+		},
+		{ preconnect: fetch.preconnect }
+	);
+	spyOn(globalThis, 'fetch').mockImplementation(huggingFace);
+	const models = [
+		{ id: 'detector', name: 'Detector', license: 'MIT', source: '', files: [detector] },
+		{ id: 'ocr', name: 'OCR', license: 'MIT', source: '', files: shards }
+	];
+
+	const download = await JointDownload.start(models);
+	const sums: number[] = [];
+	const record = () => sums.push(download.progress().loaded);
+	await Promise.all(models.map((model) => downloadModel(model, { onProgress: record })));
+	await download.finished;
+	expect(sums).toEqual(sums.toSorted((a, b) => a - b));
+	expect(sums.at(-1)).toBe(8);
+	expect(download.progress()).toEqual({ loaded: 8, total: 8 });
 });
