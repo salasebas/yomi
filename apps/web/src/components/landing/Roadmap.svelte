@@ -18,7 +18,7 @@
 		{
 			issue: 5,
 			title: 'Clean text over artwork',
-			detail: 'MI-GAN where a fill is not enough.'
+			detail: 'An inpainting model where a fill is not enough.'
 		},
 		{ issue: 7, title: 'A local model', detail: 'Qwen3 4B on WebGPU, with series context.' },
 		{

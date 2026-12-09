@@ -7,7 +7,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 1. **Images never leave the device.** Detection, OCR, text removal and rendering always run locally.
 2. **No backend.** In version 1 the only network traffic is downloading model weights. The API key translator, when it arrives, sends bubble text, never images, and only to the provider the user configured.
 3. **Lightest method first.** A fill from the surrounding color before an inpainting model; Chrome's built-in translator before a downloaded LLM.
-4. **Download on demand.** A translation starts downloading the models every page with text needs, all at once: the detector, manga-ocr and the text mask. MI-GAN downloads the first time a box needs it; a local LLM, only when the user picks one. See [Downloads of the first translation](#downloads-of-the-first-translation).
+4. **Download on demand.** A translation starts downloading the models every page with text needs, all at once: the detector, manga-ocr and the text mask. AOT-GAN downloads the first time a box needs it; a local LLM, only when the user picks one. See [Downloads of the first translation](#downloads-of-the-first-translation).
 5. **The engine is separate from the interface.** `packages/engine` knows nothing about the extension, so another shell can reuse it.
 
 ## User flow
@@ -31,16 +31,16 @@ One image goes through these steps in order. Steps 4 and 5 are independent and r
 | 2. Mask      | text boxes → text pixel mask                   | Inside each text box, the minority side of Otsu's threshold: dark strokes on a light bubble, light strokes on a dark one. The mask grows to cover anti-aliasing. |
 | 3. Read      | text box crops → source text, in reading order | manga-ocr. One encoder run reads up to 16 crops. Manga reads right to left, then top to bottom.                                                                  |
 | 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages.    |
-| 5. Remove    | mask → cleaned patches                         | A text mask picks the letters among the strokes of step 2. Letters on a plain band take its colors; the rest goes to MI-GAN. See below.                          |
+| 5. Remove    | mask → cleaned patches                         | A text mask picks the letters among the strokes of step 2. Letters on a plain band take its colors; the rest goes to AOT-GAN. See below.                         |
 | 6. Render    | patches + translations → overlay               | A canvas in the overlay. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size.              |
 
 Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`, `yomi:translate` and `yomi:clean`, in the offscreen document's **Performance** panel.
 
 ### Text removal starts from a text mask
 
-comic-text-detector marks the text pixels of the whole page in one run. The letters are the strokes of step 2 that it marks, and the other strokes belong to the artwork, such as a bubble outline that crosses the text box. When the band around the letters is close to one color, the letters are painted from that band inward, ring by ring, and then smoothed, so shading or a gradient continues under them. The artwork keeps its pixels. Otherwise MI-GAN runs on the strokes.
+comic-text-detector marks the text pixels of the whole page in one run. The letters are the strokes of step 2 that it marks, and the other strokes belong to the artwork, such as a bubble outline that crosses the text box. When the band around the letters is close to one color, the letters are painted from that band inward, ring by ring, and then smoothed, so shading or a gradient continues under them. The artwork keeps its pixels. On a band that is one color within 12 levels, the fill also repaints the compression noise around the letters: pixels within two dilations of a letter whose color differs from the band by 7 to 24 levels, unless they touch a stroke the text mask left unmarked. Otherwise AOT-GAN runs on the strokes, grown by the dilation, in a crop that extends 32 pixels past them.
 
-Text mask replaced an earlier method that filled the whole text box when the ring around it was one color and sent every other box to MI-GAN. A text box usually holds a piece of its bubble's outline, so its ring is rarely one color: that method filled only 16 of the 111 boxes of the translation benchmark, and text mask fills 102 of them. MI-GAN costs about 70 ms per box on WebGPU whatever the box's size, because `migan_pipeline_v2` scales every crop to 512 × 512. [Text removal](#text-removal) compares the two.
+Text mask replaced an earlier method that filled the whole text box when the ring around it was one color and sent every other box to MI-GAN. A text box usually holds a piece of its bubble's outline, so its ring is rarely one color: that method filled only 16 of the 111 boxes of the translation benchmark, and text mask fills 102 of them. The first inpainting model, MI-GAN, cost about 70 ms per box on WebGPU whatever the box's size, because `migan_pipeline_v2` scales every crop to 512 × 512. AOT-GAN replaced it, and its cost grows with the crop's area: about 18 ms for a 64 × 128 crop. [Text removal](#text-removal) compares the methods and the models.
 
 ## Where each part runs
 
@@ -75,7 +75,7 @@ Each weight file is pinned to a Hugging Face commit and checked against its SHA-
 | Detect | `ogkalu/comic-text-and-bubble-detector`, `detector-v4-s_int8.onnx` | Apache-2.0 | 11 MB                                        |
 | Read   | `kha-white/manga-ocr-base`, exported to ONNX                       | Apache-2.0 | 86 MB with WebGPU, 117 MB without; see below |
 | Remove | The text mask of comic-text-detector                               | GPL-3.0    | 66 MB                                        |
-| Remove | `andraniksargsyan/migan`, `migan_pipeline_v2.onnx`                 | MIT        | 28 MB, the first time a page needs it        |
+| Remove | `ogkalu/aot-inpainting`, `aot.onnx`                                | MIT        | 23 MB, the first time a page needs it        |
 
 manga-ocr is a ViT encoder and a BERT decoder that generates token by token. The engine runs both directly on ONNX Runtime, without Transformers.js: greedy decoding with the 6,144-token vocabulary of `kha-white/manga-ocr-base` is a short loop, and it avoids a second copy of ONNX Runtime. The encoder comes from `onnx-community/manga-ocr-base-ONNX`. With WebGPU, it is the 4-bit `encoder_model_q4f16.onnx` (50 MB). Without WebGPU, it is the int8 `encoder_model_quantized.onnx` (87 MB).
 
@@ -96,7 +96,8 @@ WebGPU is not always faster. The int8 detector's quantized operators run faster 
 | ---------------------------- | -------------- | --------------- | --------------------- |
 | Detector, one 640 × 640 tile | 377 ms         | 233 ms          | WASM, always          |
 | manga-ocr encoder, 17 crops  | 361 ms (q4f16) | 4,945 ms (int8) | WebGPU when available |
-| MI-GAN, one crop             | 114 ms         | 406 ms          | WebGPU when available |
+| AOT-GAN, 64 × 128 crop       | 18 ms          | 166 ms          | WebGPU when available |
+| AOT-GAN, 120 × 300 crop      | 41 ms          | 418 ms          | WebGPU when available |
 
 The two decoder graphs were measured in headless Chromium 159 with WebGPU and 4 WASM threads. Each run read all 46 Japanese playground pages, and the table gives the total `yomi:read`:
 
@@ -174,7 +175,7 @@ Unless a point says otherwise, each run loaded the built extension into Chrome f
 
 - **WebGPU and the Translator API in the offscreen document.** WebGPU is available there. `Translator` exists in the offscreen document, but Chrome for Testing cannot download a language pack. In Google Chrome, with the Japanese to Spanish pack installed, the Chrome translator translated a playground page.
 - **OCR.** On the tested page, manga-ocr read 16 of 17 texts exactly as OpenMantra's reference, with every backend combination.
-- **MI-GAN against `mayocream/lama-manga-onnx`.** On the text crops of 20 real pages, MI-GAN left cleaner fills, ran 13 times faster on the CPU and is 7 times smaller (28 MB against 198 MB).
+- **MI-GAN against `mayocream/lama-manga-onnx`.** On the text crops of 20 real pages, MI-GAN left cleaner fills, ran 13 times faster on the CPU and is 7 times smaller (28 MB against 198 MB). AOT-GAN later replaced MI-GAN; see [Leftovers of the text mask](#leftovers-of-the-text-mask).
 - **The mask.** Otsu's minority side is good enough inside bubbles and over plain backgrounds. It fails on outlined title lettering over textured art, where the outline and the fill fall on different sides. It also cannot tell letters from a bubble outline inside the same box, which is what the text mask fixes; see [Text removal starts from a text mask](#text-removal-starts-from-a-text-mask).
 - **The local model.** Six WebLLM models translated the same 9 OpenMantra pages into Spanish on a test page that uses the engine's prompt, schema and series context, outside the extension. Qwen3 4B and Qwen3 8B translated every page, with a median of 11.2 s and 12.5 s per page. A reviewer judged 50 of the 124 bubbles misleading for Qwen3 4B and 35 for Qwen3 8B, against OpenMantra's English reference. Qwen3.5 4B and Qwen3.5 2B were slower and fell into repetition loops, and Qwen3.5 9B and Gemma 2 2B JPN hit the grammar memory limit before the patch. Qwen3 4B stays the only local model: Qwen3 8B makes fewer mistakes but doubles the download to 4.6 GB and needs 5.7 GB of VRAM.
 - **Long reading sessions.** With the patched WebLLM, Qwen3 4B translated 74 pages in a row in one tab; before the patch it aborted after 28.
@@ -285,7 +286,7 @@ Each trial ran on the [local translation benchmark](../apps/web/tests/README.md#
 
 #### Text removal
 
-The same setup as the cached decoder: headless Chromium 159, WebGPU, WASM on one thread and the stand-in translator. Each MI-GAN run takes about 70 ms on WebGPU, and less than 1 ms of each box goes to the mask, the fill and the input and output copies. Nothing in MI-GAN itself made it faster:
+The same setup as the cached decoder: headless Chromium 159, WebGPU, WASM on one thread and the stand-in translator. The inpainting model was MI-GAN until [Leftovers of the text mask](#leftovers-of-the-text-mask) replaced it, so the measurements before that section are of MI-GAN. Each MI-GAN run took about 70 ms on WebGPU, and less than 1 ms of each box goes to the mask, the fill and the input and output copies. Nothing in MI-GAN itself made it faster:
 
 | Candidate                                                      | Result                                                                                                                                                                   |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -325,6 +326,48 @@ Every cleaned and translated page was compared by eye, whole and zoomed into eac
 - On noisy pages, such as the scan and the page at JPEG quality 12, the fill shows faint gray patches where the letters were. Standard leaves faint ghosts on the same pages.
 - The first version painted every letter in one flat color, which showed as blocks on Pepper&Carrot's painted sky and banner. The fill now spreads the band inward and smooths it, and the blocks are gone.
 
+#### Leftovers of the text mask
+
+Issue #66 looked for the cause of each flaw listed above and tried the cheapest fix first. Every run read the 46 Japanese playground pages in Google Chrome on the Apple M5 Pro, cross-origin isolated with 4 WASM threads, and alternated main and the candidate on each page in one session. Times are the sum of the warm `yomi:clean` of the pages. Every cleaned page was compared with the original and with main, zoomed into each flawed text box.
+
+The causes:
+
+- **Faint gray patches.** JPEG compression leaves ringing around each letter, confined to the 8 × 8 block of the stroke. Its gray differs from the band by 6 to 24 levels. The text mask marks the strokes only, and the band tolerance of 24 accepts the ringing as background, so the fill kept it.
+- **Smears over artwork.** MI-GAN scales every crop to 512 × 512 and drew a face where letters crossed one on the strip.
+- **The scan's dash, the outline gap and `○` tail on `ppc-literacy03`, and the dot on Tojime 004.** The text mask is near 0 on the dash and marks outline pixels where the outline meets the letters on `ppc-literacy03`. The dot on Tojime 004 lies outside the text box the detector returns.
+
+What was tried. Each row compares a candidate with the version just before it in the same run, so the sums of different rows do not add up:
+
+| Option                                                                | Sum on WebGPU, before and after | Result                                                                                                   |
+| --------------------------------------------------------------------- | ------------------------------: | -------------------------------------------------------------------------------------------------------- |
+| Recover stroke components that lie inside the text box                |                  12.4 s, 12.1 s | Dropped. The zoomed comparison showed residues.                                                          |
+| Grow the mask over pixels that differ from the band, 2 or 3 dilations |          12.4 s, 12.3 to 12.9 s | Dropped as unbounded. The kept version limits the growth by deviation, reach and nearby artwork strokes. |
+| Paint from pixels within 8 or 12 levels of the band                   |          12.7 s, 12.4 to 12.5 s | Dropped: not fewer flaws than the kept version.                                                          |
+| Give MI-GAN the letter mask instead of every stroke                   |                  11.1 s, 10.7 s | Dropped. It keeps more artwork, but leaves specks of letters where the text mask under-marks them.       |
+| Read the band only inside the bubble, with AOT-GAN                    |             9.3 s, 9.1 to 9.2 s | Dropped: not fewer flaws than the full band.                                                             |
+| Run the text mask on each inpainting crop                             |                                 | Dropped for its download cost.                                                                           |
+| `mayocream/lama-manga-onnx` instead of MI-GAN                         |                                 | Dropped: 198 MB, 7 times the size of MI-GAN.                                                             |
+| AOT-GAN (`ogkalu/aot-inpainting`, MIT) instead of MI-GAN              |                   11.1 s, 9.6 s | Kept. It drew no face where MI-GAN did, and it is faster on WebGPU.                                      |
+| Repaint the compression noise on a flat band, with AOT-GAN            |                   9.6 s, 10.1 s | Kept. It removes the gray patches on the page at JPEG quality 12 and lessens them on the scan.           |
+
+The shipped version is AOT-GAN and the repaint of compression noise, with a crop margin of 32 pixels around the strokes. A wider margin cost more on WASM, where AOT-GAN's time follows the crop's area:
+
+| Crop margin                         |  32 px |  48 px |  64 px | MI-GAN, main |
+| ----------------------------------- | -----: | -----: | -----: | -----------: |
+| Sum of `yomi:clean`, WASM, one pass | 61.8 s | 64.4 s | 66.9 s |       67.6 s |
+
+The final comparison alternated main and the shipped version for five rounds. On the 45 pages with text, the median round of `yomi:clean` took 12.0 s on main and 10.2 s on the shipped version with WebGPU, and 65.9 s and 61.1 s with WASM. The page with no text is left out, because the replica of main that the run used segments it. The first translation downloads the same 163 MB with WebGPU and 193 MB without, and a page with text over artwork downloads 23 MB instead of 28 MB.
+
+AOT-GAN's single-crop times, from three runs of one session, are in [Each model runs on its fastest backend](#each-model-runs-on-its-fastest-backend). On WebGPU, a 64 × 128 crop took 18 ms with AOT-GAN and 88 ms with MI-GAN, and a 120 × 300 crop 41 and 99 ms. On WASM, the 64 × 128 crop took 166 and 323 ms, and the 120 × 300 crop 418 and 350 ms: AOT-GAN is slower on a large crop there.
+
+The flaws that remain:
+
+- The dash on the scan. The text mask does not mark it.
+- The outline gap and the `○` tail on `ppc-literacy03`.
+- A regression on `ppc-literacy03`. AOT-GAN fills the green `SMS` label of the phone with gray dither where main kept the green. The translation covers most of it.
+- The dot on Tojime 004. The detector's box is too tight, which is the detector's matter (#69).
+- Boxes that the detector places over a photo, a sheet of paper or an icon. Main and the shipped version both erase them.
+
 #### Downloads of the first translation
 
 Each model used to download when its stage first ran, one file after another. The network then sat idle while the detector loaded and ran, and while manga-ocr loaded and read. Each run below opened the playground in a new Google Chrome 158 profile with WebGPU, on the Apple M5 Pro, and timed the press of **Translate** on Tojime 004 until the **Original** button appeared. A stand-in for Chrome's translator answered at once, so the time is the models' download and work. The fast connection is the direct one, where one file downloads at about 100 Mbit/s. The throttled one goes through a local proxy that limits all connections together to 20 Mbit/s and adds 40 ms to each connection's setup. Times are medians; "idle" is the time no model request was open.
@@ -342,12 +385,12 @@ Yomi now starts every model a page needs when the job starts, and downloads up t
 
 - **Hugging Face.** Every file redirects to one CDN host, `us.aws.cdn.hf.co`. Through curl, three files over one HTTP/2 connection took 9.7 and 10.2 s at once, against 10.4 s one after another. In Chrome, the 163 MB took 8.8 s of network time with every file at once, against 10.7 s one after another. Hugging Face answered every request, with up to six at once.
 - **Throttled.** The link is the limit: the 163 MB need 65.2 s at 20 Mbit/s, so no order can finish much sooner than the 66.7 s measured, and one model at a time took 69.8 s. The detector shares the link with the other models, so the job reaches **Finding text** at 23 s instead of about 6. With each model's own percentage, the button climbed to 100% for the detector and then restarted at 40% for manga-ocr and at 80% for the text mask. With the summed progress, it climbs from 0 to 33% before **Finding text** and on to 100%.
-- **MI-GAN stays on demand.** The text mask needed it on 17 of the 46 Japanese playground pages, so downloading it at the start would add 28 MB to most first translations.
+- **AOT-GAN stays on demand.** The text mask needed an inpainting model on 17 of the 46 Japanese playground pages, so downloading it at the start would add 23 MB to most first translations. MI-GAN, which AOT-GAN replaced, was 28 MB.
 - **Memory.** A file stays in memory until it is verified and stored. With every file a page needs at once, that is up to the whole 163 MB with WebGPU and 193 MB without, where one file at a time held at most 66 and 87 MB. A model fetches at most six files at once, so the local model's 77 files hold at most 354 MB, where one at a time held 194 MB.
 
 #### What to optimize
 
-- **Text removal.** The strip's segmentation and its remaining MI-GAN runs take most of `yomi:clean`. Without WebGPU, the segmentation takes most of the 51.6 s: the 28 pages with text that needed no MI-GAN took 21.0 s, a median of 0.72 s each. [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
+- **Text removal.** The strip's segmentation and its remaining AOT-GAN runs take most of `yomi:clean`. Without WebGPU, the segmentation takes most of the 51.6 s: the 28 pages with text that needed no inpainting took 21.0 s, a median of 0.72 s each. [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
 - **manga-ocr.** Without WebGPU, the int8 encoder on WASM takes most of the 122 s that 46 pages need. With WebGPU, the encoder output reaches `cross_kv` through CPU memory, and keeping it on the GPU would save a copy per batch. [ONNX Runtime Web I/O binding](https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html#keep-tensor-data-on-gpu-io-binding)
 - **Qwen3 4B.** Measure each change with the [local translation benchmark](../apps/web/tests/README.md#measure-the-local-model), and check that names stay consistent and every translation maps to its source bubble. WebLLM 0.2.89 keeps its KV cache only when a request extends the previous conversation exactly. [WebLLM request preparation](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1630-L1657) · [WebLLM completion metrics](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1112-L1160)
 - **Page scheduling.** Measure click-to-overlay and time until the next page is ready. The reader already queues up to two images against a 50% vertical margin, and jobs wait in submission order. Give the visible job priority before trying a single slot that reads the next page during translation. Keep Qwen requests and series context writes in order. Compare the visible page's latency and peak WASM and GPU memory before keeping any overlap. [Chrome offscreen documents](https://developer.chrome.com/docs/extensions/reference/api/offscreen) · [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)

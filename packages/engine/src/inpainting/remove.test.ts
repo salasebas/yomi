@@ -41,7 +41,7 @@ const text: Mask = {
 
 async function clean(image: RgbaImage) {
 	const patch = await removeLetters({} as ImageBitmap, image, box, text, () => {
-		throw new Error('The letters should take a fill, not MI-GAN');
+		throw new Error('The letters should take a fill, not the inpainter');
 	});
 	return (x: number, y: number) => {
 		const width = patch.box.x2 - patch.box.x1;
@@ -58,6 +58,28 @@ describe('removeLetters', () => {
 			expect(at(x, 30).alpha).toBe(255);
 			expect(Math.abs(at(x, 30).gray - background(x))).toBeLessThanOrEqual(2);
 		}
+	});
+
+	test('repaints the compression noise around letters on a flat background', async () => {
+		const reach = (x: number, y: number) =>
+			Math.max(Math.max(24 - x, x - 35, 0), Math.max(29 - y, y - 30, 0));
+		const noisy = page((x, y) => (letter(x, y) ? 20 : reach(x, y) <= 3 ? 241 : 250));
+		const at = await clean(noisy);
+		for (const [x, y] of [
+			[30, 26],
+			[30, 33],
+			[21, 29]
+		] as const) {
+			expect(at(x, y).alpha).toBe(255);
+			expect(at(x, y).gray).toBeGreaterThanOrEqual(249);
+		}
+		expect(at(30, 22).alpha).toBe(0);
+	});
+
+	test('keeps artwork near the letters that is not compression noise', async () => {
+		const shadow = (x: number, y: number) => x >= 29 && x <= 31 && y >= 23 && y <= 24;
+		const at = await clean(page((x, y) => (letter(x, y) ? 20 : shadow(x, y) ? 190 : 250)));
+		expect(at(30, 24).alpha).toBe(0);
 	});
 
 	test('keeps an outline next to the letters out of the fill', async () => {

@@ -77,7 +77,7 @@
 			<Accordion.Content>
 				<p>
 					The first translation downloads 163 MB with WebGPU, or 193 MB without it: the detector
-					(Apache-2.0), manga-ocr (Apache-2.0) and the text mask (GPL-3.0). MI-GAN (MIT) adds 28 MB
+					(Apache-2.0), manga-ocr (Apache-2.0) and the text mask (GPL-3.0). AOT-GAN (MIT) adds 23 MB
 					the first time a page has text over artwork, and Qwen3 4B (Apache-2.0) 2.3 GB, only if you
 					choose it. The lettering font is Comic Neue (OFL), and Yomi itself is
 					<a href={LINKS.license}>GPL-3.0</a>.

@@ -1,7 +1,8 @@
 import { Detector } from './detection/detector';
 import { buildRegions, type TextRegion } from './detection/regions';
 import { readPixels, type PixelSource } from './image';
-import { Inpainter, removeLetters, type Patch } from './inpainting/remove';
+import { Inpainter } from './inpainting/inpainter';
+import { removeLetters, type Patch } from './inpainting/remove';
 import { TextSegmenter } from './inpainting/text-segmenter';
 import { detectExecutionProvider } from './gpu';
 import { DETECTOR, INPAINTER, mangaOcr, pageModels, TEXT_SEGMENTER } from './models';

@@ -11,7 +11,14 @@ export type Rgb = readonly [number, number, number];
 
 /** Width in pixels of the band around text whose color decides whether the text takes a fill. */
 export const RING_WIDTH = 4;
-const RING_TOLERANCE = 24;
+/** How far from the band's color a pixel can be and still count as the same color. */
+export const RING_TOLERANCE = 24;
+/** The tolerance of a flat band: the white of a bubble with nothing but compression noise. */
+export const FLAT_TOLERANCE = 12;
+/** How far past the letters, in dilations, a flat band's compression noise is repainted. */
+export const HAZE_REACH = 2;
+/** A pixel this close to the band's color shows no noise, so it keeps its value. */
+const HAZE_FLOOR = 6;
 const RING_UNIFORM_SHARE = 0.9;
 
 /** How far the mask grows past the strokes to cover anti-aliasing, scaled with the image. */
@@ -133,11 +140,51 @@ export function letterMask(strokes: Mask, text: Mask, dilation: number): Mask {
 }
 
 /**
- * The color of the band just outside the marked pixels of `mask` when nearly all of it is one
- * color, which is the case for letters on a plain bubble. Undefined when the band has texture or
- * lines, or when `mask` marks nothing.
+ * `letters` plus the pixels within `reach` of them that differ a little from the `color` of the
+ * band: the noise that JPEG compression spreads around letters on a flat background. A pixel far
+ * from the color belongs to the artwork, so it stays, and so does a pixel next to a stroke that is
+ * not a letter.
  */
-export function uniformBandColor(image: RgbaImage, mask: Mask): Rgb | undefined {
+export function withHaze(
+	image: RgbaImage,
+	strokes: Mask,
+	letters: Mask,
+	color: Rgb,
+	reach: number
+): Mask {
+	const width = boxWidth(letters.box);
+	const height = boxHeight(letters.box);
+	const artwork = dilate(
+		strokes.data.map((isStroke, index) => (isStroke && !letters.data[index] ? 1 : 0)),
+		width,
+		height,
+		1
+	);
+	const near = dilate(letters.data, width, height, reach);
+	const data = letters.data.map((isLetter, index) => {
+		if (isLetter) return 1;
+		if (!near[index] || artwork[index]) return 0;
+		const x = (index % width) + letters.box.x1;
+		const y = Math.floor(index / width) + letters.box.y1;
+		const offset = (y * image.width + x) * 4;
+		const isNoise =
+			!isCloseTo(image.data, offset, color, HAZE_FLOOR) &&
+			isCloseTo(image.data, offset, color, RING_TOLERANCE);
+		return isNoise ? 1 : 0;
+	});
+	return { box: letters.box, data };
+}
+
+/**
+ * The color of the band just outside the marked pixels of `mask` when nearly all of it is within
+ * `tolerance` of one color, which is the case for letters on a plain bubble. Undefined when the
+ * band has texture or lines, or when `mask` marks nothing.
+ */
+export function uniformBandColor(
+	image: RgbaImage,
+	mask: Mask,
+	tolerance = RING_TOLERANCE
+): Rgb | undefined {
 	const outer = clampToImage(expand(mask.box, RING_WIDTH), image);
 	const width = boxWidth(outer);
 	const marked = new Uint8Array(width * boxHeight(outer));
@@ -156,11 +203,15 @@ export function uniformBandColor(image: RgbaImage, mask: Mask): Rgb | undefined 
 		const y = Math.floor(index / width) + outer.y1;
 		offsets.push((y * image.width + x) * 4);
 	});
-	return dominantColor(image, offsets);
+	return dominantColor(image, offsets, tolerance);
 }
 
-/** The median color of the pixels at `offsets` when nearly all of them are close to it. */
-function dominantColor(image: RgbaImage, offsets: readonly number[]): Rgb | undefined {
+/** The median color of the pixels at `offsets` when nearly all of them are within `tolerance` of it. */
+function dominantColor(
+	image: RgbaImage,
+	offsets: readonly number[],
+	tolerance: number
+): Rgb | undefined {
 	const count = offsets.length;
 	if (count === 0) return undefined;
 	const median = [0, 1, 2].map(
@@ -172,15 +223,20 @@ function dominantColor(image: RgbaImage, offsets: readonly number[]): Rgb | unde
 	const [r = 0, g = 0, b = 0] = median;
 	const color: Rgb = [r, g, b];
 	let close = 0;
-	for (const offset of offsets) if (isCloseTo(image.data, offset, color)) close += 1;
+	for (const offset of offsets) if (isCloseTo(image.data, offset, color, tolerance)) close += 1;
 	return close / count >= RING_UNIFORM_SHARE ? color : undefined;
 }
 
-/** Whether the pixel at `offset` is within the band's tolerance of `color` on every channel. */
-export function isCloseTo(data: Uint8ClampedArray, offset: number, color: Rgb): boolean {
+/** Whether the pixel at `offset` is within `tolerance` of `color` on every channel. */
+export function isCloseTo(
+	data: Uint8ClampedArray,
+	offset: number,
+	color: Rgb,
+	tolerance: number
+): boolean {
 	return (
-		Math.abs((data[offset] ?? 0) - color[0]) <= RING_TOLERANCE &&
-		Math.abs((data[offset + 1] ?? 0) - color[1]) <= RING_TOLERANCE &&
-		Math.abs((data[offset + 2] ?? 0) - color[2]) <= RING_TOLERANCE
+		Math.abs((data[offset] ?? 0) - color[0]) <= tolerance &&
+		Math.abs((data[offset + 1] ?? 0) - color[1]) <= tolerance &&
+		Math.abs((data[offset + 2] ?? 0) - color[2]) <= tolerance
 	);
 }

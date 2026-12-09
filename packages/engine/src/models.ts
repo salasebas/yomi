@@ -109,18 +109,19 @@ export function mangaOcr(provider: ExecutionProvider): ModelDefinition {
 	};
 }
 
+/** AOT-GAN trained on manga by zyddnys for manga-image-translator, traced to ONNX by ogkalu with dynamic height and width. */
 export const INPAINTER = {
-	id: 'migan',
-	name: 'Text remover over artwork (MI-GAN)',
+	id: 'aot',
+	name: 'Text remover over artwork (AOT)',
 	license: 'MIT',
-	source: 'https://huggingface.co/andraniksargsyan/migan',
+	source: 'https://huggingface.co/ogkalu/aot-inpainting',
 	files: [
 		huggingFace(
-			'andraniksargsyan/migan',
-			'406830d0fa60666da0071c342ad2fbc8f30c5c64',
-			'migan_pipeline_v2.onnx',
-			'6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b',
-			28_079_181
+			'ogkalu/aot-inpainting',
+			'42ffc84ff1bd46dd95f1c5a41e83ee7e98f39189',
+			'aot.onnx',
+			'ffd39ed8e2a275869d3b49180d030f0d8b8b9c2c20ed0e099ecd207201f0eada',
+			23_068_213
 		)
 	]
 } as const satisfies ModelDefinition;
