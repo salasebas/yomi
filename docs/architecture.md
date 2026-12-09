@@ -395,7 +395,7 @@ The six pages whose crops pass the limit, the five scaled-up _holoWitches!_ page
 | `yomi:clean`, WASM with 4 threads |   37.0 s |    22.1 s |
 | WASM memory, every model          | 1,203 MB |    669 MB |
 
-Compared by eye, the scaled fills are no worse. Over speed lines and a face, they continue more of the artwork than the full-size fills, which leave wide white areas. A limit of 768 × 768 looked like no limit.
+Compared by eye, neither fill wins everywhere. On the black-and-white pages, the scaled fills continue more of the speed lines and of a face, where the full-size fills leave wide white areas. On the color page, the scaled fill has the same shapes but is softer: it loses the paper texture and the fine edges that the full-size fill keeps. A limit of 768 × 768 looked like no limit.
 
 The _Pepper&Carrot_ pages also crashed the fill. It passed every pixel of a ring to `Array.prototype.push` as separate arguments, and a ring with more pixels than V8 accepts as arguments threw `RangeError`, so page 10 of episode 6 failed to clean. The fill now appends the pixels one by one.
 
