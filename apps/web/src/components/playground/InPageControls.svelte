@@ -198,7 +198,8 @@
 			<Field.Content>
 				<Field.Label for="in-page-hover">Show buttons on hover</Field.Label>
 				<Field.Description
-					>Translate and Original over the page under the pointer.</Field.Description
+					>Translate and Original over the page under the pointer. Without them, only translating as
+					you scroll works here.</Field.Description
 				>
 			</Field.Content>
 			<Switch id="in-page-hover" bind:checked={hoverButtons} />

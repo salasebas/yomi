@@ -18,7 +18,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 4. The translation appears in a layer over the image. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
 6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-7. The popup and the options page hold the target language and the translator. The options page also holds the text removal method and lists the sites that translate as you scroll, the downloaded models and the saved translations.
+7. The popup and the options page hold the target language and the translator. The options page also holds the text removal method and whether the buttons show over images, and lists the sites that translate as you scroll, the downloaded models and the saved translations.
 
 ## Pipeline
 
