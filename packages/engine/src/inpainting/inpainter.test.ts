@@ -79,7 +79,7 @@ describe('Inpainter', () => {
 		expect(run?.image.data[plane + at(5, 5)]).toBeCloseTo(200 / 127.5 - 1, 5);
 	});
 
-	test('continues the letters, not the artwork, into the padding at the image edge', async () => {
+	test('pads a letter at the image edge as hole, and artwork as artwork', async () => {
 		const { runs, inpainter } = coordinateModel();
 		await inpainter.inpaint(page, mask);
 		const run = runs[0];
@@ -102,5 +102,29 @@ describe('Inpainter', () => {
 		expect(pixel(99).slice(0, 2)).toEqual([39, 19]);
 		expect(pixel(99)[3]).toBe(255);
 		expect(pixel(1)[3]).toBe(0);
+	});
+
+	test('crops around the mask at an offset inside a larger page', async () => {
+		const { runs, inpainter } = coordinateModel();
+		const large: RgbaImage = {
+			width: 120,
+			height: 100,
+			data: Uint8ClampedArray.from({ length: 120 * 100 * 4 }, (_, index) => {
+				const pixel = Math.floor(index / 4);
+				return [pixel % 120, Math.floor(pixel / 120), 0, 255][index % 4] ?? 0;
+			})
+		};
+		const inside = { x1: 50, y1: 40, x2: 60, y2: 50 };
+		const patch = await inpainter.inpaint(large, {
+			box: inside,
+			data: Uint8Array.from({ length: 100 }, (_, index) => (index === 0 ? 1 : 0))
+		});
+		expect(runs[0]?.image.dims).toEqual([1, 3, 80, 80]);
+		expect(runs[0]?.mask.data[32 * 80 + 32]).toBe(1);
+		expect(runs[0]?.mask.data[32 * 80 + 33]).toBe(0);
+		expect(runs[0]?.mask.data[50 * 50 + 50]).toBe(0);
+		expect(runs[0]?.image.data[6 * 80 + 5]).toBeCloseTo((18 + 5) / 127.5 - 1, 5);
+		expect(runs[0]?.image.data[80 * 80 + 6 * 80 + 5]).toBeCloseTo((8 + 6) / 127.5 - 1, 5);
+		expect(Array.from(patch.pixels.data.slice(0, 4))).toEqual([32, 32, 128, 255]);
 	});
 });

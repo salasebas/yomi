@@ -40,7 +40,7 @@ Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`,
 
 comic-text-detector marks the text pixels of the whole page in one run. The letters are the strokes of step 2 that it marks, and the other strokes belong to the artwork, such as a bubble outline that crosses the text box. When the band around the letters is close to one color, the letters are painted from that band inward, ring by ring, and then smoothed, so shading or a gradient continues under them. The artwork keeps its pixels. On a band that is one color within 12 levels, the fill also repaints the compression noise around the letters: pixels within two dilations of a letter whose color differs from the band by 7 to 24 levels, unless they touch a stroke the text mask left unmarked. Otherwise AOT-GAN runs on the strokes, grown by the dilation, in a crop that extends 32 pixels past them.
 
-Text mask replaced an earlier method that filled the whole text box when the ring around it was one color and sent every other box to MI-GAN. A text box usually holds a piece of its bubble's outline, so its ring is rarely one color: that method filled only 16 of the 111 boxes of the translation benchmark, and text mask fills 102 of them. The first inpainting model, MI-GAN, cost about 70 ms per box on WebGPU whatever the box's size, because `migan_pipeline_v2` scales every crop to 512 × 512. AOT-GAN replaced it, and its cost grows with the crop's area: about 18 ms for a 64 × 128 crop. [Text removal](#text-removal) compares the methods and the models.
+Text mask replaced an earlier method that filled the whole text box when the ring around it was one color and sent every other box to MI-GAN. A text box usually holds a piece of its bubble's outline, so its ring is rarely one color: that method filled only 16 of the 111 boxes of the translation benchmark, and text mask fills 102 of them. The first inpainting model, MI-GAN, cost about 70 ms per box on WebGPU whatever the box's size, because `migan_pipeline_v2` scales every crop to 512 × 512. AOT-GAN replaced it, and its cost grows with the crop's area: about 18 ms for a 64 × 128 input. [Text removal](#text-removal) compares the methods and the models.
 
 ## Where each part runs
 
@@ -96,8 +96,8 @@ WebGPU is not always faster. The int8 detector's quantized operators run faster 
 | ---------------------------- | -------------- | --------------- | --------------------- |
 | Detector, one 640 × 640 tile | 377 ms         | 233 ms          | WASM, always          |
 | manga-ocr encoder, 17 crops  | 361 ms (q4f16) | 4,945 ms (int8) | WebGPU when available |
-| AOT-GAN, 64 × 128 crop       | 18 ms          | 166 ms          | WebGPU when available |
-| AOT-GAN, 120 × 300 crop      | 41 ms          | 418 ms          | WebGPU when available |
+| AOT-GAN, 64 × 128 input      | 18 ms          | 166 ms          | WebGPU when available |
+| AOT-GAN, 120 × 300 input     | 41 ms          | 418 ms          | WebGPU when available |
 
 The two decoder graphs were measured in headless Chromium 159 with WebGPU and 4 WASM threads. Each run read all 46 Japanese playground pages, and the table gives the total `yomi:read`:
 
@@ -356,9 +356,9 @@ The shipped version is AOT-GAN and the repaint of compression noise, with a crop
 | ----------------------------------- | -----: | -----: | -----: | -----------: |
 | Sum of `yomi:clean`, WASM, one pass | 61.8 s | 64.4 s | 66.9 s |       67.6 s |
 
-The final comparison alternated main and the shipped version for five rounds. On the 45 pages with text, the median round of `yomi:clean` took 12.0 s on main and 10.2 s on the shipped version with WebGPU, and 65.9 s and 61.1 s with WASM. The page with no text is left out, because the replica of main that the run used segments it. The first translation downloads the same 163 MB with WebGPU and 193 MB without, and a page with text over artwork downloads 23 MB instead of 28 MB.
+The final comparison alternated main and the shipped version for five rounds. On the 45 pages with text, the median round of `yomi:clean` took 12.0 s on main and 10.2 s on the shipped version with WebGPU, and 65.9 s and 61.1 s with WASM. The page with no text is left out, because the replica of main that the run used segments it. The inpainter reads its crops from the page buffer, as the trial of that change in the table above did, and its cost follows the crop's area, so a very large text box over artwork costs more than with MI-GAN. The benchmark did not measure the largest box. The first translation downloads the same 163 MB with WebGPU and 193 MB without, and a page with text over artwork downloads 23 MB instead of 28 MB.
 
-AOT-GAN's single-crop times, from three runs of one session, are in [Each model runs on its fastest backend](#each-model-runs-on-its-fastest-backend). On WebGPU, a 64 × 128 crop took 18 ms with AOT-GAN and 88 ms with MI-GAN, and a 120 × 300 crop 41 and 99 ms. On WASM, the 64 × 128 crop took 166 and 323 ms, and the 120 × 300 crop 418 and 350 ms: AOT-GAN is slower on a large crop there.
+AOT-GAN's single-crop times, from three runs of one session, are in [Each model runs on its fastest backend](#each-model-runs-on-its-fastest-backend). The sizes are the tensors the benchmark fed to each session. The shipped code gives AOT-GAN at least 72 pixels a side, because `onnxruntime` on the CPU rejects a smaller side with a reflection padding error, so the 64 × 128 input is smaller than anything the shipped code runs. On WebGPU, a 64 × 128 input took 18 ms with AOT-GAN and 88 ms with MI-GAN, and a 120 × 300 input 41 and 99 ms. On WASM, the 64 × 128 input took 166 and 323 ms, and the 120 × 300 input 418 and 350 ms: AOT-GAN is slower on a large crop there.
 
 The flaws that remain:
 
