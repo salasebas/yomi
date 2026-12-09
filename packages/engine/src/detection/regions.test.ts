@@ -59,6 +59,47 @@ describe('suppressDuplicates', () => {
 		const bubble: Detection = { kind: 'bubble', box: box(0, 0, 100, 200), score: 0.5 };
 		expect(suppressDuplicates([weak, bubble, strong])).toEqual([strong, bubble]);
 	});
+
+	test('keeps one of a text reported as both text_bubble and text_free', () => {
+		const bubbleText: Detection = {
+			kind: 'text_bubble',
+			box: box(188, 377, 243, 501),
+			score: 0.61
+		};
+		const freeText: Detection = { kind: 'text_free', box: box(188, 377, 243, 501), score: 0.56 };
+		expect(suppressDuplicates([freeText, bubbleText])).toEqual([bubbleText]);
+	});
+
+	test('keeps the box that holds every line when a lower-scored box surrounds a higher-scored one', () => {
+		const title: Detection = { kind: 'text_free', box: box(176, 1233, 306, 1285), score: 0.7 };
+		const bill: Detection = { kind: 'text_free', box: box(173, 1238, 386, 1451), score: 0.6 };
+		expect(suppressDuplicates([title, bill])).toEqual([bill]);
+	});
+
+	test('keeps the taller box over a higher-scored one that stops short of the last characters', () => {
+		const short: Detection = { kind: 'text_free', box: box(83, 34, 160, 203), score: 0.565 };
+		const tall: Detection = { kind: 'text_free', box: box(81, 33, 161, 339), score: 0.528 };
+		expect(suppressDuplicates([short, tall])).toEqual([tall]);
+	});
+
+	test('keeps neighbouring text boxes that only overlap at the edge', () => {
+		const left: Detection = { kind: 'text_bubble', box: box(0, 0, 100, 200), score: 0.9 };
+		const right: Detection = { kind: 'text_free', box: box(80, 0, 180, 200), score: 0.8 };
+		expect(suppressDuplicates([left, right])).toEqual([left, right]);
+	});
+
+	test('keeps the higher-scored bubble when a larger bubble surrounds it', () => {
+		const inner: Detection = { kind: 'bubble', box: box(61, 375, 211, 627), score: 0.726 };
+		const outer: Detection = { kind: 'bubble', box: box(61, 367, 288, 628), score: 0.512 };
+		expect(suppressDuplicates([outer, inner])).toEqual([inner]);
+	});
+
+	test('keeps a box the larger lower-scored box does not hold, even when it holds another', () => {
+		const top: Detection = { kind: 'text_free', box: box(0, 0, 100, 50), score: 0.9 };
+		const bottom: Detection = { kind: 'text_free', box: box(0, 50, 100, 260), score: 0.8 };
+		const both: Detection = { kind: 'text_free', box: box(0, 0, 100, 200), score: 0.6 };
+		expect(suppressDuplicates([both, bottom, top])).toEqual([top, bottom]);
+	});
 });
 
 describe('tiles', () => {

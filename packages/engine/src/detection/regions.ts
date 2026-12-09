@@ -20,19 +20,40 @@ const DUPLICATE_IOU = 0.5;
 const DUPLICATE_COVERAGE = 0.85;
 const TEXT_IN_BUBBLE = 0.5;
 
-/** Removes overlapping detections of the same kind, keeping the highest score. */
+const isText = (detection: Detection): boolean => detection.kind !== 'bubble';
+
+function holds(outer: Detection, inner: Detection): boolean {
+	return coverage(inner.box, outer.box) > DUPLICATE_COVERAGE;
+}
+
+function isDuplicate(kept: Detection, candidate: Detection): boolean {
+	if (isText(kept) !== isText(candidate)) return false;
+	return (
+		iou(kept.box, candidate.box) > DUPLICATE_IOU ||
+		holds(kept, candidate) ||
+		(isText(kept) && holds(candidate, kept))
+	);
+}
+
+function replaces(candidate: Detection, kept: Detection): boolean {
+	return isText(candidate) && holds(candidate, kept) && !holds(kept, candidate);
+}
+
+/**
+ * Keeps one detection of each bubble or text the detector reported more than once. The best score
+ * wins, except that a text box replaces the lower-scored boxes it holds, so the box of a whole
+ * bill beats the box of its title. `text_bubble` and `text_free` box the same text, so they
+ * duplicate each other.
+ */
 export function suppressDuplicates(detections: readonly Detection[]): Detection[] {
-	const kept: Detection[] = [];
-	for (const detection of [...detections].sort((a, b) => b.score - a.score)) {
-		const duplicate = kept.some(
-			(other) =>
-				other.kind === detection.kind &&
-				(iou(other.box, detection.box) > DUPLICATE_IOU ||
-					coverage(detection.box, other.box) > DUPLICATE_COVERAGE)
-		);
-		if (!duplicate) kept.push(detection);
+	let kept: Detection[] = [];
+	for (const candidate of [...detections].sort((a, b) => b.score - a.score)) {
+		const duplicates = kept.filter((other) => isDuplicate(other, candidate));
+		if (duplicates.every((other) => replaces(candidate, other))) {
+			kept = [...kept.filter((other) => !duplicates.includes(other)), candidate];
+		}
 	}
-	return kept;
+	return kept.sort((a, b) => b.score - a.score);
 }
 
 function regionBox(region: TextRegion): Box {
