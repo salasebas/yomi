@@ -9,7 +9,7 @@
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { isFixedInSettings, progressLabel } from '../labels';
-	import type { PageImage } from '../page-image.svelte';
+	import type { PageImage, Rect } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
 	import Overlay from './Overlay.svelte';
 
@@ -19,27 +19,42 @@
 		hovered || image.status.kind === 'working' || image.status.kind === 'failed'
 	);
 
-	function place(node: HTMLElement) {
-		const { left, top, width, height } = image.placement;
-		node.style.translate = `${left}px ${top}px`;
-		node.style.width = `${width}px`;
-		node.style.height = `${height}px`;
+	const content = $derived(image.placement.content);
+	const visible = $derived(image.placement.visible);
+
+	function place({ left, top, width, height }: Rect) {
+		return (node: HTMLElement) => {
+			node.style.translate = `${left}px ${top}px`;
+			node.style.width = `${width}px`;
+			node.style.height = `${height}px`;
+		};
 	}
 </script>
 
 <div
 	class="pointer-events-none absolute inset-s-0 inset-bs-0"
 	data-yomi-frame={image.status.kind}
-	{@attach place}
+	{@attach place(visible)}
 >
 	{#if image.status.kind === 'done' && !image.showOriginal}
-		<Overlay
-			page={image.status.page}
-			patches={image.status.patches}
-			width={image.placement.width}
-			height={image.placement.height}
-			fontUrl={reader.fontUrl}
-		/>
+		<div class="absolute inset-0 overflow-hidden">
+			<div
+				class="absolute inset-s-0 inset-bs-0"
+				{@attach place({
+					...content,
+					left: content.left - visible.left,
+					top: content.top - visible.top
+				})}
+			>
+				<Overlay
+					page={image.status.page}
+					patches={image.status.patches}
+					width={content.width}
+					height={content.height}
+					fontUrl={reader.fontUrl}
+				/>
+			</div>
+		</div>
 	{/if}
 
 	{#if showsToolbar}
