@@ -131,46 +131,54 @@ export function watchDownloads(watcher: (event: DownloadEvent) => void): () => v
 	return () => watchers.delete(watcher);
 }
 
+const FILES_AT_ONCE = 6;
+
 async function runDownload(model: ModelDefinition, signal?: AbortSignal): Promise<void> {
 	const total = modelSize(model);
 	let loaded = await downloadedBytes(model);
 	const report = () => reportProgress(model.id, { loaded, total });
 	report();
-	const results = await Promise.allSettled(
-		model.files.map(async (file) => {
-			if (await isCached(file)) return;
-			let fileLoaded = 0;
-			try {
-				const data = await fetchVerified(
-					file,
-					(bytes) => {
-						fileLoaded += bytes;
-						loaded += bytes;
-						report();
-					},
-					signal
-				);
-				const cache = await caches.open(file.cache);
-				await cache.put(
-					file.url,
-					new Response(data, {
-						headers: { 'content-length': String(file.size) }
-					})
-				);
-			} catch (error) {
-				loaded -= fileLoaded;
-				report();
-				throw error;
-			}
-		})
-	);
-	const failure = results.find((result) => result.status === 'rejected');
-	if (failure) throw failure.reason;
+	const downloadFile = async (file: PinnedFile) => {
+		if (await isCached(file)) return;
+		let fileLoaded = 0;
+		try {
+			const data = await fetchVerified(
+				file,
+				(bytes) => {
+					fileLoaded += bytes;
+					loaded += bytes;
+					report();
+				},
+				signal
+			);
+			const cache = await caches.open(file.cache);
+			await cache.put(
+				file.url,
+				new Response(data, {
+					headers: { 'content-length': String(file.size) }
+				})
+			);
+		} catch (error) {
+			loaded -= fileLoaded;
+			report();
+			throw error;
+		}
+	};
+	const waiting = [...model.files];
+	const failures: unknown[] = [];
+	const lane = async () => {
+		for (let file = waiting.shift(); file; file = waiting.shift()) {
+			await downloadFile(file).catch((error: unknown) => failures.push(error));
+		}
+	};
+	await Promise.all(Array.from({ length: FILES_AT_ONCE }, lane));
+	if (failures.length > 0) throw failures[0];
 }
 
 /**
- * Downloads every file of the model that is not cached yet, all at once, verifying each one.
- * Concurrent calls for the same model share one download.
+ * Downloads every file of the model that is not cached yet, up to six at once, verifying each
+ * one. A failed file fails the download after the other files are stored. Concurrent calls for
+ * the same model share one download.
  */
 export async function downloadModel(
 	model: ModelDefinition,

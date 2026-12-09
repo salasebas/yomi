@@ -36,7 +36,7 @@ test('a model whose file fails verification fails after its other files are stor
 		[encoder.url, encoderBytes],
 		[decoder.url, decoderBytes]
 	]);
-	const model = { id: 'ocr', name: 'OCR', license: 'MIT', source: '', files: [encoder, decoder] };
+	const model = { id: 'ocr', name: 'OCR', license: 'MIT', source: '', files: [decoder, encoder] };
 
 	let corrupt = decoder.url;
 	const fetched: string[] = [];
@@ -64,4 +64,29 @@ test('a model whose file fails verification fails after its other files are stor
 	await downloadModel(model);
 	expect(fetched).toEqual([decoder.url]);
 	expect(stored.size).toBe(2);
+});
+
+test('a model fetches at most six files at once', async () => {
+	const files = await Promise.all(
+		Array.from({ length: 8 }, (_, index) => pinned(`shard-${index}`, new Uint8Array([index])))
+	);
+	const model = { id: 'llm', name: 'LLM', license: 'MIT', source: '', files };
+	let open = 0;
+	let mostOpen = 0;
+	const huggingFace = Object.assign(
+		async (input: RequestInfo | URL) => {
+			open++;
+			mostOpen = Math.max(mostOpen, open);
+			await Bun.sleep(5);
+			open--;
+			const index = files.findIndex((file) => file.url === String(input));
+			return new Response(new Uint8Array([index]));
+		},
+		{ preconnect: fetch.preconnect }
+	);
+	spyOn(globalThis, 'fetch').mockImplementation(huggingFace);
+
+	await downloadModel(model);
+	expect(mostOpen).toBe(6);
+	expect(stored.size).toBe(8);
 });

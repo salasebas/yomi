@@ -52,7 +52,7 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 | Popup              | The target language, the translator and the switch for the current site.                                       |
 | Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
 
-Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and resumes from the first missing one.
+Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and then fetches only the missing ones, six at a time.
 
 The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
 
@@ -338,12 +338,12 @@ Each model used to download when its stage first ran, one file after another. Th
 | Every model a page needs at once, its files at once           |         4 |  9.4 s |      0.7 s |              2 |    67.3 s |
 | The same, as shipped                                          |         4 |  9.7 s |      0.8 s |              2 |    66.8 s |
 
-Yomi now starts every model a page needs when the job starts, and downloads the files of each model at once: the first translation takes 9.7 s instead of 13.2 s on the fast connection, and 66.8 s instead of 69.8 s on the throttled one. Each stage joins its model's download, so the **Translate** button still shows the download the job waits on, and the options page lists every download that runs.
+Yomi now starts every model a page needs when the job starts, and downloads up to six files of each model at once: the first translation takes 9.7 s instead of 13.2 s on the fast connection, and 66.8 s instead of 69.8 s on the throttled one. Each stage joins its model's download, so the **Translate** button still shows the download the job waits on, and the options page lists every download that runs.
 
 - **Hugging Face.** Every file redirects to one CDN host, `us.aws.cdn.hf.co`. Through curl, three files over one HTTP/2 connection took 9.7 and 10.2 s at once, against 10.4 s one after another. In Chrome, the 163 MB took 8.8 s of network time with every file at once, against 10.7 s one after another. Hugging Face answered every request, with up to six at once.
 - **Throttled.** The link is the limit, so the gain is the idle time: 3 s of 70. The button shows the detector's download for longer, 23 s instead of about 6, because the detector shares the link with the other models.
 - **MI-GAN stays on demand.** The text mask needed it on 17 of the 46 Japanese playground pages, so downloading it at the start would add 28 MB to most first translations.
-- **Memory.** A file stays in memory until it is verified and stored. With every file at once, that is up to the whole 163 MB with WebGPU and 193 MB without, where one file at a time held at most 66 and 87 MB.
+- **Memory.** A file stays in memory until it is verified and stored. With every file a page needs at once, that is up to the whole 163 MB with WebGPU and 193 MB without, where one file at a time held at most 66 and 87 MB. A model fetches at most six files at once, so the local model's 77 files hold at most 354 MB, where one at a time held 194 MB.
 
 #### What to optimize
 
