@@ -13,7 +13,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 ## User flow
 
 1. Installing grants access to all sites, so there is no second prompt. The options page opens with a short welcome.
-2. Hovering a manga image shows a **Translate** button. Images smaller than a page, such as icons and avatars, are ignored: the image must be at least 300 pixels on its short side and shown at least 200 pixels.
+2. Hovering a manga image shows a **Translate** button. Images smaller than a page, such as icons and avatars, are ignored: the image must be at least 300 pixels on its short side and shown at least 200 pixels. On an image shown narrower than 400 pixels, the buttons show only their icons; the progress keeps its text. The options page and the playground can turn the buttons off; the progress and the error of a job still show.
 3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress. Right-clicking any image offers the same actions: **Translate image**, then **Translate again** and **Show original** once it is translated.
 4. The translation appears in a layer over the image. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.

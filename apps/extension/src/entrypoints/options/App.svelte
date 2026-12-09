@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Card from '@yomi/svelte-ui/components/card';
 	import * as Field from '@yomi/svelte-ui/components/field';
+	import { Switch } from '@yomi/svelte-ui/components/switch';
 	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { ModeWatcher } from 'mode-watcher';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
@@ -37,6 +38,25 @@
 		<Card.Content>
 			<Field.Group>
 				<TranslatorFields {settings} {downloads} />
+
+				<Field.Separator />
+
+				<Field.Field orientation="horizontal">
+					<Field.Content>
+						<Field.Label for="yomi-hover-buttons">Show buttons on hover</Field.Label>
+						<Field.Description>
+							Translate and Original over the image under the pointer. Right-clicking an image
+							offers the same actions.
+						</Field.Description>
+					</Field.Content>
+					<Switch
+						id="yomi-hover-buttons"
+						bind:checked={
+							() => settings.current.hoverButtons,
+							(hoverButtons) => void settings.update({ hoverButtons })
+						}
+					/>
+				</Field.Field>
 			</Field.Group>
 		</Card.Content>
 	</Card.Root>

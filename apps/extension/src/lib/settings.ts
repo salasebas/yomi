@@ -14,6 +14,7 @@ export const Settings = z.object({
 	localModel: z.string().catch(DEFAULT_LOCAL_MODEL),
 	/** Hostnames where images translate as they scroll into view. */
 	autoTranslateSites: z.array(z.string()).catch([]),
+	hoverButtons: z.boolean().catch(true),
 	onboarded: z.boolean().catch(false)
 });
 
@@ -51,7 +52,8 @@ export function readerSettings(settings: Settings, hostname: string): ReaderSett
 		targetLanguage: settings.targetLanguage,
 		translator: settings.translator,
 		localModel: settings.localModel,
-		autoTranslate: isAutoTranslated(settings, hostname)
+		autoTranslate: isAutoTranslated(settings, hostname),
+		hoverButtons: settings.hoverButtons
 	};
 }
 
