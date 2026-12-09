@@ -24,7 +24,7 @@ Run the website and open its playground, which has Japanese pages at several siz
 bun run --filter @yomi/web dev
 ```
 
-Open `http://localhost:4321/playground`, hover over a page and press Translate. The first translation downloads the models: about 163 MB with WebGPU and 193 MB without. MI-GAN adds 28 MB the first time a page has text over artwork, and the local model 2.3 GB.
+Open `http://localhost:4321/playground`, hover over a page and press Translate. The first translation downloads the models: about 163 MB with WebGPU and 193 MB without. AOT-GAN adds 23 MB the first time a page has text over artwork, and the local model 2.3 GB.
 
 The popup's **Enable Yomi** switch pauses translation across all tabs. Turn it off to use the Playground's built-in reader, then turn it on to resume the extension.
 

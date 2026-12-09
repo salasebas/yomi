@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import type { RgbaImage } from '../image';
-import { letterMask, otsuThreshold, textStrokes, uniformBandColor, type Mask } from './mask';
+import {
+	letterMask,
+	otsuThreshold,
+	textStrokes,
+	uniformBandColor,
+	withHaze,
+	type Mask
+} from './mask';
 
 function image(width: number, height: number, color: (x: number, y: number) => number): RgbaImage {
 	const data = new Uint8ClampedArray(width * height * 4);
@@ -95,5 +102,34 @@ describe('uniformBandColor', () => {
 		const page = image(40, 40, (x, y) => (letter(x, y) || (x + y) % 3 === 0 ? 0 : 250));
 		const letters = letterMask(textStrokes(page, box, 2), pageMask(40, letter), 2);
 		expect(uniformBandColor(page, letters)).toBeUndefined();
+	});
+});
+
+describe('withHaze', () => {
+	const color = [250, 250, 250] as const;
+	const letters = pageMask(40, (x, y) => x === 20 && y === 20);
+	const strokes = pageMask(40, (x, y) => (x === 20 && y === 20) || (x === 20 && y === 22));
+
+	test('repaints noise near the letters and leaves clean pixels, far noise and artwork alone', () => {
+		const page = image(40, 40, (x, y) => {
+			if (y !== 20) return 250;
+			if (x === 21) return 245;
+			if (x === 22) return 242;
+			if (x === 23) return 220;
+			if (x === 24) return 242;
+			return 250;
+		});
+		const hazy = withHaze(page, strokes, letters, color, 3);
+		expect(marks(hazy, 22, 20)).toBe(true);
+		expect(marks(hazy, 21, 20)).toBe(false);
+		expect(marks(hazy, 23, 20)).toBe(false);
+		expect(marks(hazy, 24, 20)).toBe(false);
+	});
+
+	test('keeps the pixels next to a stroke that is not a letter', () => {
+		const page = image(40, 40, (x, y) => ((x === 21 || x === 18) && y === 22 ? 242 : 250));
+		const hazy = withHaze(page, strokes, letters, color, 3);
+		expect(marks(hazy, 18, 22)).toBe(true);
+		expect(marks(hazy, 21, 22)).toBe(false);
 	});
 });

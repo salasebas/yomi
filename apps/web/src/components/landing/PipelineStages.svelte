@@ -41,8 +41,8 @@
 			id: 'clean',
 			tab: 'Clean',
 			title: 'Paint out the original',
-			body: 'A text mask finds the letters, so bubbles keep their outlines. MI-GAN restores artwork behind text.',
-			facts: ['Text mask and MI-GAN', '94 MB', 'GPL-3.0 and MIT']
+			body: 'A text mask finds the letters, so bubbles keep their outlines. An inpainting model restores artwork behind text.',
+			facts: ['Text mask and AOT-GAN', '89 MB', 'GPL-3.0']
 		},
 		{
 			id: 'letter',

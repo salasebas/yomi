@@ -28,10 +28,10 @@
 		},
 		{
 			step: 'Clean',
-			name: 'MI-GAN (when needed)',
-			url: 'https://huggingface.co/andraniksargsyan/migan',
-			size: '28 MB',
-			license: 'MIT'
+			name: 'AOT-GAN (when needed)',
+			url: 'https://huggingface.co/ogkalu/aot-inpainting',
+			size: '23 MB',
+			license: 'GPL-3.0'
 		},
 		{
 			step: 'Translate',
@@ -45,7 +45,7 @@
 
 <section class="flex flex-col gap-8" aria-labelledby="models">
 	<SectionHeading id="models" title="Model downloads">
-		The first translation with Chrome downloads about 163–193 MB of Yomi models. MI-GAN follows the
+		The first translation with Chrome downloads about 163–193 MB of Yomi models. AOT-GAN follows the
 		first time a page has text over artwork.
 	</SectionHeading>
 

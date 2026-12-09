@@ -1,7 +1,8 @@
 import { Detector } from './detection/detector';
 import { buildRegions, type TextRegion } from './detection/regions';
 import { readPixels, type PixelSource } from './image';
-import { Inpainter, removeLetters, type Patch } from './inpainting/remove';
+import { Inpainter } from './inpainting/inpainter';
+import { removeLetters, type Patch } from './inpainting/remove';
 import { TextSegmenter } from './inpainting/text-segmenter';
 import { detectExecutionProvider } from './gpu';
 import { DETECTOR, INPAINTER, mangaOcr, pageModels, TEXT_SEGMENTER } from './models';
@@ -170,7 +171,7 @@ export async function cleanPage(input: {
 		const inpainter = () => models.getInpainter(onEvent);
 		const text = await (await models.getTextSegmenter(onEvent)).segment(image);
 		const patches: Patch[] = [];
-		for (const box of boxes) patches.push(await removeLetters(image, pixels, box, text, inpainter));
+		for (const box of boxes) patches.push(await removeLetters(pixels, box, text, inpainter));
 		return patches;
 	});
 }
