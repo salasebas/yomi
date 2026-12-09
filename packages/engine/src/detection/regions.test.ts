@@ -93,6 +93,13 @@ describe('suppressDuplicates', () => {
 		const outer: Detection = { kind: 'bubble', box: box(61, 367, 288, 628), score: 0.512 };
 		expect(suppressDuplicates([outer, inner])).toEqual([inner]);
 	});
+
+	test('keeps a box the larger lower-scored box does not hold, even when it holds another', () => {
+		const top: Detection = { kind: 'text_free', box: box(0, 0, 100, 50), score: 0.9 };
+		const bottom: Detection = { kind: 'text_free', box: box(0, 50, 100, 260), score: 0.8 };
+		const both: Detection = { kind: 'text_free', box: box(0, 0, 100, 200), score: 0.6 };
+		expect(suppressDuplicates([both, bottom, top])).toEqual([top, bottom]);
+	});
 });
 
 describe('tiles', () => {
