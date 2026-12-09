@@ -55,6 +55,7 @@ const settings: ReaderSettings = {
 	localModel: localModel.id,
 	autoTranslate: false,
 	bubblesOnly: false,
+	resultLifetime: 'forever',
 	hoverButtons: false
 };
 const session = startInPageReader(
@@ -195,7 +196,10 @@ async function drain(): Promise<void> {
 
 async function measure(scenario: Scenario, round: number) {
 	if (translator === 'local')
-		await putSeriesContext(contextFor(undefined, locateSeries(location.href)));
+		await putSeriesContext({
+			...contextFor(undefined, locateSeries(location.href)),
+			savedAt: Date.now()
+		});
 	const runId = `${crypto.randomUUID().slice(0, 8)}-${round}`;
 	const elements = await showPages(chapter, runId);
 	const [first, second] = elements;
@@ -259,7 +263,10 @@ async function benchmark(): Promise<void> {
 	const [warmUp] = await showPages([warmUpPage], crypto.randomUUID().slice(0, 8));
 	if (!warmUp) throw new Error('Missing warm-up page');
 	if (translator === 'local')
-		await putSeriesContext(contextFor(undefined, locateSeries(location.href)));
+		await putSeriesContext({
+			...contextFor(undefined, locateSeries(location.href)),
+			savedAt: Date.now()
+		});
 	reader.translateElement(warmUp);
 	await untilDone([warmUp], 'the warm-up page');
 	main.replaceChildren();

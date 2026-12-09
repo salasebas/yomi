@@ -1,4 +1,5 @@
 import {
+	RESULT_LIFETIMES,
 	TARGET_LANGUAGES,
 	type Box,
 	type DownloadProgress,
@@ -28,11 +29,14 @@ const ImageUrl = z.url({ protocol: /^(https?|data|blob)$/ });
 export const TranslateJob = z.object({
 	imageUrl: ImageUrl,
 	pageUrl: z.url(),
+	pageTitle: z.string(),
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
 	localModel: z.string(),
 	/** Translate only the text inside speech bubbles. */
 	bubblesOnly: z.boolean(),
+	/** Saved pages older than this are deleted before the job looks for its own. */
+	resultLifetime: z.enum(RESULT_LIFETIMES),
 	/** Ignore the cached result and translate again. */
 	force: z.boolean()
 });

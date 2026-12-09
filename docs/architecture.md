@@ -19,7 +19,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 5. **Download translation**, next to **Original**, saves the translated image as a PNG at the image's full resolution. Right-clicking a translated image offers it as **Download translated image**, and also **Download all translated images**: one ZIP with every translated image of the page, numbered in reading order. The image that was right-clicked shows the ZIP's progress, and which page failed if one could not be drawn. See [Downloads draw the overlay again](#downloads-draw-the-overlay-again).
 6. The popup's **Translate this site as I scroll** switch translates each image of that site as it nears the viewport. The page on screen goes first, then the page below it.
 7. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-8. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, and lists the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
+8. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, lets readers choose when translations expire, and lists translation history, the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
 
 ## Pipeline
 
@@ -53,7 +53,7 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 | Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
 | Offscreen document | Fetches images, runs models and translators, and draws downloads. No lifetime limit.                           |
 | Popup              | The target language, the translator and the switch for the current site.                                       |
-| Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
+| Options page       | Onboarding, settings, sites, the history, the model manager and the saved translations.                        |
 
 Yomi downloads pinned model files in the offscreen document. The popup and Settings connect to it over a port, get a snapshot of active transfers and receive progress updates. Closing either page leaves the transfers running. Stopping a model aborts its active requests for everyone sharing that download. The next download reuses verified files and fetches the missing ones, six at a time. An unfinished file starts over.
 
@@ -162,12 +162,22 @@ WebLLM and the API key translator share the series context. It comes from the pa
 | Store                  | Holds                                                                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights and model libraries in the caches WebLLM reads.                                 |
-| IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts.                               |
+| IndexedDB              | Translations, image keys, page URLs and titles, series contexts and save times.                                                             |
 | `chrome.storage.local` | Settings, and the API key translator's provider, model and key under their own key, which content scripts never read. Never `storage.sync`. |
 
 The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. When the offscreen document or the playground worker starts, it deletes every file in the model caches that no model of the running version lists for WebGPU, WASM or the local LLM, such as the weights a newer version replaced or a model file pinned to an older commit. It reads only the caches that current models use, so a change that drops the last model of a cache, such as the last local LLM, must delete that cache itself. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 
 A model library is replaced by pinning the new one in `packages/engine/src/translation/model-libraries.ts`. Each app serves a library at `webllm/<sha256>/<file>`, so a library with other bytes gets a new URL even when its file name stays the same. WebLLM 0.2.89 keeps every library it loads from an `http` URL without `localhost` in its `webllm/wasm` cache, keyed by that URL, and returns the stored copy on every later load before checking it against the pinned SHA-256 ([WebLLM's `reloadInternal`](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L415-L449)). Under a fixed URL, the playground would load the old library and fail that check on every load ([#79](https://github.com/salasebas/yomi/issues/79)). The startup cleanup deletes every entry in `webllm/wasm` that is not the URL where the running version serves a current library, so the old library does not stay on disk. The extension and `astro dev` load libraries from a `chrome-extension://` or `localhost` URL, which WebLLM does not store.
+
+Yomi uses the image URL as the cache key with the target language. For data URLs, including images read from blob URLs, it stores the SHA-256 hash of the URL to avoid saving the image.
+
+A job from an incognito tab saves neither its result nor the series context. The offscreen document reads `incognito` from the tab of the port that sent the job, because in Chrome's default `spanning` mode incognito tabs share the extension's process and IndexedDB. [Incognito manifest key](https://developer.chrome.com/docs/extensions/reference/manifest/incognito)
+
+Results and series contexts stay until the user clears them, or until one day, one week or 30 days after they were last saved, as set under **Auto-delete translations** in the options page. Each job deletes the expired ones before it looks for its own result, and the options page does the same when it opens and when the setting changes. Nothing deletes them while Yomi is idle, because the service worker only routes messages.
+
+**History** lists the results newest first, one row per run of results saved on the same page, with a link to that page. Each result keeps the page's URL and `document.title` for it. Deleting a row deletes its results and the series context of its page, and a toast offers to undo it. Version 3 of the database added the page, the image key and the save times. Upgrading clears saved translations and series contexts because old pages lack the referring page address and old series contexts lack a save time.
+
+The storage card shows the size of IndexedDB from `usageDetails` in `navigator.storage.estimate()`, which only Chromium reports. In the extension's origin, IndexedDB holds only Yomi's database, because WebLLM keeps its weights in the Cache API.
 
 ## Manifest V3 rules
 

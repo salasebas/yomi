@@ -25,7 +25,7 @@ The model card of `ogkalu/aot-inpainting` says MIT, but the weights are the chec
 | Qwen3 4B model library for WebGPU, from [mlc-ai/binary-mlc-llm-libs](https://github.com/mlc-ai/binary-mlc-llm-libs) | The compiled kernels WebLLM loads                    | Apache-2.0                                                        |
 | Comic Neue Bold                                                                                                     | Lettering the translations                           | OFL-1.1, text in `apps/extension/public/fonts/comic-neue-OFL.txt` |
 | Inter Variable                                                                                                      | Interface text                                       | OFL-1.1                                                           |
-| Svelte, bits-ui, zod                                                                                                | Interface and validation                             | MIT                                                               |
+| Svelte, bits-ui, svelte-sonner, zod                                                                                 | Interface and validation                             | MIT                                                               |
 | idb, Lucide icons                                                                                                   | IndexedDB access, icons                              | ISC                                                               |
 
 ## Test pages

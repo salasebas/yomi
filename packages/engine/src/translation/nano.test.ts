@@ -58,7 +58,7 @@ test('a valid page follows bubble numbers even when the model writes them out of
 
 test('Nano sees only the two latest pages of the current series in the target language', async () => {
 	const prompts: string[] = [];
-	const answers = ['Primera', 'Segunda', 'Tercera', 'English', 'Otro manga', 'Cuarta'];
+	const answers = ['Primera', 'Segunda', 'Tercera', 'English', 'Otro manga', 'Privada', 'Cuarta'];
 	install(async (input) => {
 		prompts.push(input);
 		return JSON.stringify({ '1': answers.shift() });
@@ -71,13 +71,15 @@ test('Nano sees only the two latest pages of the current series in the target la
 	await english(['三'], partial);
 	const other = await prepareNano('https://reader.example/manga/hiroya/1', 'es');
 	await other(['五'], partial);
+	const privatePage = await prepareNano(page, 'es', undefined, true);
+	await privatePage(['六'], partial);
 	const next = await prepareNano(page, 'es');
 	await next(['四'], partial);
 	expect(prompts[3]).not.toContain('Tercera');
 	expect(prompts[4]).not.toContain('Tercera');
-	expect(prompts[5]).toContain('二 → Segunda');
-	expect(prompts[5]).toContain('三 → Tercera');
-	expect(prompts[5]).not.toMatch(/Primera|English|Otro manga/);
+	expect(prompts[6]).toContain('二 → Segunda');
+	expect(prompts[6]).toContain('三 → Tercera');
+	expect(prompts[6]).not.toMatch(/Primera|English|Otro manga|Privada/);
 });
 
 test.each(['{"1":"Hola"}', '{"1":"Hola","2":"またね"}', '{"1":"Hola","2":"Hasta luego, niño/a"}'])(

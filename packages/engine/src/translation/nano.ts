@@ -1,5 +1,5 @@
 import type { PageTranslate } from '../pipeline';
-import { locateSeries, withSeriesContext } from './series';
+import { locateSeries, nanoSeriesKey, withSeriesContext } from './series';
 import type { ProgressListener } from '../storage/model-store';
 import {
 	chromeTranslatorAvailability,
@@ -88,31 +88,37 @@ async function requirePack(target: TargetLanguage): Promise<void> {
 export async function prepareNano(
 	pageUrl: string,
 	target: TargetLanguage,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	incognito = false
 ): Promise<PageTranslate> {
 	signal?.throwIfAborted();
 	const ready = (await nanoAvailability(target)) === 'available';
 	if (!ready) await requirePack(target);
 	signal?.throwIfAborted();
 	const page = locateSeries(pageUrl);
-	const location = { ...page, series: 'nano:' + target + ':' + page.series };
-	return withSeriesContext(location, target, {
-		async translatePage(request) {
-			signal?.throwIfAborted();
-			if (ready) {
-				try {
-					return await promptPage(request, signal);
-				} catch {
-					signal?.throwIfAborted();
-					await requirePack(target);
+	const location = { ...page, series: nanoSeriesKey(page.series, target) };
+	return withSeriesContext(
+		location,
+		target,
+		{
+			async translatePage(request) {
+				signal?.throwIfAborted();
+				if (ready) {
+					try {
+						return await promptPage(request, signal);
+					} catch {
+						signal?.throwIfAborted();
+						await requirePack(target);
+					}
 				}
+				signal?.throwIfAborted();
+				const translations = await translateWithChrome(request.texts, target);
+				signal?.throwIfAborted();
+				return { translations };
 			}
-			signal?.throwIfAborted();
-			const translations = await translateWithChrome(request.texts, target);
-			signal?.throwIfAborted();
-			return { translations };
-		}
-	});
+		},
+		incognito
+	);
 }
 
 async function wrongLanguage(

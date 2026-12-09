@@ -13,6 +13,7 @@ const session = startInPageReader(
 		localModel: '',
 		autoTranslate: false,
 		bubblesOnly: false,
+		resultLifetime: 'forever',
 		hoverButtons: true
 	},
 	() => {},

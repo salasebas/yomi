@@ -33,7 +33,7 @@ export function modelSize(model: ModelDefinition): number {
 	return model.files.reduce((sum, file) => sum + file.size, 0);
 }
 
-async function sha256Hex(data: ArrayBuffer): Promise<string> {
+export async function sha256Hex(data: BufferSource): Promise<string> {
 	const digest = await crypto.subtle.digest('SHA-256', data);
 	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }

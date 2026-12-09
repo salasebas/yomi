@@ -107,11 +107,16 @@ export function recordPage(
 	};
 }
 
+export function nanoSeriesKey(series: string, target: TargetLanguage): string {
+	return `nano:${target}:${series}`;
+}
+
 /** Translates each page with the series context, and records the page in it afterwards. */
 export function withSeriesContext(
 	location: SeriesLocation,
 	target: TargetLanguage,
-	translator: PageTranslator
+	translator: PageTranslator,
+	incognito: boolean
 ): PageTranslate {
 	return async (texts, onTranslation) => {
 		const context = contextFor(await getSeriesContext(location.series), location);
@@ -125,7 +130,11 @@ export function withSeriesContext(
 			source,
 			translation: answer.translations[index] ?? ''
 		}));
-		await putSeriesContext(recordPage(context, lines, answer.refresh));
+		if (!incognito)
+			await putSeriesContext({
+				...recordPage(context, lines, answer.refresh),
+				savedAt: Date.now()
+			});
 		return answer.translations;
 	};
 }
