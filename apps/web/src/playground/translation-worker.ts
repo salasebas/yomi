@@ -58,7 +58,7 @@ self.onmessage = ({ data }: MessageEvent<TranslationRequest>) => {
 		}
 	};
 	void runner
-		.run(job, (progress) => report({ kind: 'progress', progress }), controller.signal)
+		.run(job, report, controller.signal)
 		.then(
 			(result) => report({ kind: 'done', result }),
 			(error: unknown) => {

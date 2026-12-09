@@ -1,3 +1,4 @@
+import { JSONParser } from '@streamparser/json';
 import { z } from 'zod';
 import { LANGUAGE_NAMES, type TargetLanguage } from './languages';
 import { GlossaryEntry, type SeriesContext } from './series';
@@ -111,8 +112,50 @@ const LEADING_REASONING = /^\s*<think>[\s\S]*?<\/think>/;
  * Spanish and English run up to about four characters per Japanese one; a translation far past
  * that is a model repeating itself, not a translation.
  */
-function maxTranslationLength(source: string): number {
-	return 40 + 10 * source.length;
+function isRunaway(translation: string, source: string): boolean {
+	return translation.length > 40 + 10 * source.length;
+}
+
+/** Gets the translation of the text at `index`, in reading order. */
+export type TranslationListener = (index: number, translation: string) => void;
+
+/**
+ * Reads the model's answer as it streams and reports each translation as soon as its string
+ * closes, so the reader can draw a page's first texts while the model writes the rest. It skips
+ * a translation that `parsePageAnswer` would reject, and stops at the first text that is not
+ * JSON; `parsePageAnswer` still checks the whole answer once it ends.
+ */
+export class PageAnswerStream {
+	private readonly parser = new JSONParser({ paths: ['$.translations.*'], keepStack: false });
+	/** The answer before its JSON starts, which holds Qwen3's empty `<think></think>` block. */
+	private head = '';
+	private inJson = false;
+	private failed = false;
+
+	constructor(texts: readonly string[], onTranslation: TranslationListener) {
+		this.parser.onValue = ({ key, value }) => {
+			const index = Number(key) - 1;
+			const source = texts[index];
+			if (typeof value !== 'string' || source === undefined) return;
+			const translation = value.trim();
+			if (translation && !isRunaway(translation, source)) onTranslation(index, translation);
+		};
+		this.parser.onError = () => {
+			this.failed = true;
+		};
+	}
+
+	write(delta: string): void {
+		if (this.failed || this.parser.isEnded) return;
+		let json = delta;
+		if (!this.inJson) {
+			this.head += delta;
+			json = this.head.replace(LEADING_REASONING, '').trimStart();
+			if (!json.startsWith('{')) return;
+			this.inJson = true;
+		}
+		this.parser.write(json);
+	}
 }
 
 /** Parses the model's answer to `texts`; every text must come back exactly once. */
@@ -145,7 +188,7 @@ export function parsePageAnswer(
 		throw new TranslationFormatError(`The model left out text ${missing.join(', ')}`);
 	}
 	const runaway = translations.flatMap((text, index) =>
-		(text?.length ?? 0) > maxTranslationLength(texts[index] ?? '') ? [index + 1] : []
+		isRunaway(text ?? '', texts[index] ?? '') ? [index + 1] : []
 	);
 	if (runaway.length > 0) {
 		throw new TranslationFormatError(`The translation of text ${runaway.join(', ')} ran away`);

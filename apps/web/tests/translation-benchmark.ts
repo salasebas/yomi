@@ -114,6 +114,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 			const context = index === 0 ? `cold-${series}` : series;
 			const pageUrl = new URL(`/benchmark/${runId}/${context}/1`, location.href);
 			const start = performance.now();
+			let firstBubbleMs: number | undefined;
 			const result = await runner.run(
 				{
 					imageUrl: imageUrl.href,
@@ -123,7 +124,9 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 					localModel: model.id,
 					force: true
 				},
-				() => {}
+				(report) => {
+					if (report.kind === 'bubble') firstBubbleMs ??= milliseconds(performance.now() - start);
+				}
 			);
 			const totalMs = milliseconds(performance.now() - start);
 			if (result.fromCache || result.page.regions.length === 0)
@@ -140,6 +143,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 				modelState,
 				bubbles: result.page.regions.length,
 				totalMs,
+				firstBubbleMs,
 				stageMs,
 				ocrSha256: await fingerprint(
 					result.page.regions.map(({ translation: _translation, ...region }) => region)

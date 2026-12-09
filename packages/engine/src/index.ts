@@ -23,6 +23,7 @@ export {
 	type PipelineListener,
 	type PipelineStage,
 	type ReadPage,
+	type TranslatedBubble,
 	type TranslatedPage
 } from './pipeline';
 export { drawLayout, layoutPage } from './rendering/draw';
@@ -70,7 +71,7 @@ export {
 	type LocalModel,
 	type LocalModelReply
 } from './translation/local-llm';
-export { TranslationFormatError } from './translation/page-prompt';
+export { TranslationFormatError, type TranslationListener } from './translation/page-prompt';
 export { MODEL_LIBRARY_DIR } from './translation/model-libraries';
 export {
 	contextFor,

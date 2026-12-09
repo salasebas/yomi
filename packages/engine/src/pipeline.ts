@@ -13,6 +13,7 @@ import {
 	type ModelDefinition,
 	type ProgressListener
 } from './storage/model-store';
+import type { TranslationListener } from './translation/page-prompt';
 
 export type PageRegion = TextRegion & { readonly source: string; readonly translation: string };
 
@@ -34,8 +35,22 @@ export type PipelineEvent =
 
 export type PipelineListener = (event: PipelineEvent) => void;
 
-/** Translates the texts of one page, in reading order, returning one translation per text. */
-export type PageTranslate = (texts: readonly string[]) => Promise<readonly string[]>;
+/**
+ * Translates the texts of one page, in reading order, returning one translation per text. A
+ * translator that writes the texts one after another reports each to `onTranslation` as it goes.
+ */
+export type PageTranslate = (
+	texts: readonly string[],
+	onTranslation: TranslationListener
+) => Promise<readonly string[]>;
+
+/** A region whose translation is known and whose source text is removed, ready to draw. */
+export interface TranslatedBubble {
+	/** The region's place in reading order. */
+	readonly index: number;
+	readonly region: PageRegion;
+	readonly patches: readonly Patch[];
+}
 
 /** Loads each model the first time a stage needs it and keeps it for the next pages. */
 export class PipelineModels {
@@ -156,42 +171,83 @@ export async function readPage(
 	return { width: image.width, height: image.height, regions: read };
 }
 
-/** Step 5: removes the source text of every region. */
+/**
+ * Step 5: removes the source text of every region, in reading order. `onRegion` gets the patches
+ * of each region as soon as its text is removed.
+ */
 export async function cleanPage(input: {
 	image: PixelSource;
 	regions: readonly TextRegion[];
 	models: PipelineModels;
 	onEvent: PipelineListener;
+	onRegion?: (index: number, patches: readonly Patch[]) => void;
 }): Promise<Patch[]> {
-	const { image, regions, models, onEvent } = input;
+	const { image, regions, models, onEvent, onRegion } = input;
 	return timed('clean', async () => {
-		const boxes = regions.flatMap((region) => region.texts);
-		if (boxes.length === 0) return [];
+		if (regions.every((region) => region.texts.length === 0)) return [];
 		const pixels = readPixels(image, { x1: 0, y1: 0, x2: image.width, y2: image.height });
 		const inpainter = () => models.getInpainter(onEvent);
 		const text = await (await models.getTextSegmenter(onEvent)).segment(image);
 		const patches: Patch[] = [];
-		for (const box of boxes) patches.push(await removeLetters(pixels, box, text, inpainter));
+		for (const [index, region] of regions.entries()) {
+			const cleaned: Patch[] = [];
+			for (const box of region.texts)
+				cleaned.push(await removeLetters(pixels, box, text, inpainter));
+			onRegion?.(index, cleaned);
+			patches.push(...cleaned);
+		}
 		return patches;
 	});
 }
 
-/** Steps 1 to 5 for one image. Translation and text removal run in parallel. */
+/**
+ * Steps 1 to 5 for one image. Translation and text removal run in parallel, and `onBubble` gets
+ * each region as soon as both are done for it, before the rest of the page. A translator that
+ * retries reports a region again.
+ */
 export async function translateImage(input: {
 	image: PixelSource;
 	models: PipelineModels;
 	translate: PageTranslate;
 	onEvent: PipelineListener;
+	onBubble: (bubble: TranslatedBubble) => void;
 }): Promise<{ page: TranslatedPage; patches: Patch[] }> {
-	const { image, models, onEvent } = input;
+	const { image, models, onEvent, onBubble } = input;
 	await models.startPageDownloads();
 	const read = await readPage(image, models, onEvent);
 	onEvent({ kind: 'stage', stage: 'translate' });
+	const translated = new Map<number, string>();
+	const cleaned = new Map<number, readonly Patch[]>();
+	const reportBubble = (index: number) => {
+		const region = read.regions[index];
+		const translation = translated.get(index);
+		const patches = cleaned.get(index);
+		if (region && translation !== undefined && patches) {
+			onBubble({ index, region: { ...region, translation }, patches });
+		}
+	};
 	const [translations, patches] = await Promise.all([
 		read.regions.length > 0
-			? timed('translate', () => input.translate(read.regions.map((region) => region.source)))
+			? timed('translate', () =>
+					input.translate(
+						read.regions.map((region) => region.source),
+						(index, translation) => {
+							translated.set(index, translation);
+							reportBubble(index);
+						}
+					)
+				)
 			: Promise.resolve([]),
-		cleanPage({ image, regions: read.regions, models, onEvent })
+		cleanPage({
+			image,
+			regions: read.regions,
+			models,
+			onEvent,
+			onRegion: (index, regionPatches) => {
+				cleaned.set(index, regionPatches);
+				reportBubble(index);
+			}
+		})
 	]);
 	if (translations.length !== read.regions.length) {
 		throw new Error(

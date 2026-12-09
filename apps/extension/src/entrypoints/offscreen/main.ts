@@ -60,11 +60,7 @@ function servePage(port: Port): void {
 		jobs.set(jobId, controller);
 		channel.send({ kind: 'progress', jobId, progress: { kind: 'queued' } });
 		runner
-			.run(
-				job,
-				(progress) => channel.send({ kind: 'progress', jobId, progress }),
-				controller.signal
-			)
+			.run(job, (report) => channel.send({ ...report, jobId }), controller.signal)
 			.then(
 				(result) => channel.send({ kind: 'done', jobId, result }),
 				(error: unknown) => {

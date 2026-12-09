@@ -10,9 +10,11 @@ import qwen3_4b from './local-models/Qwen3-4B-q4f16_1-MLC.json';
 import { QWEN3_4B_LIBRARY, type ModelLibrary } from './model-libraries';
 import {
 	buildPagePrompt,
+	PageAnswerStream,
 	parsePageAnswer,
 	TranslationFormatError,
-	type PageAnswer
+	type PageAnswer,
+	type TranslationListener
 } from './page-prompt';
 import { needsRefresh, type SeriesContext } from './series';
 
@@ -80,7 +82,7 @@ export interface LocalModelReply {
 	readonly ms: number;
 	readonly finishReason: ChatCompletionFinishReason | undefined;
 	readonly usage: CompletionUsage | undefined;
-	readonly answer: string | null | undefined;
+	readonly answer: string;
 }
 
 export type ReplyListener = (reply: LocalModelReply) => void;
@@ -119,17 +121,23 @@ export class LocalTranslator {
 		return new LocalTranslator(model, engine, onReply);
 	}
 
+	/**
+	 * Translates the texts of one page in one request. `onTranslation` gets each translation as
+	 * soon as the model has written it; when the answer fails its check, the retry reports every
+	 * text again.
+	 */
 	async translatePage(input: {
 		texts: readonly string[];
 		target: TargetLanguage;
 		context: SeriesContext;
+		onTranslation: TranslationListener;
 	}): Promise<PageAnswer> {
 		const refresh = needsRefresh(input.context);
 		const prompt = buildPagePrompt({ ...input, refresh });
 		let lastError: unknown;
 		for (let attempt = 0; attempt < 2; attempt++) {
 			const start = performance.now();
-			const reply = await this.engine.chat.completions.create({
+			const chunks = await this.engine.chat.completions.create({
 				messages: [
 					{ role: 'system', content: prompt.system },
 					{ role: 'user', content: prompt.user }
@@ -137,25 +145,32 @@ export class LocalTranslator {
 				temperature: 0.3,
 				max_tokens: prompt.maxTokens,
 				response_format: { type: 'json_object', schema: prompt.schema },
-				extra_body: { enable_thinking: false }
+				extra_body: { enable_thinking: false },
+				stream: true,
+				stream_options: { include_usage: true }
 			});
-			const choice = reply.choices[0];
-			this.onReply?.({
-				attempt,
-				ms: performance.now() - start,
-				finishReason: choice?.finish_reason,
-				usage: reply.usage,
-				answer: choice?.message.content
-			});
+			const stream = new PageAnswerStream(input.texts, input.onTranslation);
+			let answer = '';
+			let finishReason: ChatCompletionFinishReason | undefined;
+			let usage: CompletionUsage | undefined;
+			for await (const chunk of chunks) {
+				const choice = chunk.choices[0];
+				const delta = choice?.delta.content ?? '';
+				answer += delta;
+				stream.write(delta);
+				finishReason = choice?.finish_reason ?? finishReason;
+				usage = chunk.usage ?? usage;
+			}
+			this.onReply?.({ attempt, ms: performance.now() - start, finishReason, usage, answer });
 			try {
-				return parsePageAnswer(choice?.message.content ?? '', input.texts, refresh);
+				return parsePageAnswer(answer, input.texts, refresh);
 			} catch (error) {
 				if (!(error instanceof TranslationFormatError)) throw error;
 				console.warn('Yomi: unexpected answer from the local model', {
 					attempt,
-					finishReason: choice?.finish_reason,
-					usage: reply.usage,
-					answer: choice?.message.content
+					finishReason,
+					usage,
+					answer
 				});
 				lastError = error;
 			}
