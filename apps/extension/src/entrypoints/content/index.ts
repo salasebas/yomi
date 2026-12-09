@@ -13,9 +13,10 @@ export default defineContentScript({
 		const ui = await createShadowRootUi(ctx, {
 			name: 'yomi-reader',
 			position: 'overlay',
-			// WXT's `zIndex` option sets inline styles on the host, which its own
-			// `:host { all: initial !important }` reset overrides.
-			css: ':host { position: relative !important; z-index: 2147483647 !important; }',
+			// WXT positions the host with inline styles, which its own `:host { all: initial !important }`
+			// reset overrides. Left inline, the host would follow the page's `text-align`, and every frame
+			// is placed in document coordinates, so the host sits at the document's origin.
+			css: ':host { position: absolute !important; top: 0 !important; left: 0 !important; z-index: 2147483647 !important; }',
 			anchor: 'html',
 			append: 'first',
 			onMount(container) {
