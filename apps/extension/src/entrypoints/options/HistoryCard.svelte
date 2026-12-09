@@ -45,9 +45,10 @@
 <Card.Root>
 	<Card.Header>
 		<Card.Title>History</Card.Title>
-		<Card.Description
-			>The pages you translated, newest first. They stay in this browser.</Card.Description
-		>
+		<Card.Description>
+			The pages you translated, newest first. They stay in this browser, and pages in incognito
+			windows are not saved.
+		</Card.Description>
 	</Card.Header>
 	<Card.Content>
 		<div class="flex flex-col gap-6">
@@ -59,8 +60,8 @@
 					bind:value={() => lifetime, setLifetime}
 				/>
 				<Field.Description>
-					Older translations are deleted the next time Yomi translates an image or you open this
-					page.
+					Older translations are deleted when you pick a shorter time, and again each time Yomi
+					translates an image or you open this page.
 				</Field.Description>
 			</Field.Field>
 

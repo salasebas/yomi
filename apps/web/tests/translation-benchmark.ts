@@ -128,7 +128,8 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 				},
 				(report) => {
 					if (report.kind === 'bubble') firstBubbleMs ??= milliseconds(performance.now() - start);
-				}
+				},
+				{ incognito: false }
 			);
 			const totalMs = milliseconds(performance.now() - start);
 			if (result.fromCache || result.page.regions.length === 0)
