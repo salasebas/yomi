@@ -42,7 +42,7 @@ export class PipelineModels {
 	private ocr?: Promise<MangaOcr>;
 	private inpainter?: Promise<Inpainter>;
 	private textSegmenter?: Promise<TextSegmenter>;
-	private pageDownloads?: Promise<void>;
+	private pageDownloadsStarted?: Promise<void>;
 	private pageDownload?: JointDownload;
 
 	/**
@@ -53,7 +53,7 @@ export class PipelineModels {
 	 * it fails again.
 	 */
 	startPageDownloads(): Promise<void> {
-		this.pageDownloads ??= detectExecutionProvider()
+		this.pageDownloadsStarted ??= detectExecutionProvider()
 			.then((provider) => JointDownload.start(pageModels(provider)))
 			.then((download) => {
 				this.pageDownload = download;
@@ -63,14 +63,14 @@ export class PipelineModels {
 					},
 					() => {
 						this.pageDownload = undefined;
-						this.pageDownloads = undefined;
+						this.pageDownloadsStarted = undefined;
 					}
 				);
 			})
 			.catch(() => {
-				this.pageDownloads = undefined;
+				this.pageDownloadsStarted = undefined;
 			});
-		return this.pageDownloads;
+		return this.pageDownloadsStarted;
 	}
 
 	private reportDownload(model: ModelDefinition, onEvent: PipelineListener): ProgressListener {
