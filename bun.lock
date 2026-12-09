@@ -19,7 +19,7 @@
     },
     "apps/extension": {
       "name": "@yomi/extension",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "dependencies": {
         "@lucide/svelte": "^1.87.0",
         "@yomi/engine": "workspace:*",

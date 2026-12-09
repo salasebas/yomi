@@ -10,6 +10,26 @@ export const MODELS_PORT = 'yomi:models';
 export const EnsureOffscreen = z.object({ type: z.literal('ensure-offscreen') });
 export const OpenSettings = z.object({ type: z.literal('open-settings') });
 
+/** The right-click menu's items on an image. */
+export const ImageMenuItem = z.enum(['translate', 'toggle-original']);
+export type ImageMenuItem = z.infer<typeof ImageMenuItem>;
+
+/** From the service worker to the tab: the user picked an item on the image they right-clicked. */
+export const ImageMenuClick = z.object({
+	type: z.literal('image-menu-click'),
+	item: ImageMenuItem
+});
+export type ImageMenuClick = z.infer<typeof ImageMenuClick>;
+
+/** From a tab to the service worker: what the image under the pointer offers, so the menu reads right. */
+export const ImageMenuState = z.object({
+	type: z.literal('image-menu-state'),
+	working: z.boolean(),
+	translated: z.boolean(),
+	showsOriginal: z.boolean()
+});
+export type ImageMenuState = z.infer<typeof ImageMenuState>;
+
 export const PageRequest = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('translate'), jobId: z.string(), job: TranslateJob }),
 	z.object({ kind: z.literal('cancel'), jobId: z.string() })

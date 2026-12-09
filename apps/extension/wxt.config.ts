@@ -22,7 +22,7 @@ export default defineConfig({
 		...(command === 'serve' && { key: devKey }),
 		name: 'Yomi — Manga Translator',
 		description: 'Translate Japanese manga in place on any site. Images never leave your device.',
-		permissions: ['storage', 'offscreen', 'unlimitedStorage'],
+		permissions: ['storage', 'offscreen', 'unlimitedStorage', 'contextMenus'],
 		host_permissions: ['<all_urls>'],
 		content_security_policy: {
 			extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"

@@ -1,4 +1,11 @@
-import { EnsureOffscreen, OpenSettings } from '@/lib/messages';
+import {
+	EnsureOffscreen,
+	ImageMenuItem,
+	ImageMenuState,
+	OpenSettings,
+	type ImageMenuClick
+} from '@/lib/messages';
+import { loadSettings, watchSettings } from '@/lib/settings';
 
 let creating: Promise<void> | undefined;
 
@@ -17,14 +24,73 @@ async function ensureOffscreenDocument(): Promise<void> {
 	await creating;
 }
 
+function createImageMenu(): void {
+	browser.contextMenus.create({
+		id: 'translate' satisfies ImageMenuItem,
+		title: 'Translate image',
+		contexts: ['image']
+	});
+	browser.contextMenus.create({
+		id: 'toggle-original' satisfies ImageMenuItem,
+		title: 'Show original',
+		contexts: ['image'],
+		visible: false
+	});
+}
+
+/** Shows the menu while Yomi is enabled; a tab reveals the original toggle once its image is translated. */
+async function showImageMenu(enabled: boolean): Promise<void> {
+	await Promise.all([
+		browser.contextMenus.update('translate' satisfies ImageMenuItem, { visible: enabled }),
+		browser.contextMenus.update('toggle-original' satisfies ImageMenuItem, { visible: false })
+	]);
+}
+
+async function updateImageMenu({ working, translated, showsOriginal }: ImageMenuState) {
+	await Promise.all([
+		browser.contextMenus.update('translate' satisfies ImageMenuItem, {
+			title: translated ? 'Translate again' : 'Translate image',
+			enabled: !working
+		}),
+		browser.contextMenus.update('toggle-original' satisfies ImageMenuItem, {
+			title: showsOriginal ? 'Show translation' : 'Show original',
+			visible: translated
+		})
+	]);
+}
+
 export default defineBackground(() => {
 	browser.runtime.onInstalled.addListener(({ reason }) => {
+		createImageMenu();
+		void loadSettings().then((settings) => showImageMenu(settings.enabled));
 		if (reason === 'install') void browser.runtime.openOptionsPage();
+	});
+
+	let enabled: boolean | undefined;
+	watchSettings((settings) => {
+		if (settings.enabled === enabled) return;
+		enabled = settings.enabled;
+		void showImageMenu(enabled);
+	});
+
+	browser.contextMenus.onClicked.addListener((info, tab) => {
+		const item = ImageMenuItem.safeParse(info.menuItemId);
+		if (!item.success || tab?.id === undefined) return;
+		void browser.tabs.sendMessage(
+			tab.id,
+			{ type: 'image-menu-click', item: item.data } satisfies ImageMenuClick,
+			{ frameId: info.frameId }
+		);
 	});
 
 	browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 		if (OpenSettings.safeParse(message).success) {
 			void browser.runtime.openOptionsPage();
+			return;
+		}
+		const menuState = ImageMenuState.safeParse(message);
+		if (menuState.success) {
+			void updateImageMenu(menuState.data);
 			return;
 		}
 		if (!EnsureOffscreen.safeParse(message).success) return;

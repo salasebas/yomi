@@ -5,12 +5,18 @@ import type { JobError, JobProgress } from './job';
 const MIN_NATURAL_SIDE = 300;
 const MIN_DISPLAYED_SIDE = 200;
 
-/** Where the image content is drawn, in document coordinates. */
-export interface Placement {
+/** A rectangle in document coordinates. */
+export interface Rect {
 	readonly left: number;
 	readonly top: number;
 	readonly width: number;
 	readonly height: number;
+}
+
+/** Where the image's pixels are drawn, and the part of them the page does not clip away. */
+export interface Placement {
+	readonly content: Rect;
+	readonly visible: Rect;
 }
 
 export interface DecodedPatch {
@@ -41,44 +47,153 @@ export function imageUrl(image: HTMLImageElement): string {
 	return image.currentSrc || image.src;
 }
 
-/** The rectangle the image's pixels fill, honoring `object-fit: contain` letterboxing. */
+function sourceOf(image: HTMLImageElement): string {
+	return `${image.src} ${image.srcset}`;
+}
+
 export function placementOf(image: HTMLImageElement): Placement {
-	const rect = image.getBoundingClientRect();
-	let { width, height } = rect;
-	let left = rect.left + window.scrollX;
-	let top = rect.top + window.scrollY;
-	if (getComputedStyle(image).objectFit === 'contain' && image.naturalWidth > 0) {
-		const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
-		left += (width - image.naturalWidth * scale) / 2;
-		top += (height - image.naturalHeight * scale) / 2;
-		width = image.naturalWidth * scale;
-		height = image.naturalHeight * scale;
+	const box = documentRect(image.getBoundingClientRect());
+	const content = contentRect(image, box);
+	return { content, visible: clipByAncestors(image, intersect(content, box)) };
+}
+
+function documentRect(rect: Rect): Rect {
+	return {
+		left: rect.left + window.scrollX,
+		top: rect.top + window.scrollY,
+		width: rect.width,
+		height: rect.height
+	};
+}
+
+/** The rectangle the image's pixels fill inside `box`, honoring `object-fit` and `object-position`. */
+function contentRect(image: HTMLImageElement, box: Rect): Rect {
+	const style = getComputedStyle(image);
+	const { naturalWidth, naturalHeight } = image;
+	if (style.objectFit === 'fill' || naturalWidth === 0 || naturalHeight === 0) return box;
+	const scale = objectFitScale(
+		style.objectFit,
+		box.width / naturalWidth,
+		box.height / naturalHeight
+	);
+	const width = naturalWidth * scale;
+	const height = naturalHeight * scale;
+	const [x = '50%', y = '50%'] = style.objectPosition.split(' ');
+	return {
+		left: box.left + positionOffset(x, box.width - width),
+		top: box.top + positionOffset(y, box.height - height),
+		width,
+		height
+	};
+}
+
+function objectFitScale(objectFit: string, scaleX: number, scaleY: number): number {
+	switch (objectFit) {
+		case 'contain':
+			return Math.min(scaleX, scaleY);
+		case 'cover':
+			return Math.max(scaleX, scaleY);
+		case 'none':
+			return 1;
+		case 'scale-down':
+			return Math.min(1, scaleX, scaleY);
+		default:
+			throw new Error(`Unknown object-fit: ${objectFit}`);
 	}
-	return { left, top, width, height };
+}
+
+/** Resolves one axis of a computed `object-position`; edge offsets and `calc()` count as centered. */
+function positionOffset(value: string, free: number): number {
+	const match = /^(-?[\d.]+)(px|%)$/.exec(value);
+	if (!match) return free / 2;
+	const amount = Number(match[1]);
+	return match[2] === '%' ? (free * amount) / 100 : amount;
+}
+
+/** Shrinks `rect` to the padding boxes of the ancestors whose `overflow` clips it. */
+function clipByAncestors(image: HTMLImageElement, rect: Rect): Rect {
+	let clipped = rect;
+	for (
+		let element = image.parentElement;
+		element && element !== document.body && element !== document.documentElement;
+		element = element.parentElement
+	) {
+		const style = getComputedStyle(element);
+		const clipsX = style.overflowX !== 'visible';
+		const clipsY = style.overflowY !== 'visible';
+		if (!clipsX && !clipsY) continue;
+		const padding = paddingBox(element);
+		clipped = intersect(clipped, {
+			left: clipsX ? padding.left : clipped.left,
+			top: clipsY ? padding.top : clipped.top,
+			width: clipsX ? padding.width : clipped.width,
+			height: clipsY ? padding.height : clipped.height
+		});
+	}
+	return clipped;
+}
+
+function paddingBox(element: HTMLElement): Rect {
+	const rect = element.getBoundingClientRect();
+	const scaleX = element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1;
+	const scaleY = element.offsetHeight > 0 ? rect.height / element.offsetHeight : 1;
+	return documentRect({
+		left: rect.left + element.clientLeft * scaleX,
+		top: rect.top + element.clientTop * scaleY,
+		width: element.clientWidth * scaleX,
+		height: element.clientHeight * scaleY
+	});
+}
+
+function intersect(a: Rect, b: Rect): Rect {
+	const left = Math.max(a.left, b.left);
+	const top = Math.max(a.top, b.top);
+	const right = Math.min(a.left + a.width, b.left + b.width);
+	const bottom = Math.min(a.top + a.height, b.top + b.height);
+	return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+}
+
+function sameRect(a: Rect, b: Rect): boolean {
+	return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
 }
 
 function samePlacement(a: Placement, b: Placement): boolean {
-	return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+	return sameRect(a.content, b.content) && sameRect(a.visible, b.visible);
 }
 
 /** One `<img>` of the page that Yomi has translated, is translating, or is hovered. */
 export class PageImage {
 	readonly url: string;
-	placement = $state<Placement>({ left: 0, top: 0, width: 0, height: 0 });
+	placement = $state<Placement>({
+		content: { left: 0, top: 0, width: 0, height: 0 },
+		visible: { left: 0, top: 0, width: 0, height: 0 }
+	});
 	status = $state<ImageStatus>({ kind: 'idle' });
 	showOriginal = $state(false);
 
+	private readonly source: string;
+
 	constructor(readonly element: HTMLImageElement) {
 		this.url = imageUrl(element);
+		this.source = sourceOf(element);
 		this.measure();
 	}
 
+	/** The element left the page, or shows another picture. `currentSrc` only changes once the new picture loads, so the `src` and `srcset` attributes are compared too. */
+	get isStale(): boolean {
+		return (
+			!this.element.isConnected ||
+			sourceOf(this.element) !== this.source ||
+			imageUrl(this.element) !== this.url
+		);
+	}
 	measure(): void {
 		const next = placementOf(this.element);
 		if (!samePlacement(next, this.placement)) this.placement = next;
 	}
 
 	get isVisible(): boolean {
-		return this.element.isConnected && this.placement.width > 0 && this.placement.height > 0;
+		const { visible } = this.placement;
+		return this.element.isConnected && visible.width > 0 && visible.height > 0;
 	}
 }
