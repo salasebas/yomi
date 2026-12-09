@@ -164,6 +164,7 @@ test('the buttons over an image narrower than 400 pixels show only their icons',
 			element.style.maxWidth = 'none';
 		}, width);
 		await image.hover();
+		await expect(translate).toBeVisible();
 		await expect
 			.poll(async () => {
 				const box = await translate.boundingBox();
@@ -171,4 +172,26 @@ test('the buttons over an image narrower than 400 pixels show only their icons',
 			})
 			.toBe(iconOnly);
 	}
+});
+
+test('a click inside the buttons over an image stays off the page', async ({ context }) => {
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await image.evaluate((element) =>
+		element.addEventListener('click', () => element.setAttribute('data-clicked', ''))
+	);
+	const reader = page.locator('yomi-reader');
+	await image.hover();
+	await reader.getByRole('button', { name: 'Translate', exact: true }).click();
+	const tryAgain = reader.getByRole('button', { name: 'Try again' });
+	await expect(tryAgain).toBeVisible();
+
+	const alert = await reader.getByRole('alert').boundingBox();
+	const buttons = await tryAgain.boundingBox();
+	if (!alert || !buttons) throw new Error('The error and its buttons have no box');
+	const gap = (alert.y + alert.height + buttons.y) / 2;
+	await page.mouse.click(buttons.x + buttons.width / 2, gap);
+	await expect(image).not.toHaveAttribute('data-clicked');
 });

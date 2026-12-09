@@ -65,79 +65,79 @@
 	{/if}
 
 	{#if showsToolbar}
-		<div
-			class="pointer-events-none absolute inset-x-2 inset-bs-2 ms-auto flex max-w-80 flex-col items-end gap-2 drop-shadow-md *:pointer-events-auto"
-		>
-			{#if image.status.kind === 'idle'}
-				<Button
-					{size}
-					title={iconOnly ? 'Translate' : undefined}
-					onclick={() => reader.translate(image)}
-				>
-					<LanguagesIcon />
-					<span class={label}>Translate</span>
-				</Button>
-			{:else if image.status.kind === 'working'}
-				<Button size="sm" variant="secondary" disabled>
-					<Spinner />
-					<span class="tabular-nums">{progressLabel(image.status.progress)}</span>
-				</Button>
-			{:else if image.status.kind === 'done'}
-				{@const toggle = image.showOriginal ? 'Translation' : 'Original'}
-				<div class="flex gap-1">
+		<div class="pointer-events-none absolute inset-x-2 inset-bs-2 flex justify-end">
+			<div class="pointer-events-auto flex max-w-80 flex-col items-end gap-2 drop-shadow-md">
+				{#if image.status.kind === 'idle'}
 					<Button
 						{size}
-						variant="secondary"
-						title={iconOnly ? toggle : undefined}
-						aria-pressed={image.showOriginal}
-						onclick={() => (image.showOriginal = !image.showOriginal)}
+						title={iconOnly ? 'Translate' : undefined}
+						onclick={() => reader.translate(image)}
 					>
-						{#if image.showOriginal}
-							<EyeIcon />
-						{:else}
-							<EyeOffIcon />
-						{/if}
-						<span class={label}>{toggle}</span>
+						<LanguagesIcon />
+						<span class={label}>Translate</span>
 					</Button>
-					<Button
-						size="icon-sm"
-						variant="secondary"
-						aria-label="Translate again"
-						title="Translate again"
-						onclick={() => reader.translate(image, true)}
-					>
-						<RotateCwIcon />
+				{:else if image.status.kind === 'working'}
+					<Button size="sm" variant="secondary" disabled>
+						<Spinner />
+						<span class="tabular-nums">{progressLabel(image.status.progress)}</span>
 					</Button>
-				</div>
-			{:else}
-				<Alert.Root variant="destructive">
-					<CircleAlertIcon />
-					<Alert.Title>Could not translate</Alert.Title>
-					<Alert.Description>{image.status.error.message}</Alert.Description>
-				</Alert.Root>
-				<div class="flex gap-1">
-					{#if isFixedInSettings(image.status.error.code)}
+				{:else if image.status.kind === 'done'}
+					{@const toggle = image.showOriginal ? 'Translation' : 'Original'}
+					<div class="flex gap-1">
 						<Button
 							{size}
 							variant="secondary"
-							title={iconOnly ? 'Settings' : undefined}
-							onclick={() => reader.openSettings()}
+							title={iconOnly ? toggle : undefined}
+							aria-pressed={image.showOriginal}
+							onclick={() => (image.showOriginal = !image.showOriginal)}
 						>
-							<SettingsIcon />
-							<span class={label}>Settings</span>
+							{#if image.showOriginal}
+								<EyeIcon />
+							{:else}
+								<EyeOffIcon />
+							{/if}
+							<span class={label}>{toggle}</span>
 						</Button>
-					{/if}
-					<Button
-						{size}
-						variant="secondary"
-						title={iconOnly ? 'Try again' : undefined}
-						onclick={() => reader.translate(image)}
-					>
-						<RotateCwIcon />
-						<span class={label}>Try again</span>
-					</Button>
-				</div>
-			{/if}
+						<Button
+							size="icon-sm"
+							variant="secondary"
+							aria-label="Translate again"
+							title="Translate again"
+							onclick={() => reader.translate(image, true)}
+						>
+							<RotateCwIcon />
+						</Button>
+					</div>
+				{:else}
+					<Alert.Root variant="destructive">
+						<CircleAlertIcon />
+						<Alert.Title>Could not translate</Alert.Title>
+						<Alert.Description>{image.status.error.message}</Alert.Description>
+					</Alert.Root>
+					<div class="flex gap-1">
+						{#if isFixedInSettings(image.status.error.code)}
+							<Button
+								{size}
+								variant="secondary"
+								title={iconOnly ? 'Settings' : undefined}
+								onclick={() => reader.openSettings()}
+							>
+								<SettingsIcon />
+								<span class={label}>Settings</span>
+							</Button>
+						{/if}
+						<Button
+							{size}
+							variant="secondary"
+							title={iconOnly ? 'Try again' : undefined}
+							onclick={() => reader.translate(image)}
+						>
+							<RotateCwIcon />
+							<span class={label}>Try again</span>
+						</Button>
+					</div>
+				{/if}
+			</div>
 		</div>
 	{/if}
 </div>
