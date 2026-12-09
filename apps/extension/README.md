@@ -30,7 +30,7 @@ The popup's **Enable Yomi** switch pauses translation across all tabs. Turn it o
 
 ## Test the popup
 
-Start the web dev server on port 4321 and build the extension. From `apps/extension`, run these commands to check the global switch and the shared colors with an isolated browser profile.
+Start the web dev server on port 4321 and build the extension. From `apps/extension`, run these commands to check the global switch, the shared colors and the buttons over images with an isolated browser profile.
 
 ```sh
 bun run playwright install chromium

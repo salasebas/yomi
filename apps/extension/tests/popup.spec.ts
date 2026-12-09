@@ -124,13 +124,6 @@ test('Settings reveals the new theme when the popup changes mode', async ({
 });
 
 test('Settings turns off the buttons over images', async ({ context, extensionOrigin }) => {
-	const options = await context.newPage();
-	await options.goto(`${extensionOrigin}/options.html`);
-	const hoverButtons = options.getByRole('switch', { name: 'Show buttons on hover' });
-	await expect(hoverButtons).toBeChecked();
-	await hoverButtons.click();
-	await expect(hoverButtons).not.toBeChecked();
-
 	const page = await context.newPage();
 	await page.goto(playground);
 	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
@@ -138,6 +131,13 @@ test('Settings turns off the buttons over images', async ({ context, extensionOr
 	const translate = page
 		.locator('yomi-reader')
 		.getByRole('button', { name: 'Translate', exact: true });
+	await expect(translate).toBeVisible();
+
+	const options = await context.newPage();
+	await options.goto(`${extensionOrigin}/options.html`);
+	const hoverButtons = options.getByRole('switch', { name: 'Show buttons on hover' });
+	await expect(hoverButtons).toBeChecked();
+	await hoverButtons.click();
 	await expect(translate).toHaveCount(0);
 
 	await hoverButtons.click();
