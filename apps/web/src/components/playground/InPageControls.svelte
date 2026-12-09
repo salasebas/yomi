@@ -35,6 +35,7 @@
 	let translator = $state(initial.translator);
 	let textRemoval = $state(initial.textRemoval);
 	let autoTranslate = $state(initial.autoTranslate);
+	let hoverButtons = $state(initial.hoverButtons);
 	let session = $state.raw<InPageSession>();
 	let extensionActive = $state(false);
 	let webGpu = $state<boolean | undefined>();
@@ -45,7 +46,8 @@
 		translator,
 		localModel: localModel?.id ?? '',
 		textRemoval,
-		autoTranslate
+		autoTranslate,
+		hoverButtons
 	});
 
 	onMount(() => {
@@ -75,7 +77,7 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({ targetLanguage, translator, textRemoval, autoTranslate });
+		savePreferences({ targetLanguage, translator, textRemoval, autoTranslate, hoverButtons });
 	});
 
 	function setTarget(value: string): void {
@@ -190,6 +192,16 @@
 				<Field.Description>Each page translates when it enters the viewport.</Field.Description>
 			</Field.Content>
 			<Switch id="in-page-auto" bind:checked={autoTranslate} />
+		</Field.Field>
+
+		<Field.Field orientation="horizontal">
+			<Field.Content>
+				<Field.Label for="in-page-hover">Show buttons on hover</Field.Label>
+				<Field.Description
+					>Translate and Original over the page under the pointer.</Field.Description
+				>
+			</Field.Content>
+			<Switch id="in-page-hover" bind:checked={hoverButtons} />
 		</Field.Field>
 	</Field.Group>
 {/if}

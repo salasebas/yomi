@@ -122,3 +122,53 @@ test('Settings reveals the new theme when the popup changes mode', async ({
 	]);
 	await expect(optionsMode).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('Settings turns off the buttons over images', async ({ context, extensionOrigin }) => {
+	const options = await context.newPage();
+	await options.goto(`${extensionOrigin}/options.html`);
+	const hoverButtons = options.getByRole('switch', { name: 'Show buttons on hover' });
+	await expect(hoverButtons).toBeChecked();
+	await hoverButtons.click();
+	await expect(hoverButtons).not.toBeChecked();
+
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	await page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
+	const translate = page
+		.locator('yomi-reader')
+		.getByRole('button', { name: 'Translate', exact: true });
+	await expect(translate).toHaveCount(0);
+
+	await hoverButtons.click();
+	await expect(translate).toBeVisible();
+});
+
+test('the buttons over an image narrower than 400 pixels show only their icons', async ({
+	context
+}) => {
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	const translate = page
+		.locator('yomi-reader')
+		.getByRole('button', { name: 'Translate', exact: true });
+
+	for (const [width, iconOnly] of [
+		[399, true],
+		[400, false]
+	] as const) {
+		await image.evaluate((element, width) => {
+			element.style.width = `${width}px`;
+			element.style.maxWidth = 'none';
+		}, width);
+		await image.hover();
+		await expect
+			.poll(async () => {
+				const box = await translate.boundingBox();
+				return box !== null && box.width === box.height;
+			})
+			.toBe(iconOnly);
+	}
+});

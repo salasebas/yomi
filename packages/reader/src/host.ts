@@ -9,6 +9,8 @@ export interface ReaderSettings {
 	readonly textRemoval: TextRemoval;
 	/** Translate each manga image as it scrolls into view. */
 	readonly autoTranslate: boolean;
+	/** Show the buttons over an image while the pointer is on it. Progress and errors show either way. */
+	readonly hoverButtons: boolean;
 }
 
 /** What a reader needs from the app it runs in: somewhere to run jobs, and its settings. */
