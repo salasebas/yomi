@@ -47,6 +47,10 @@ export function imageUrl(image: HTMLImageElement): string {
 	return image.currentSrc || image.src;
 }
 
+function sourceOf(image: HTMLImageElement): string {
+	return `${image.src} ${image.srcset}`;
+}
+
 export function placementOf(image: HTMLImageElement): Placement {
 	const box = documentRect(image.getBoundingClientRect());
 	const content = contentRect(image, box);
@@ -167,11 +171,22 @@ export class PageImage {
 	status = $state<ImageStatus>({ kind: 'idle' });
 	showOriginal = $state(false);
 
+	private readonly source: string;
+
 	constructor(readonly element: HTMLImageElement) {
 		this.url = imageUrl(element);
+		this.source = sourceOf(element);
 		this.measure();
 	}
 
+	/** The element left the page, or shows another picture. `currentSrc` only changes once the new picture loads, so the `src` and `srcset` attributes are compared too. */
+	get isStale(): boolean {
+		return (
+			!this.element.isConnected ||
+			sourceOf(this.element) !== this.source ||
+			imageUrl(this.element) !== this.url
+		);
+	}
 	measure(): void {
 		const next = placementOf(this.element);
 		if (!samePlacement(next, this.placement)) this.placement = next;

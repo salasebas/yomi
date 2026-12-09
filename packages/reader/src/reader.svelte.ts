@@ -1,7 +1,7 @@
 import { base64ToBytes } from './base64';
 import type { ReaderHost, ReaderSettings } from './host';
 import type { EncodedPatch } from './job';
-import { imageUrl, isMangaPage, PageImage, type DecodedPatch } from './page-image.svelte';
+import { isMangaPage, PageImage, type DecodedPatch } from './page-image.svelte';
 
 /** Jobs a tab keeps in flight while translating a site automatically. */
 const AUTO_CONCURRENCY = 2;
@@ -54,6 +54,13 @@ export class Reader {
 		}
 	);
 	private readonly mutations = new MutationObserver(() => this.observeImages());
+	/** Hides a translation in the same task its image's `src` changes, before the new picture paints. */
+	private readonly sources = new MutationObserver((records) => {
+		const shown = this.shown;
+		if (records.some((record) => shown.some((image) => image.element === record.target))) {
+			this.measure();
+		}
+	});
 	private readonly onImageLoad = (event: Event) => {
 		if (event.target instanceof HTMLImageElement) this.pumpAutoTranslate();
 	};
@@ -106,9 +113,15 @@ export class Reader {
 		window.addEventListener('scroll', onScroll, { capture: true, passive: true });
 		window.addEventListener('resize', onScroll, { passive: true });
 		const interval = setInterval(() => this.measure(), 1000);
+		this.sources.observe(document.documentElement, {
+			subtree: true,
+			attributes: true,
+			attributeFilter: ['src', 'srcset']
+		});
 		if (this.autoTranslate) this.startAutoTranslate();
 		return () => {
 			this.running = false;
+			this.sources.disconnect();
 			window.removeEventListener('pointermove', onPointerMove);
 			document.documentElement.removeEventListener('pointerleave', onLeave);
 			window.removeEventListener('scroll', onScroll, { capture: true });
@@ -133,7 +146,7 @@ export class Reader {
 
 	private imageFor(element: HTMLImageElement): PageImage {
 		const known = this.known.get(element);
-		if (known && known.url === imageUrl(element)) return known;
+		if (known && !known.isStale) return known;
 		const image = new PageImage(element);
 		this.known.set(element, image);
 		return image;
@@ -151,9 +164,8 @@ export class Reader {
 	/** Follows layout changes, and forgets images that left the page or now show another URL. */
 	private measure(): void {
 		if (!this.running) return;
-		const stale = this.images.filter(
-			(image) => !image.element.isConnected || imageUrl(image.element) !== image.url
-		);
+		if (this.hovered?.isStale) this.hovered = undefined;
+		const stale = this.images.filter((image) => image.isStale);
 		if (stale.length > 0) {
 			for (const image of stale) {
 				if (image.status.kind === 'working') this.host.cancel(image.status.jobId);
