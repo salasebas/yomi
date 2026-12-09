@@ -7,7 +7,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 1. **Images never leave the device.** Detection, OCR, text removal and rendering always run locally.
 2. **No backend.** In version 1 the only network traffic is downloading model weights. The API key translator, when it arrives, sends bubble text, never images, and only to the provider the user configured.
 3. **Lightest method first.** A fill from the surrounding color before an inpainting model; Chrome's built-in translator before a downloaded LLM.
-4. **Download on demand.** A model downloads the first time a stage needs it; a local LLM, only when the user picks one.
+4. **Download on demand.** A translation starts downloading the models every page with text needs, all at once: the detector, manga-ocr and the text mask. MI-GAN downloads the first time a box needs it; a local LLM, only when the user picks one. See [Downloads of the first translation](#downloads-of-the-first-translation).
 5. **The engine is separate from the interface.** `packages/engine` knows nothing about the extension, so another shell can reuse it.
 
 ## User flow
@@ -324,6 +324,26 @@ Every cleaned and translated page was compared by eye, whole and zoomed into eac
 - The scan keeps one vertical dash of a letter, which the text mask did not mark. `ppc-literacy03` keeps one small stroke.
 - On noisy pages, such as the scan and the page at JPEG quality 12, the fill shows faint gray patches where the letters were. Standard leaves faint ghosts on the same pages.
 - The first version painted every letter in one flat color, which showed as blocks on Pepper&Carrot's painted sky and banner. The fill now spreads the band inward and smooths it, and the blocks are gone.
+
+#### Downloads of the first translation
+
+Each model used to download when its stage first ran, one file after another. The network then sat idle while the detector loaded and ran, and while manga-ocr loaded and read. Each run below opened the playground in a new Google Chrome 158 profile with WebGPU, on the Apple M5 Pro, and timed the press of **Translate** on Tojime 004 until the **Original** button appeared. A stand-in for Chrome's translator answered at once, so the time is the models' download and work. The fast connection is the direct one, where one file downloads at about 100 Mbit/s. The throttled one goes through a local proxy that limits all connections together to 20 Mbit/s and adds 40 ms to each connection's setup. Times are medians; "idle" is the time no model request was open.
+
+| Order                                                         | Fast runs |   Fast | Idle, fast | Throttled runs | Throttled |
+| ------------------------------------------------------------- | --------: | -----: | ---------: | -------------: | --------: |
+| Each model when its stage starts, one file at a time (before) |         4 | 13.2 s |      2.8 s |              2 |    69.8 s |
+| Each model when its stage starts, its files at once           |         4 | 12.4 s |      2.8 s |              2 |    69.0 s |
+| The next model as soon as the previous one has downloaded     |         4 | 11.7 s |      0.8 s |              2 |    68.5 s |
+| Every model a page needs at once, one file at a time          |         8 | 10.7 s |      1.5 s |              2 |    68.0 s |
+| Every model a page needs at once, its files at once           |         4 |  9.4 s |      0.7 s |              2 |    67.3 s |
+| The same, as shipped                                          |         4 |  9.7 s |      0.8 s |              2 |    66.8 s |
+
+Yomi now starts every model a page needs when the job starts, and downloads the files of each model at once: the first translation takes 9.7 s instead of 13.2 s on the fast connection, and 66.8 s instead of 69.8 s on the throttled one. Each stage joins its model's download, so the **Translate** button still shows the download the job waits on, and the options page lists every download that runs.
+
+- **Hugging Face.** Every file redirects to one CDN host, `us.aws.cdn.hf.co`. Through curl, three files over one HTTP/2 connection took 9.7 and 10.2 s at once, against 10.4 s one after another. In Chrome, the 163 MB took 8.8 s of network time with every file at once, against 10.7 s one after another. Hugging Face answered every request, with up to six at once.
+- **Throttled.** The link is the limit, so the gain is the idle time: 3 s of 70. The button shows the detector's download for longer, 23 s instead of about 6, because the detector shares the link with the other models.
+- **MI-GAN stays on demand.** The text mask needed it on 17 of the 46 Japanese playground pages, so downloading it at the start would add 28 MB to most first translations.
+- **Memory.** A file stays in memory until it is verified and stored. With every file at once, that is up to the whole 163 MB with WebGPU and 193 MB without, where one file at a time held at most 66 and 87 MB.
 
 #### What to optimize
 

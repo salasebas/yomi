@@ -4,9 +4,9 @@ import { readPixels, type PixelSource } from './image';
 import { Inpainter, removeLetters, type Patch } from './inpainting/remove';
 import { TextSegmenter } from './inpainting/text-segmenter';
 import { detectExecutionProvider } from './gpu';
-import { DETECTOR, INPAINTER, mangaOcr, TEXT_SEGMENTER } from './models';
+import { DETECTOR, INPAINTER, mangaOcr, pageModels, TEXT_SEGMENTER } from './models';
 import { MangaOcr } from './ocr/manga-ocr';
-import type { DownloadProgress, ModelDefinition } from './storage/model-store';
+import { downloadModel, type DownloadProgress, type ModelDefinition } from './storage/model-store';
 
 export type PageRegion = TextRegion & { readonly source: string; readonly translation: string };
 
@@ -33,6 +33,24 @@ export class PipelineModels {
 	private ocr?: Promise<MangaOcr>;
 	private inpainter?: Promise<Inpainter>;
 	private textSegmenter?: Promise<TextSegmenter>;
+	private pageDownloads?: Promise<void>;
+
+	/**
+	 * Starts downloading every model a page with text needs, all at once, so they arrive while the
+	 * detector loads and runs. Each stage joins its model's download when it loads the model, and
+	 * reports its progress from there. When a download fails here, the stage that needs the model
+	 * starts it again and reports the error if it fails again.
+	 */
+	startPageDownloads(): void {
+		this.pageDownloads ??= detectExecutionProvider()
+			.then((provider) => Promise.all(pageModels(provider).map((model) => downloadModel(model))))
+			.then(
+				() => undefined,
+				() => {
+					this.pageDownloads = undefined;
+				}
+			);
+	}
 
 	getDetector(onEvent: PipelineListener): Promise<Detector> {
 		this.detector ??= Detector.load(reportDownload(DETECTOR, onEvent));
@@ -138,6 +156,7 @@ export async function translateImage(input: {
 	onEvent: PipelineListener;
 }): Promise<{ page: TranslatedPage; patches: Patch[] }> {
 	const { image, models, onEvent } = input;
+	models.startPageDownloads();
 	const read = await readPage(image, models, onEvent);
 	onEvent({ kind: 'stage', stage: 'translate' });
 	const [translations, patches] = await Promise.all([

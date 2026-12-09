@@ -136,35 +136,40 @@ async function runDownload(model: ModelDefinition, signal?: AbortSignal): Promis
 	let loaded = await downloadedBytes(model);
 	const report = () => reportProgress(model.id, { loaded, total });
 	report();
-	for (const file of model.files) {
-		if (await isCached(file)) continue;
-		const fileStart = loaded;
-		try {
-			const data = await fetchVerified(
-				file,
-				(bytes) => {
-					loaded += bytes;
-					report();
-				},
-				signal
-			);
-			const cache = await caches.open(file.cache);
-			await cache.put(
-				file.url,
-				new Response(data, {
-					headers: { 'content-length': String(file.size) }
-				})
-			);
-		} catch (error) {
-			loaded = fileStart;
-			report();
-			throw error;
-		}
-	}
+	const results = await Promise.allSettled(
+		model.files.map(async (file) => {
+			if (await isCached(file)) return;
+			let fileLoaded = 0;
+			try {
+				const data = await fetchVerified(
+					file,
+					(bytes) => {
+						fileLoaded += bytes;
+						loaded += bytes;
+						report();
+					},
+					signal
+				);
+				const cache = await caches.open(file.cache);
+				await cache.put(
+					file.url,
+					new Response(data, {
+						headers: { 'content-length': String(file.size) }
+					})
+				);
+			} catch (error) {
+				loaded -= fileLoaded;
+				report();
+				throw error;
+			}
+		})
+	);
+	const failure = results.find((result) => result.status === 'rejected');
+	if (failure) throw failure.reason;
 }
 
 /**
- * Downloads every file of the model that is not cached yet, verifying each one.
+ * Downloads every file of the model that is not cached yet, all at once, verifying each one.
  * Concurrent calls for the same model share one download.
  */
 export async function downloadModel(
