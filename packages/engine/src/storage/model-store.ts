@@ -167,7 +167,7 @@ async function runDownload(model: ModelDefinition, signal?: AbortSignal): Promis
 	const waiting = [...model.files];
 	const failures: unknown[] = [];
 	const lane = async () => {
-		for (let file = waiting.shift(); file; file = waiting.shift()) {
+		for (let file = waiting.shift(); file && failures.length === 0; file = waiting.shift()) {
 			await downloadFile(file).catch((error: unknown) => failures.push(error));
 		}
 	};
@@ -177,8 +177,8 @@ async function runDownload(model: ModelDefinition, signal?: AbortSignal): Promis
 
 /**
  * Downloads every file of the model that is not cached yet, up to six at once, verifying each
- * one. A failed file fails the download after the other files are stored. Concurrent calls for
- * the same model share one download.
+ * one. After a file fails, no new file starts, and the download fails once the files in flight
+ * are stored. Concurrent calls for the same model share one download.
  */
 export async function downloadModel(
 	model: ModelDefinition,

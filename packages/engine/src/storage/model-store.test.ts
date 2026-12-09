@@ -90,3 +90,26 @@ test('a model fetches at most six files at once', async () => {
 	expect(mostOpen).toBe(6);
 	expect(stored.size).toBe(8);
 });
+
+test('a model starts no new file after one fails', async () => {
+	const files = await Promise.all(
+		Array.from({ length: 8 }, (_, index) => pinned(`shard-${index}`, new Uint8Array([index])))
+	);
+	const model = { id: 'llm', name: 'LLM', license: 'MIT', source: '', files };
+	const fetched: string[] = [];
+	const huggingFace = Object.assign(
+		async (input: RequestInfo | URL) => {
+			const url = String(input);
+			fetched.push(url);
+			if (url === files[0]?.url) return new Response(new Uint8Array([9]));
+			await Bun.sleep(5);
+			return new Response(new Uint8Array([files.findIndex((file) => file.url === url)]));
+		},
+		{ preconnect: fetch.preconnect }
+	);
+	spyOn(globalThis, 'fetch').mockImplementation(huggingFace);
+
+	await expect(downloadModel(model)).rejects.toThrow('failed verification');
+	expect(fetched).toHaveLength(6);
+	expect(stored.size).toBe(5);
+});

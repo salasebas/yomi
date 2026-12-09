@@ -336,9 +336,9 @@ Each model used to download when its stage first ran, one file after another. Th
 | The next model as soon as the previous one has downloaded     |         4 | 11.7 s |      0.8 s |              2 |    68.5 s |
 | Every model a page needs at once, one file at a time          |         8 | 10.7 s |      1.5 s |              2 |    68.0 s |
 | Every model a page needs at once, its files at once           |         4 |  9.4 s |      0.7 s |              2 |    67.3 s |
-| The same, as shipped                                          |         4 |  9.7 s |      0.8 s |              2 |    66.8 s |
+| The same, at most six files of a model at once (shipped)      |         4 |  9.9 s |      0.7 s |              2 |    66.7 s |
 
-Yomi now starts every model a page needs when the job starts, and downloads up to six files of each model at once: the first translation takes 9.7 s instead of 13.2 s on the fast connection, and 66.8 s instead of 69.8 s on the throttled one. Each stage joins its model's download, so the **Translate** button still shows the download the job waits on, and the options page lists every download that runs.
+Yomi now starts every model a page needs when the job starts, and downloads up to six files of each model at once: the first translation takes 9.9 s instead of 13.2 s on the fast connection, and 66.7 s instead of 69.8 s on the throttled one. Each stage joins its model's download, so the **Translate** button still shows the download the job waits on, and the options page lists every download that runs.
 
 - **Hugging Face.** Every file redirects to one CDN host, `us.aws.cdn.hf.co`. Through curl, three files over one HTTP/2 connection took 9.7 and 10.2 s at once, against 10.4 s one after another. In Chrome, the 163 MB took 8.8 s of network time with every file at once, against 10.7 s one after another. Hugging Face answered every request, with up to six at once.
 - **Throttled.** The link is the limit, so the gain is the idle time: 3 s of 70. The button shows the detector's download for longer, 23 s instead of about 6, because the detector shares the link with the other models.
