@@ -1,4 +1,5 @@
 import {
+	deleteUnlistedOnnxFiles,
 	downloadModel,
 	LOCAL_MODELS,
 	MODEL_LIBRARY_DIR,
@@ -23,6 +24,9 @@ import { ONNX_RUNTIME_MJS } from '@/lib/onnx-runtime-files';
 type Port = Browser.runtime.Port;
 
 useOnnxRuntimeFiles({ mjs: new URL(`/${ONNX_RUNTIME_MJS}`, location.origin).href, wasm: ortWasm });
+deleteUnlistedOnnxFiles().catch((error: unknown) =>
+	console.error('Yomi could not delete unlisted model files', { error })
+);
 
 const runner = new JobRunner({
 	modelLibraryUrl: (model) =>

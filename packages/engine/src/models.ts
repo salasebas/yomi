@@ -1,5 +1,5 @@
 import type { ExecutionProvider } from './gpu';
-import type { ModelDefinition, PinnedFile } from './storage/model-store';
+import { deleteUnlistedFiles, type ModelDefinition, type PinnedFile } from './storage/model-store';
 
 const ONNX_CACHE = 'yomi-models';
 
@@ -151,4 +151,10 @@ export function pageModels(provider: ExecutionProvider): ModelDefinition[] {
 /** Models a Japanese translation can need on a device, whatever the translator, in the order it uses them. */
 export function pipelineModels(provider: ExecutionProvider): ModelDefinition[] {
 	return [...pageModels(provider), INPAINTER];
+}
+
+/** Deletes the cached ONNX files that no model lists on any device, such as weights a newer version replaced. */
+export function deleteUnlistedOnnxFiles(): Promise<void> {
+	const models = [...pipelineModels('webgpu'), ...pipelineModels('wasm')];
+	return deleteUnlistedFiles(models.flatMap((model) => model.files));
 }
