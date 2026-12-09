@@ -6,7 +6,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 
 1. **Images never leave the device.** Detection, OCR, text removal and rendering always run locally.
 2. **No backend.** In version 1 the only network traffic is downloading model weights. The API key translator, when it arrives, sends bubble text, never images, and only to the provider the user configured.
-3. **Lightest method first.** A flat fill before an inpainting model; Chrome's built-in translator before a downloaded LLM.
+3. **Lightest method first.** A fill from the surrounding color before an inpainting model; Chrome's built-in translator before a downloaded LLM.
 4. **Download on demand.** A model downloads the first time a stage needs it; a local LLM, only when the user picks one.
 5. **The engine is separate from the interface.** `packages/engine` knows nothing about the extension, so another shell can reuse it.
 
@@ -308,9 +308,9 @@ Text mask removes the runs instead. Across the six passes of the translation ben
 
 The six passes took 16.7 s with standard and 12.4 s with text mask. On six more playground pages, with a cold pass on the first, `yomi:clean` fell from 7.2 to 2.9 s in total. Pepper&Carrot's page, with two text boxes over artwork, was the exception: 46 ms slower, the cost of the segmentation run.
 
-With WebGPU, the whole warm `yomi:clean` of Tojime 004, segmentation included, took 0.12 s. Without WebGPU, the text mask takes 0.69 s per page on 4 WASM threads, against about 0.86 s per MI-GAN crop, so it runs on WebGPU when available, like MI-GAN.
+With WebGPU, the whole warm `yomi:clean` of Tojime 004, segmentation included, took 0.12 s. Without WebGPU, the text mask takes 0.69 s per page on 4 WASM threads, so it runs on WebGPU when available, like MI-GAN.
 
-Text mask then became the only method, after both methods cleaned all 46 Japanese playground pages, 591 text boxes, in Google Chrome 159 on the Apple M5 Pro, cross-origin isolated with 4 WASM threads. Chrome's translator wrote Spanish over each cleaned page. Times are the sum of the warm `yomi:clean` of the 46 pages; each method ran on its own, except standard on WASM, which ran in one pass with an earlier text mask, one method after the other on each page.
+Text mask then became the only method, after both methods cleaned all 46 Japanese playground pages, 591 text boxes, in Google Chrome 158 on the Apple M5 Pro, cross-origin isolated with 4 WASM threads. Chrome's translator wrote Spanish over each cleaned page. Times are the sum of the warm `yomi:clean` of the 46 pages; each method ran on its own, except standard on WASM, which ran in one pass with an earlier text mask, one method after the other on each page.
 
 | Backend | Clean, standard | Clean, text mask | MI-GAN runs, standard | MI-GAN runs, text mask |
 | ------- | --------------: | ---------------: | --------------------: | ---------------------: |
@@ -327,7 +327,7 @@ Every cleaned and translated page was compared by eye, whole and zoomed into eac
 
 #### What to optimize
 
-- **Text removal.** The strip's segmentation and its remaining MI-GAN runs take most of `yomi:clean`. Without WebGPU, the segmentation takes most of the 51.6 s: about 0.7 s on every page, against about 18 s for all 40 MI-GAN runs. [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
+- **Text removal.** The strip's segmentation and its remaining MI-GAN runs take most of `yomi:clean`. Without WebGPU, the segmentation takes most of the 51.6 s: the 28 pages that needed no MI-GAN took 21.0 s, a median of 0.72 s each. [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
 - **manga-ocr.** Without WebGPU, the int8 encoder on WASM takes most of the 122 s that 46 pages need. With WebGPU, the encoder output reaches `cross_kv` through CPU memory, and keeping it on the GPU would save a copy per batch. [ONNX Runtime Web I/O binding](https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html#keep-tensor-data-on-gpu-io-binding)
 - **Qwen3 4B.** Measure each change with the [local translation benchmark](../apps/web/tests/README.md#measure-the-local-model), and check that names stay consistent and every translation maps to its source bubble. WebLLM 0.2.89 keeps its KV cache only when a request extends the previous conversation exactly. [WebLLM request preparation](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1630-L1657) · [WebLLM completion metrics](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1112-L1160)
 - **Page scheduling.** Measure click-to-overlay and time until the next page is ready. The reader already queues up to two images against a 50% vertical margin, and jobs wait in submission order. Give the visible job priority before trying a single slot that reads the next page during translation. Keep Qwen requests and series context writes in order. Compare the visible page's latency and peak WASM and GPU memory before keeping any overlap. [Chrome offscreen documents](https://developer.chrome.com/docs/extensions/reference/api/offscreen) · [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
