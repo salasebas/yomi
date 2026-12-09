@@ -127,4 +127,39 @@ describe('Inpainter', () => {
 		expect(runs[0]?.image.data[80 * 80 + 6 * 80 + 5]).toBeCloseTo((8 + 6) / 127.5 - 1, 5);
 		expect(Array.from(patch.pixels.data.slice(0, 4))).toEqual([32, 32, 128, 255]);
 	});
+
+	describe('on a crop of more than 512 × 512 pixels', () => {
+		const side = 1024;
+		const large: RgbaImage = {
+			width: side,
+			height: side,
+			data: new Uint8ClampedArray(side * side * 4).fill(200)
+		};
+		const box = { x1: 32, y1: 32, x2: 992, y2: 992 };
+		const maskWidth = 960;
+		const letterAt = (x: number, y: number): Mask => {
+			const data = new Uint8Array(maskWidth * maskWidth);
+			data[(y - box.y1) * maskWidth + x - box.x1] = 1;
+			return { box, data };
+		};
+
+		test('gives the model the crop scaled to 512 × 512, and maps the output back to the page', async () => {
+			const { runs, inpainter } = coordinateModel();
+			const patch = await inpainter.inpaint(large, letterAt(500, 400));
+			expect(runs[0]?.image.dims).toEqual([1, 3, 512, 512]);
+			const index = (400 - box.y1) * maskWidth + 500 - box.x1;
+			expect(Array.from(patch.pixels.data.slice(index * 4, index * 4 + 4))).toEqual([
+				250, 200, 128, 255
+			]);
+		});
+
+		test('marks a scaled pixel as hole when any letter falls in it', async () => {
+			const { runs, inpainter } = coordinateModel();
+			await inpainter.inpaint(large, letterAt(33, 33));
+			const run = runs[0];
+			expect(run?.mask.data[16 * 512 + 16]).toBe(1);
+			expect(run?.image.data[16 * 512 + 16]).toBe(0);
+			expect(run?.mask.data[16 * 512 + 17]).toBe(0);
+		});
+	});
 });
