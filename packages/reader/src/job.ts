@@ -1,4 +1,5 @@
 import {
+	RESULT_LIFETIMES,
 	TARGET_LANGUAGES,
 	type Box,
 	type DownloadProgress,
@@ -24,9 +25,12 @@ export function isTranslatorKind(value: unknown): value is TranslatorKind {
 export const TranslateJob = z.object({
 	imageUrl: z.url({ protocol: /^(https?|data|blob)$/ }),
 	pageUrl: z.url(),
+	pageTitle: z.string(),
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
 	localModel: z.string(),
+	/** Saved pages older than this are deleted before the job looks for its own. */
+	resultLifetime: z.enum(RESULT_LIFETIMES),
 	/** Ignore the cached result and translate again. */
 	force: z.boolean()
 });

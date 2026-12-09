@@ -18,7 +18,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 4. The translation appears in a layer over the image. With the local model, each bubble appears as soon as the model has translated it, while the model writes the rest of the page. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
 6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-7. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images, and lists the sites that translate as you scroll, the downloaded models and the saved translations.
+7. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and how long translations are kept. It lists the sites that translate as you scroll, the pages translated so far, the downloaded models and the saved translations.
 
 ## Pipeline
 
@@ -50,7 +50,7 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 | Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
 | Offscreen document | Steps 0 to 5: fetching, every model and the Translator API. It has no lifetime limit.                          |
 | Popup              | The target language, the translator and the switch for the current site.                                       |
-| Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
+| Options page       | Onboarding, settings, sites, the history, the model manager and the saved translations.                        |
 
 Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and then fetches only the missing ones, six at a time.
 
@@ -142,13 +142,19 @@ The series context comes from the page URL: the series is the host and the path 
 
 ## Storage
 
-| Store                  | Holds                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                       |
-| IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts. |
-| `chrome.storage.local` | Settings. Never `storage.sync`.                                                                               |
+| Store                  | Holds                                                                                                                                                                 |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                                                                               |
+| IndexedDB              | Results per image URL and target language (boxes, source text, translations, and the URL and title of the page it was translated on; no images), and series contexts. |
+| `chrome.storage.local` | Settings. Never `storage.sync`.                                                                                                                                       |
 
 The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. When the offscreen document or the playground worker starts, it deletes every file in the model caches that no model of the running version lists for WebGPU, WASM or the local LLM, such as the weights a newer version replaced or a model file pinned to an older commit. It reads only the caches that current models use, so a change that drops the last model of a cache, such as the last local LLM, must delete that cache itself. WebLLM's cache of model libraries, `webllm/wasm`, holds no weights and stays as it is. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
+
+Results stay until the user clears them, or for one day, one week or one month, as set under **History** in the options page. Each job deletes the expired results before it looks for its own, and the options page does the same when it opens and when the setting changes. Nothing deletes results while Yomi is idle, because the service worker only routes messages.
+
+**History** lists the results newest first, one row per run of results saved on the same page, with a link to that page. Each result keeps the page's URL and `document.title` for it. Version 2 of the database added both, with an index on the save time. Its upgrade deletes the results of version 1, which have no page.
+
+The storage card shows the size of IndexedDB from `usageDetails` in `navigator.storage.estimate()`, which only Chromium reports. In the extension's origin, IndexedDB holds only Yomi's database, because WebLLM keeps its weights in the Cache API.
 
 ## Manifest V3 rules
 

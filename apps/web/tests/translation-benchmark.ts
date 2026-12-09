@@ -119,9 +119,11 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 				{
 					imageUrl: imageUrl.href,
 					pageUrl: pageUrl.href,
+					pageTitle: document.title,
 					targetLanguage,
 					translator,
 					localModel: model.id,
+					resultLifetime: 'forever',
 					force: true
 				},
 				(report) => {

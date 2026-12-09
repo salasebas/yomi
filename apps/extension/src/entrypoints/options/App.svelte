@@ -7,11 +7,15 @@
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
 	import type { ModelDownloads } from '@yomi/reader';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
+	import HistoryCard from './HistoryCard.svelte';
+	import { SavedTranslations } from './saved-translations.svelte';
 	import SitesCard from './SitesCard.svelte';
 	import StorageCard from './StorageCard.svelte';
 	import Welcome from './Welcome.svelte';
 
 	let { settings, downloads }: { settings: SettingsState; downloads: ModelDownloads } = $props();
+
+	const saved = new SavedTranslations();
 </script>
 
 <ModeWatcher synchronousModeChanges />
@@ -62,5 +66,6 @@
 	</Card.Root>
 
 	<SitesCard {settings} />
-	<StorageCard {downloads} />
+	<HistoryCard {settings} {saved} />
+	<StorageCard {downloads} {saved} />
 </main>

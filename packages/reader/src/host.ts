@@ -1,4 +1,4 @@
-import type { TargetLanguage } from '@yomi/engine';
+import type { ResultLifetime, TargetLanguage } from '@yomi/engine';
 import type { JobUpdate, TranslateJob, TranslatorKind } from './job';
 
 /** The settings a reader works with, for the page it runs on. */
@@ -6,6 +6,8 @@ export interface ReaderSettings {
 	readonly targetLanguage: TargetLanguage;
 	readonly translator: TranslatorKind;
 	readonly localModel: string;
+	/** How long translated pages stay saved. */
+	readonly resultLifetime: ResultLifetime;
 	/** Translate each manga image as it scrolls into view. */
 	readonly autoTranslate: boolean;
 	/** Show the buttons over an image while the pointer is on it. Progress and errors show either way. */

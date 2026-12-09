@@ -5,6 +5,7 @@ import {
 	detectExecutionProvider,
 	downloadedBytes,
 	findLocalModel,
+	forgetExpiredPages,
 	getCachedPage,
 	getSeriesContext,
 	locateSeries,
@@ -136,6 +137,7 @@ export class JobRunner {
 	 */
 	private async runNow(job: TranslateJob, report: Report): Promise<JobResult> {
 		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
+		await forgetExpiredPages(job.resultLifetime, Date.now());
 		const cached = job.force ? undefined : await getCachedPage(job.imageUrl, job.targetLanguage);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
@@ -178,6 +180,8 @@ export class JobRunner {
 				...page,
 				imageUrl: job.imageUrl,
 				target: job.targetLanguage,
+				pageUrl: job.pageUrl,
+				pageTitle: job.pageTitle,
 				savedAt: Date.now()
 			});
 			const encoded = await Promise.all(patches.map(encode));
