@@ -142,7 +142,7 @@ The series context comes from the page URL: the series is the host and the path 
 | IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts. |
 | `chrome.storage.local` | Settings. Never `storage.sync`.                                                                               |
 
-The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
+The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. When the offscreen document or the playground worker starts, it deletes every ONNX file that no model lists for WebGPU or WASM, such as the weights a newer version replaced. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 
 ## Manifest V3 rules
 
