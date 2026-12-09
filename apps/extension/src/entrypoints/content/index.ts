@@ -3,6 +3,7 @@ import { mount, unmount } from 'svelte';
 import { loadSettings, readerSettings, watchSettings, type Settings } from '@/lib/settings';
 import App from './App.svelte';
 import { OffscreenConnection } from './connection';
+import { connectImageMenu } from './image-menu.svelte';
 import '@/lib/styles.css';
 
 export default defineContentScript({
@@ -24,9 +25,11 @@ export default defineContentScript({
 				const reader = new Reader(connection, readerSettings(settings, location.hostname));
 				const app = mount(App, { target: container, props: { reader } });
 				const stop = reader.start();
+				const disconnectMenu = connectImageMenu(reader);
 				return {
 					reader,
 					dispose() {
+						disconnectMenu();
 						stop();
 						connection.disconnect();
 						void unmount(app);

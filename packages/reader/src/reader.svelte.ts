@@ -144,6 +144,18 @@ export class Reader {
 		}
 	}
 
+	/** Translates `element`, or translates it again when it already has a translation. */
+	translateElement(element: HTMLImageElement): void {
+		const image = this.imageFor(element);
+		if (image.status.kind === 'working') return;
+		void this.translate(image, image.status.kind === 'done');
+	}
+
+	toggleOriginal(element: HTMLImageElement): void {
+		const image = this.known.get(element);
+		if (image?.status.kind === 'done') image.showOriginal = !image.showOriginal;
+	}
+
 	private imageFor(element: HTMLImageElement): PageImage {
 		const known = this.known.get(element);
 		if (known && !known.isStale) return known;
