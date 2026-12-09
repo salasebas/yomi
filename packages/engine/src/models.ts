@@ -109,11 +109,11 @@ export function mangaOcr(provider: ExecutionProvider): ModelDefinition {
 	};
 }
 
-/** AOT-GAN trained on manga by zyddnys for manga-image-translator, traced to ONNX by ogkalu with dynamic height and width. */
+/** AOT-GAN trained on manga by zyddnys for manga-image-translator (GPL-3.0), traced to ONNX by ogkalu with dynamic height and width. The model card says MIT. */
 export const INPAINTER = {
 	id: 'aot',
 	name: 'Text remover over artwork (AOT)',
-	license: 'MIT',
+	license: 'GPL-3.0',
 	source: 'https://huggingface.co/ogkalu/aot-inpainting',
 	files: [
 		huggingFace(

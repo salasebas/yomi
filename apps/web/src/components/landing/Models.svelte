@@ -31,7 +31,7 @@
 			name: 'AOT-GAN (when needed)',
 			url: 'https://huggingface.co/ogkalu/aot-inpainting',
 			size: '23 MB',
-			license: 'MIT'
+			license: 'GPL-3.0'
 		},
 		{
 			step: 'Translate',

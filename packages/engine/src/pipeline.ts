@@ -171,7 +171,7 @@ export async function cleanPage(input: {
 		const inpainter = () => models.getInpainter(onEvent);
 		const text = await (await models.getTextSegmenter(onEvent)).segment(image);
 		const patches: Patch[] = [];
-		for (const box of boxes) patches.push(await removeLetters(image, pixels, box, text, inpainter));
+		for (const box of boxes) patches.push(await removeLetters(pixels, box, text, inpainter));
 		return patches;
 	});
 }

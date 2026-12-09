@@ -1,5 +1,5 @@
 import { boxHeight, boxWidth, clampToImage, expand, type Box } from '../geometry';
-import type { PixelSource, RgbaImage } from '../image';
+import type { RgbaImage } from '../image';
 import type { Inpainter } from './inpainter';
 import {
 	dilationFor,
@@ -153,7 +153,6 @@ function fillMask(image: RgbaImage, mask: Mask, color: Rgb, tolerance: number): 
  * letters and paints from the pixels that are nearly the band's color.
  */
 export async function removeLetters(
-	source: PixelSource,
 	pixels: RgbaImage,
 	textBox: Box,
 	text: Mask,
@@ -163,7 +162,7 @@ export async function removeLetters(
 	const strokes = textStrokes(pixels, textBox, dilation);
 	const letters = letterMask(strokes, text, dilation);
 	const color = uniformBandColor(pixels, letters, RING_TOLERANCE);
-	if (!color) return (await inpainter()).inpaint(source, grow(strokes, dilation));
+	if (!color) return (await inpainter()).inpaint(pixels, grow(strokes, dilation));
 	const flat = uniformBandColor(pixels, letters, FLAT_TOLERANCE);
 	if (!flat) return fillMask(pixels, letters, color, RING_TOLERANCE);
 	const hazy = withHaze(pixels, strokes, letters, flat, HAZE_REACH * dilation);

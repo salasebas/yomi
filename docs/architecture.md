@@ -75,7 +75,7 @@ Each weight file is pinned to a Hugging Face commit and checked against its SHA-
 | Detect | `ogkalu/comic-text-and-bubble-detector`, `detector-v4-s_int8.onnx` | Apache-2.0 | 11 MB                                        |
 | Read   | `kha-white/manga-ocr-base`, exported to ONNX                       | Apache-2.0 | 86 MB with WebGPU, 117 MB without; see below |
 | Remove | The text mask of comic-text-detector                               | GPL-3.0    | 66 MB                                        |
-| Remove | `ogkalu/aot-inpainting`, `aot.onnx`                                | MIT        | 23 MB, the first time a page needs it        |
+| Remove | `ogkalu/aot-inpainting`, `aot.onnx`                                | GPL-3.0    | 23 MB, the first time a page needs it        |
 
 manga-ocr is a ViT encoder and a BERT decoder that generates token by token. The engine runs both directly on ONNX Runtime, without Transformers.js: greedy decoding with the 6,144-token vocabulary of `kha-white/manga-ocr-base` is a short loop, and it avoids a second copy of ONNX Runtime. The encoder comes from `onnx-community/manga-ocr-base-ONNX`. With WebGPU, it is the 4-bit `encoder_model_q4f16.onnx` (50 MB). Without WebGPU, it is the int8 `encoder_model_quantized.onnx` (87 MB).
 
@@ -309,7 +309,7 @@ Text mask removes the runs instead. Across the six passes of the translation ben
 
 The six passes took 16.7 s with standard and 12.4 s with text mask. On six more playground pages, with a cold pass on the first, `yomi:clean` fell from 7.2 to 2.9 s in total. Pepper&Carrot's page, with two text boxes over artwork, was the exception: 46 ms slower, the cost of the segmentation run.
 
-With WebGPU, the whole warm `yomi:clean` of Tojime 004, segmentation included, took 0.12 s. Without WebGPU, the text mask takes 0.69 s per page on 4 WASM threads, so it runs on WebGPU when available, like MI-GAN.
+With WebGPU, the whole warm `yomi:clean` of Tojime 004, segmentation included, took 0.12 s. Without WebGPU, the text mask takes 0.69 s per page on 4 WASM threads, so it runs on WebGPU when available, like the inpainting model.
 
 Text mask then became the only method, after both methods cleaned all 46 Japanese playground pages, 591 text boxes, in Google Chrome 158 on the Apple M5 Pro, cross-origin isolated with 4 WASM threads. Chrome's translator wrote Spanish over each cleaned page. Times are the sum of the warm `yomi:clean` of the 46 pages; each method ran on its own, except standard on WASM, which ran in one pass with an earlier text mask, one method after the other on each page.
 
@@ -347,7 +347,7 @@ What was tried. Each row compares a candidate with the version just before it in
 | Read the band only inside the bubble, with AOT-GAN                    |             9.3 s, 9.1 to 9.2 s | Dropped: not fewer flaws than the full band.                                                             |
 | Run the text mask on each inpainting crop                             |                                 | Dropped for its download cost.                                                                           |
 | `mayocream/lama-manga-onnx` instead of MI-GAN                         |                                 | Dropped: 198 MB, 7 times the size of MI-GAN.                                                             |
-| AOT-GAN (`ogkalu/aot-inpainting`, MIT) instead of MI-GAN              |                   11.1 s, 9.6 s | Kept. It drew no face where MI-GAN did, and it is faster on WebGPU.                                      |
+| AOT-GAN (`ogkalu/aot-inpainting`, GPL-3.0) instead of MI-GAN          |                   11.1 s, 9.6 s | Kept. It drew no face where MI-GAN did, and it is faster on WebGPU.                                      |
 | Repaint the compression noise on a flat band, with AOT-GAN            |                   9.6 s, 10.1 s | Kept. It removes the gray patches on the page at JPEG quality 12 and lessens them on the scan.           |
 
 The shipped version is AOT-GAN and the repaint of compression noise, with a crop margin of 32 pixels around the strokes. A wider margin cost more on WASM, where AOT-GAN's time follows the crop's area:

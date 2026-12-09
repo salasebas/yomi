@@ -1,6 +1,6 @@
 import { boxHeight, boxWidth, clampToImage, expand } from '../geometry';
 import type { ExecutionProvider } from '../gpu';
-import { readPixels, type PixelSource } from '../image';
+import type { RgbaImage } from '../image';
 import { INPAINTER } from '../models';
 import { createSession, ort } from '../onnx';
 import { loadModel, type ProgressListener } from '../storage/model-store';
@@ -9,12 +9,14 @@ import type { Patch } from './remove';
 
 /** AOT-GAN needs a height and a width that are multiples of 8. */
 const SIZE_MULTIPLE = 8;
+/** Its reflection padding of 16 on a feature map downsampled by 4 fails on a side under 68. */
+const MIN_SIDE = 72;
 /** Pixels of artwork around the mask that the model sees; its cost grows with the crop's area. */
 const CONTEXT_MARGIN = 32;
 
 /** AOT-GAN, run on a crop around each mask with enough context for the surrounding artwork. */
 export class Inpainter {
-	private constructor(private readonly session: ort.InferenceSession) {}
+	constructor(private readonly session: Pick<ort.InferenceSession, 'run'>) {}
 
 	static async load(
 		provider: ExecutionProvider,
@@ -25,14 +27,13 @@ export class Inpainter {
 		return new Inpainter(await createSession(model, provider));
 	}
 
-	async inpaint(image: PixelSource, mask: Mask): Promise<Patch> {
-		const context = clampToImage(expand(mask.box, CONTEXT_MARGIN), image);
+	async inpaint(page: RgbaImage, mask: Mask): Promise<Patch> {
+		const context = clampToImage(expand(mask.box, CONTEXT_MARGIN), page);
 		const width = boxWidth(context);
 		const height = boxHeight(context);
-		const paddedWidth = Math.ceil(width / SIZE_MULTIPLE) * SIZE_MULTIPLE;
-		const paddedHeight = Math.ceil(height / SIZE_MULTIPLE) * SIZE_MULTIPLE;
+		const paddedWidth = Math.max(MIN_SIDE, Math.ceil(width / SIZE_MULTIPLE) * SIZE_MULTIPLE);
+		const paddedHeight = Math.max(MIN_SIDE, Math.ceil(height / SIZE_MULTIPLE) * SIZE_MULTIPLE);
 		const plane = paddedWidth * paddedHeight;
-		const pixels = readPixels(image, context).data;
 		const maskWidth = boxWidth(mask.box);
 
 		const rgb = new Float32Array(3 * plane);
@@ -40,21 +41,18 @@ export class Inpainter {
 		for (let y = 0; y < paddedHeight; y++) {
 			for (let x = 0; x < paddedWidth; x++) {
 				const index = y * paddedWidth + x;
-				const mx = x + context.x1 - mask.box.x1;
-				const my = y + context.y1 - mask.box.y1;
-				const isHole =
-					x < width &&
-					y < height &&
-					mx >= 0 &&
-					mx < maskWidth &&
-					mask.data[my * maskWidth + mx] === 1;
+				const sourceX = Math.min(x, width - 1);
+				const sourceY = Math.min(y, height - 1);
+				const mx = sourceX + context.x1 - mask.box.x1;
+				const my = sourceY + context.y1 - mask.box.y1;
+				const isHole = mx >= 0 && mx < maskWidth && my >= 0 && mask.data[my * maskWidth + mx] === 1;
 				if (isHole) {
 					hole[index] = 1;
 					continue;
 				}
-				const source = (Math.min(y, height - 1) * width + Math.min(x, width - 1)) * 4;
+				const source = ((sourceY + context.y1) * page.width + sourceX + context.x1) * 4;
 				for (let channel = 0; channel < 3; channel++) {
-					rgb[channel * plane + index] = (pixels[source + channel] ?? 0) / 127.5 - 1;
+					rgb[channel * plane + index] = (page.data[source + channel] ?? 0) / 127.5 - 1;
 				}
 			}
 		}
