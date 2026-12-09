@@ -6,7 +6,13 @@ import { TextSegmenter } from './inpainting/text-segmenter';
 import { detectExecutionProvider } from './gpu';
 import { DETECTOR, INPAINTER, mangaOcr, pageModels, TEXT_SEGMENTER } from './models';
 import { MangaOcr } from './ocr/manga-ocr';
-import { downloadModel, type DownloadProgress, type ModelDefinition } from './storage/model-store';
+import {
+	downloadModel,
+	modelSize,
+	type DownloadProgress,
+	type ModelDefinition,
+	type ProgressListener
+} from './storage/model-store';
 
 export type PageRegion = TextRegion & { readonly source: string; readonly translation: string };
 
@@ -19,7 +25,11 @@ export interface TranslatedPage {
 export type PipelineStage = 'detect' | 'read' | 'translate';
 
 export type PipelineEvent =
-	| { readonly kind: 'download'; readonly model: string; readonly progress: DownloadProgress }
+	/**
+	 * The download a stage waits on. While the models every page needs download together, this is
+	 * their progress summed, so it only climbs from one stage to the next.
+	 */
+	| { readonly kind: 'download'; readonly progress: DownloadProgress }
 	| { readonly kind: 'stage'; readonly stage: PipelineStage };
 
 export type PipelineListener = (event: PipelineEvent) => void;
@@ -34,33 +44,58 @@ export class PipelineModels {
 	private inpainter?: Promise<Inpainter>;
 	private textSegmenter?: Promise<TextSegmenter>;
 	private pageDownloads?: Promise<void>;
+	/** Each page model's progress while the page downloads run. */
+	private pageProgress?: Map<string, DownloadProgress>;
 
 	/**
 	 * Starts downloading every model a page with text needs, all at once, so they arrive while the
-	 * detector loads and runs. Each stage joins its model's download when it loads the model, and
-	 * reports its progress from there. When a download fails here, the stage that needs the model
-	 * starts it again and reports the error if it fails again.
+	 * detector loads and runs, and resolves once they have started. Each stage joins its model's
+	 * download when it loads the model, and reports the progress of all of them from there. When a
+	 * download fails here, the stage that needs the model starts it again and reports the error if
+	 * it fails again.
 	 */
-	startPageDownloads(): void {
-		this.pageDownloads ??= detectExecutionProvider()
-			.then((provider) => Promise.all(pageModels(provider).map((model) => downloadModel(model))))
-			.then(
-				() => undefined,
-				() => {
-					this.pageDownloads = undefined;
-				}
-			);
+	async startPageDownloads(): Promise<void> {
+		const models = pageModels(await detectExecutionProvider());
+		if (this.pageDownloads) return;
+		const progress = new Map(
+			models.map((model) => [model.id, { loaded: 0, total: modelSize(model) }])
+		);
+		this.pageProgress = progress;
+		this.pageDownloads = Promise.all(
+			models.map((model) =>
+				downloadModel(model, { onProgress: (update) => progress.set(model.id, update) })
+			)
+		).then(
+			() => {
+				this.pageProgress = undefined;
+			},
+			() => {
+				this.pageProgress = undefined;
+				this.pageDownloads = undefined;
+			}
+		);
+	}
+
+	/** A listener that reports a model's download, summed with the page models while they run. */
+	private reportDownload(model: ModelDefinition, onEvent: PipelineListener): ProgressListener {
+		return (progress) => {
+			const page = this.pageProgress;
+			onEvent({
+				kind: 'download',
+				progress: page?.has(model.id) ? sumProgress(page.values()) : progress
+			});
+		};
 	}
 
 	getDetector(onEvent: PipelineListener): Promise<Detector> {
-		this.detector ??= Detector.load(reportDownload(DETECTOR, onEvent));
+		this.detector ??= Detector.load(this.reportDownload(DETECTOR, onEvent));
 		this.detector.catch(() => (this.detector = undefined));
 		return this.detector;
 	}
 
 	getOcr(onEvent: PipelineListener): Promise<MangaOcr> {
 		this.ocr ??= detectExecutionProvider().then((provider) =>
-			MangaOcr.load(provider, reportDownload(mangaOcr(provider), onEvent))
+			MangaOcr.load(provider, this.reportDownload(mangaOcr(provider), onEvent))
 		);
 		this.ocr.catch(() => (this.ocr = undefined));
 		return this.ocr;
@@ -68,7 +103,7 @@ export class PipelineModels {
 
 	getInpainter(onEvent: PipelineListener): Promise<Inpainter> {
 		this.inpainter ??= detectExecutionProvider().then((provider) =>
-			Inpainter.load(provider, reportDownload(INPAINTER, onEvent))
+			Inpainter.load(provider, this.reportDownload(INPAINTER, onEvent))
 		);
 		this.inpainter.catch(() => (this.inpainter = undefined));
 		return this.inpainter;
@@ -76,7 +111,7 @@ export class PipelineModels {
 
 	getTextSegmenter(onEvent: PipelineListener): Promise<TextSegmenter> {
 		this.textSegmenter ??= detectExecutionProvider().then((provider) =>
-			TextSegmenter.load(provider, reportDownload(TEXT_SEGMENTER, onEvent))
+			TextSegmenter.load(provider, this.reportDownload(TEXT_SEGMENTER, onEvent))
 		);
 		this.textSegmenter.catch(() => (this.textSegmenter = undefined));
 		return this.textSegmenter;
@@ -93,8 +128,14 @@ async function timed<T>(stage: string, run: () => Promise<T>): Promise<T> {
 	}
 }
 
-function reportDownload(model: ModelDefinition, onEvent: PipelineListener) {
-	return (progress: DownloadProgress) => onEvent({ kind: 'download', model: model.id, progress });
+function sumProgress(downloads: Iterable<DownloadProgress>): DownloadProgress {
+	let loaded = 0;
+	let total = 0;
+	for (const download of downloads) {
+		loaded += download.loaded;
+		total += download.total;
+	}
+	return { loaded, total };
 }
 
 export interface ReadPage {
@@ -156,7 +197,7 @@ export async function translateImage(input: {
 	onEvent: PipelineListener;
 }): Promise<{ page: TranslatedPage; patches: Patch[] }> {
 	const { image, models, onEvent } = input;
-	models.startPageDownloads();
+	await models.startPageDownloads();
 	const read = await readPage(image, models, onEvent);
 	onEvent({ kind: 'stage', stage: 'translate' });
 	const [translations, patches] = await Promise.all([

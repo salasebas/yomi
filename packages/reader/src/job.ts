@@ -34,7 +34,7 @@ export type TranslateJob = z.infer<typeof TranslateJob>;
 
 export type JobProgress =
 	| { readonly kind: 'queued' }
-	| { readonly kind: 'download'; readonly model: string; readonly progress: DownloadProgress }
+	| { readonly kind: 'download'; readonly progress: DownloadProgress }
 	| { readonly kind: 'stage'; readonly stage: PipelineStage | 'load-translator' | 'repaint' };
 
 export type JobErrorCode =
