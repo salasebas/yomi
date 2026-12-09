@@ -18,8 +18,7 @@ import {
 	translateWithChrome,
 	type LocalModel,
 	type PageTranslate,
-	type Patch,
-	type PipelineEvent
+	type Patch
 } from '@yomi/engine';
 import { bytesToBase64 } from './base64';
 import type {
@@ -86,15 +85,6 @@ async function encodePatch(patch: Patch): Promise<EncodedPatch> {
 	return { box: patch.box, png: bytesToBase64(new Uint8Array(await blob.arrayBuffer())) };
 }
 
-function reportPipeline(report: Report) {
-	return (event: PipelineEvent) =>
-		report(
-			event.kind === 'download'
-				? { kind: 'download', model: event.model, progress: event.progress }
-				: { kind: 'stage', stage: event.stage }
-		);
-}
-
 async function withImage<T>(url: string, use: (image: ImageBitmap) => Promise<T>): Promise<T> {
 	const image = await fetchImage(url);
 	try {
@@ -128,7 +118,6 @@ export class JobRunner {
 
 	/** Steps 0 to 5 for one image, or, for a cached page, only the text removal under its boxes. */
 	private async runNow(job: TranslateJob, report: Report): Promise<JobResult> {
-		const onEvent = reportPipeline(report);
 		const cached = job.force ? undefined : await getCachedPage(job.imageUrl, job.targetLanguage);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
@@ -138,8 +127,7 @@ export class JobRunner {
 					image,
 					regions: page.regions,
 					models: this.models,
-					removal: job.textRemoval,
-					onEvent
+					onEvent: report
 				});
 				return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: true };
 			});
@@ -150,8 +138,7 @@ export class JobRunner {
 				image,
 				models: this.models,
 				translate,
-				removal: job.textRemoval,
-				onEvent
+				onEvent: report
 			});
 			await putCachedPage({
 				...page,
@@ -226,7 +213,7 @@ export class JobRunner {
 			const previous = this.local?.translator;
 			void previous?.then((translator) => translator.unload()).catch(() => undefined);
 			const translator = LocalTranslator.load(model, libraryUrl, {
-				onProgress: (progress) => report({ kind: 'download', model: model.id, progress })
+				onProgress: (progress) => report({ kind: 'download', progress })
 			});
 			this.local = { modelId: model.id, translator };
 			translator.catch(() => {

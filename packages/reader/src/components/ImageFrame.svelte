@@ -15,12 +15,19 @@
 
 	let { image, reader, hovered }: { image: PageImage; reader: Reader; hovered: boolean } = $props();
 
+	const ICON_ONLY_BELOW_WIDTH = 400;
+
 	const showsToolbar = $derived(
-		hovered || image.status.kind === 'working' || image.status.kind === 'failed'
+		(hovered && reader.settings.hoverButtons) ||
+			image.status.kind === 'working' ||
+			image.status.kind === 'failed'
 	);
 
 	const content = $derived(image.placement.content);
 	const visible = $derived(image.placement.visible);
+	const iconOnly = $derived(visible.width < ICON_ONLY_BELOW_WIDTH);
+	const size = $derived(iconOnly ? 'icon-sm' : 'sm');
+	const label = $derived(iconOnly ? 'sr-only' : undefined);
 
 	function place({ left, top, width, height }: Rect) {
 		return (node: HTMLElement) => {
@@ -58,64 +65,79 @@
 	{/if}
 
 	{#if showsToolbar}
-		<div
-			class="pointer-events-auto absolute inset-e-2 inset-bs-2 flex max-w-80 flex-col items-end gap-2 drop-shadow-md"
-		>
-			{#if image.status.kind === 'idle'}
-				<Button size="sm" onclick={() => reader.translate(image)}>
-					<LanguagesIcon />
-					Translate
-				</Button>
-			{:else if image.status.kind === 'working'}
-				<Button size="sm" variant="secondary" disabled>
-					<Spinner />
-					<span class="tabular-nums">{progressLabel(image.status.progress)}</span>
-				</Button>
-			{:else if image.status.kind === 'done'}
-				<div class="flex gap-1">
+		<div class="pointer-events-none absolute inset-x-2 inset-bs-2 flex justify-end">
+			<div class="pointer-events-auto flex max-w-80 flex-col items-end gap-2 drop-shadow-md">
+				{#if image.status.kind === 'idle'}
 					<Button
-						size="sm"
-						variant="secondary"
-						aria-pressed={image.showOriginal}
-						onclick={() => (image.showOriginal = !image.showOriginal)}
+						{size}
+						title={iconOnly ? 'Translate' : undefined}
+						onclick={() => reader.translate(image)}
 					>
-						{#if image.showOriginal}
-							<EyeIcon />
-							Translation
-						{:else}
-							<EyeOffIcon />
-							Original
-						{/if}
+						<LanguagesIcon />
+						<span class={label}>Translate</span>
 					</Button>
-					<Button
-						size="icon-sm"
-						variant="secondary"
-						aria-label="Translate again"
-						title="Translate again"
-						onclick={() => reader.translate(image, true)}
-					>
-						<RotateCwIcon />
+				{:else if image.status.kind === 'working'}
+					<Button size="sm" variant="secondary" disabled>
+						<Spinner />
+						<span class="tabular-nums">{progressLabel(image.status.progress)}</span>
 					</Button>
-				</div>
-			{:else}
-				<Alert.Root variant="destructive">
-					<CircleAlertIcon />
-					<Alert.Title>Could not translate</Alert.Title>
-					<Alert.Description>{image.status.error.message}</Alert.Description>
-				</Alert.Root>
-				<div class="flex gap-1">
-					{#if isFixedInSettings(image.status.error.code)}
-						<Button size="sm" variant="secondary" onclick={() => reader.openSettings()}>
-							<SettingsIcon />
-							Settings
+				{:else if image.status.kind === 'done'}
+					{@const toggle = image.showOriginal ? 'Translation' : 'Original'}
+					<div class="flex gap-1">
+						<Button
+							{size}
+							variant="secondary"
+							title={iconOnly ? toggle : undefined}
+							aria-pressed={image.showOriginal}
+							onclick={() => (image.showOriginal = !image.showOriginal)}
+						>
+							{#if image.showOriginal}
+								<EyeIcon />
+							{:else}
+								<EyeOffIcon />
+							{/if}
+							<span class={label}>{toggle}</span>
 						</Button>
-					{/if}
-					<Button size="sm" variant="secondary" onclick={() => reader.translate(image)}>
-						<RotateCwIcon />
-						Try again
-					</Button>
-				</div>
-			{/if}
+						<Button
+							size="icon-sm"
+							variant="secondary"
+							aria-label="Translate again"
+							title="Translate again"
+							onclick={() => reader.translate(image, true)}
+						>
+							<RotateCwIcon />
+						</Button>
+					</div>
+				{:else}
+					<Alert.Root variant="destructive">
+						<CircleAlertIcon />
+						<Alert.Title>Could not translate</Alert.Title>
+						<Alert.Description>{image.status.error.message}</Alert.Description>
+					</Alert.Root>
+					<div class="flex gap-1">
+						{#if isFixedInSettings(image.status.error.code)}
+							<Button
+								{size}
+								variant="secondary"
+								title={iconOnly ? 'Settings' : undefined}
+								onclick={() => reader.openSettings()}
+							>
+								<SettingsIcon />
+								<span class={label}>Settings</span>
+							</Button>
+						{/if}
+						<Button
+							{size}
+							variant="secondary"
+							title={iconOnly ? 'Try again' : undefined}
+							onclick={() => reader.translate(image)}
+						>
+							<RotateCwIcon />
+							<span class={label}>Try again</span>
+						</Button>
+					</div>
+				{/if}
+			</div>
 		</div>
 	{/if}
 </div>

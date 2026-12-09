@@ -6,7 +6,6 @@
 		detectExecutionProvider,
 		LOCAL_MODELS,
 		pipelineModels,
-		TEXT_SEGMENTER,
 		type ModelDefinition
 	} from '@yomi/engine';
 	import * as AlertDialog from '@yomi/svelte-ui/components/alert-dialog';
@@ -21,7 +20,7 @@
 	let models = $state<ModelDefinition[]>([]);
 
 	void detectExecutionProvider().then(
-		(provider) => (models = [...pipelineModels(provider), TEXT_SEGMENTER, ...LOCAL_MODELS])
+		(provider) => (models = [...pipelineModels(provider), ...LOCAL_MODELS])
 	);
 
 	async function refresh(): Promise<void> {

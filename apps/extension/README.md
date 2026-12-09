@@ -24,13 +24,13 @@ Run the website and open its playground, which has Japanese pages at several siz
 bun run --filter @yomi/web dev
 ```
 
-Open `http://localhost:4321/playground`, hover over a page and press Translate. The first translation downloads the models: about 120 MB with WebGPU and 155 MB without. The local model adds 2.3 GB, and the text mask for fast text removal 66 MB.
+Open `http://localhost:4321/playground`, hover over a page and press Translate. The first translation downloads the models: about 163 MB with WebGPU and 193 MB without. MI-GAN adds 28 MB the first time a page has text over artwork, and the local model 2.3 GB.
 
 The popup's **Enable Yomi** switch pauses translation across all tabs. Turn it off to use the Playground's built-in reader, then turn it on to resume the extension.
 
 ## Test the popup
 
-Start the web dev server on port 4321 and build the extension. From `apps/extension`, run these commands to check the global switch and the shared colors with an isolated browser profile.
+Start the web dev server on port 4321 and build the extension. From `apps/extension`, run these commands to check the global switch, the shared colors and the buttons over images with an isolated browser profile.
 
 ```sh
 bun run playwright install chromium

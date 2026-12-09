@@ -6,19 +6,19 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 
 1. **Images never leave the device.** Detection, OCR, text removal and rendering always run locally.
 2. **No backend.** In version 1 the only network traffic is downloading model weights. The API key translator, when it arrives, sends bubble text, never images, and only to the provider the user configured.
-3. **Lightest method first.** A flat fill before an inpainting model; Chrome's built-in translator before a downloaded LLM.
-4. **Download on demand.** A model downloads the first time a stage needs it; a local LLM, only when the user picks one.
+3. **Lightest method first.** A fill from the surrounding color before an inpainting model; Chrome's built-in translator before a downloaded LLM.
+4. **Download on demand.** A translation starts downloading the models every page with text needs, all at once: the detector, manga-ocr and the text mask. MI-GAN downloads the first time a box needs it; a local LLM, only when the user picks one. See [Downloads of the first translation](#downloads-of-the-first-translation).
 5. **The engine is separate from the interface.** `packages/engine` knows nothing about the extension, so another shell can reuse it.
 
 ## User flow
 
 1. Installing grants access to all sites, so there is no second prompt. The options page opens with a short welcome.
-2. Hovering a manga image shows a **Translate** button. Images smaller than a page, such as icons and avatars, are ignored: the image must be at least 300 pixels on its short side and shown at least 200 pixels.
+2. Hovering a manga image shows a **Translate** button. Images smaller than a page, such as icons and avatars, are ignored: the image must be at least 300 pixels on its short side and shown at least 200 pixels. On an image shown narrower than 400 pixels, the buttons show only their icons; the progress keeps its text. The options page and the playground can turn the buttons off; the progress and the error of a job still show.
 3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress. Right-clicking any image offers the same actions: **Translate image**, then **Translate again** and **Show original** once it is translated.
 4. The translation appears in a layer over the image. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
 6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-7. The popup and the options page hold the target language and the translator. The options page also holds the text removal method and lists the sites that translate as you scroll, the downloaded models and the saved translations.
+7. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images, and lists the sites that translate as you scroll, the downloaded models and the saved translations.
 
 ## Pipeline
 
@@ -31,19 +31,16 @@ One image goes through these steps in order. Steps 4 and 5 are independent and r
 | 2. Mask      | text boxes → text pixel mask                   | Inside each text box, the minority side of Otsu's threshold: dark strokes on a light bubble, light strokes on a dark one. The mask grows to cover anti-aliasing. |
 | 3. Read      | text box crops → source text, in reading order | manga-ocr. One encoder run reads up to 16 crops. Manga reads right to left, then top to bottom.                                                                  |
 | 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages.    |
-| 5. Remove    | mask → cleaned patches                         | The method chosen in the settings, standard or fast; see below.                                                                                                  |
+| 5. Remove    | mask → cleaned patches                         | A text mask picks the letters among the strokes of step 2. Letters on a plain band take its colors; the rest goes to MI-GAN. See below.                          |
 | 6. Render    | patches + translations → overlay               | A canvas in the overlay. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size.              |
 
 Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`, `yomi:translate` and `yomi:clean`, in the offscreen document's **Performance** panel.
 
-### Text removal has two methods
+### Text removal starts from a text mask
 
-The options page and the playground offer both. Standard stays the default, because text mask downloads 66 MB more.
+comic-text-detector marks the text pixels of the whole page in one run. The letters are the strokes of step 2 that it marks, and the other strokes belong to the artwork, such as a bubble outline that crosses the text box. When the band around the letters is close to one color, the letters are painted from that band inward, ring by ring, and then smoothed, so shading or a gradient continues under them. The artwork keeps its pixels. Otherwise MI-GAN runs on the strokes.
 
-- **Standard.** A flat fill of the text box when the ring around it is one color. Otherwise MI-GAN on the strokes of step 2.
-- **Fast (text mask).** comic-text-detector marks the text pixels of the whole page in one run. The letters are the strokes of step 2 that it marks, and the other strokes belong to the artwork, such as a bubble outline that crosses the text box. When the band around the letters is one color, the letters take that color and the artwork keeps its pixels. Otherwise MI-GAN runs on the strokes, as in standard.
-
-A text box usually holds a piece of its bubble's outline, so its ring is rarely one color: standard fills only 16 of the 111 boxes of the translation benchmark and sends the rest to MI-GAN. Text mask fills 102 of them. MI-GAN costs about 70 ms per box on WebGPU whatever the box's size, because `migan_pipeline_v2` scales every crop to 512 × 512.
+Text mask replaced an earlier method that filled the whole text box when the ring around it was one color and sent every other box to MI-GAN. A text box usually holds a piece of its bubble's outline, so its ring is rarely one color: that method filled only 16 of the 111 boxes of the translation benchmark, and text mask fills 102 of them. MI-GAN costs about 70 ms per box on WebGPU whatever the box's size, because `migan_pipeline_v2` scales every crop to 512 × 512. [Text removal](#text-removal) compares the two.
 
 ## Where each part runs
 
@@ -55,7 +52,7 @@ A text box usually holds a piece of its bubble's outline, so its ring is rarely 
 | Popup              | The target language, the translator and the switch for the current site.                                       |
 | Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
 
-Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and resumes from the first missing one.
+Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and then fetches only the missing ones, six at a time.
 
 The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
 
@@ -77,8 +74,8 @@ Each weight file is pinned to a Hugging Face commit and checked against its SHA-
 | ------ | ------------------------------------------------------------------ | ---------- | -------------------------------------------- |
 | Detect | `ogkalu/comic-text-and-bubble-detector`, `detector-v4-s_int8.onnx` | Apache-2.0 | 11 MB                                        |
 | Read   | `kha-white/manga-ocr-base`, exported to ONNX                       | Apache-2.0 | 86 MB with WebGPU, 117 MB without; see below |
-| Remove | `andraniksargsyan/migan`, `migan_pipeline_v2.onnx`                 | MIT        | 27 MB                                        |
-| Remove | The text mask of comic-text-detector, only with text mask          | GPL-3.0    | 66 MB                                        |
+| Remove | The text mask of comic-text-detector                               | GPL-3.0    | 66 MB                                        |
+| Remove | `andraniksargsyan/migan`, `migan_pipeline_v2.onnx`                 | MIT        | 28 MB, the first time a page needs it        |
 
 manga-ocr is a ViT encoder and a BERT decoder that generates token by token. The engine runs both directly on ONNX Runtime, without Transformers.js: greedy decoding with the 6,144-token vocabulary of `kha-white/manga-ocr-base` is a short loop, and it avoids a second copy of ONNX Runtime. The encoder comes from `onnx-community/manga-ocr-base-ONNX`. With WebGPU, it is the 4-bit `encoder_model_q4f16.onnx` (50 MB). Without WebGPU, it is the int8 `encoder_model_quantized.onnx` (87 MB).
 
@@ -177,8 +174,8 @@ Unless a point says otherwise, each run loaded the built extension into Chrome f
 
 - **WebGPU and the Translator API in the offscreen document.** WebGPU is available there. `Translator` exists in the offscreen document, but Chrome for Testing cannot download a language pack. In Google Chrome, with the Japanese to Spanish pack installed, the Chrome translator translated a playground page.
 - **OCR.** On the tested page, manga-ocr read 16 of 17 texts exactly as OpenMantra's reference, with every backend combination.
-- **MI-GAN against `mayocream/lama-manga-onnx`.** On the text crops of 20 real pages, MI-GAN left cleaner fills, ran 13 times faster on the CPU and is 7 times smaller (27 MB against 198 MB).
-- **The mask.** Otsu's minority side is good enough inside bubbles and over plain backgrounds. It fails on outlined title lettering over textured art, where the outline and the fill fall on different sides. It also cannot tell letters from a bubble outline inside the same box, which is what the text mask method fixes; see [Text removal has two methods](#text-removal-has-two-methods).
+- **MI-GAN against `mayocream/lama-manga-onnx`.** On the text crops of 20 real pages, MI-GAN left cleaner fills, ran 13 times faster on the CPU and is 7 times smaller (28 MB against 198 MB).
+- **The mask.** Otsu's minority side is good enough inside bubbles and over plain backgrounds. It fails on outlined title lettering over textured art, where the outline and the fill fall on different sides. It also cannot tell letters from a bubble outline inside the same box, which is what the text mask fixes; see [Text removal starts from a text mask](#text-removal-starts-from-a-text-mask).
 - **The local model.** Six WebLLM models translated the same 9 OpenMantra pages into Spanish on a test page that uses the engine's prompt, schema and series context, outside the extension. Qwen3 4B and Qwen3 8B translated every page, with a median of 11.2 s and 12.5 s per page. A reviewer judged 50 of the 124 bubbles misleading for Qwen3 4B and 35 for Qwen3 8B, against OpenMantra's English reference. Qwen3.5 4B and Qwen3.5 2B were slower and fell into repetition loops, and Qwen3.5 9B and Gemma 2 2B JPN hit the grammar memory limit before the patch. Qwen3 4B stays the only local model: Qwen3 8B makes fewer mistakes but doubles the download to 4.6 GB and needs 5.7 GB of VRAM.
 - **Long reading sessions.** With the patched WebLLM, Qwen3 4B translated 74 pages in a row in one tab; before the patch it aborted after 28.
 - **The reader in the playground.** In headless Chromium, with a stand-in for Chrome's translator, the in-page reader translated a published page in 23 s, model downloads included. Turning the switch off and on while two pages were translating left every page translated.
@@ -265,7 +262,7 @@ The [translation benchmark](../apps/web/tests/README.md#measure-translation-late
 | Tencho Isoro 020 (JPEG quality 12) | Warm  |      13 |   0.52 | 0.41 |  0.63 |              1.57 |             1.12 |
 | Tojime 009–011 (strip)             | Warm  |      27 |   1.59 | 1.05 |  1.95 |              4.63 |             3.11 |
 
-Detect, read, and clean come from the run on one thread. The six passes took 16.8 seconds on one thread and 12.3 seconds on 4 threads, against 88.6 seconds for the Chrome baseline. Text removal is now the longest stage on every page.
+Detect, read, and clean come from the run on one thread. The six passes took 16.8 seconds on one thread and 12.3 seconds on 4 threads, against 88.6 seconds for the Chrome baseline. At that point, text removal was the longest stage on every page.
 
 Three other candidates produced mixed timing results.
 
@@ -311,13 +308,46 @@ Text mask removes the runs instead. Across the six passes of the translation ben
 
 The six passes took 16.7 s with standard and 12.4 s with text mask. On six more playground pages, with a cold pass on the first, `yomi:clean` fell from 7.2 to 2.9 s in total. Pepper&Carrot's page, with two text boxes over artwork, was the exception: 46 ms slower, the cost of the segmentation run.
 
-Standard kept the same patch bytes as before the change on all six passes. Text mask changes the patches, so each cleaned page was checked by eye against standard. MI-GAN's smudges inside bubbles are gone and the outlines stay whole. The scan page keeps one small vertical stroke of a letter.
+With WebGPU, the whole warm `yomi:clean` of Tojime 004, segmentation included, took 0.12 s. Without WebGPU, the text mask takes 0.69 s per page on 4 WASM threads, so it runs on WebGPU when available, like MI-GAN.
 
-With WebGPU, the whole warm `yomi:clean` of Tojime 004, segmentation included, took 0.12 s. Without WebGPU, the text mask takes 0.69 s per page on 4 WASM threads, against about 0.86 s per MI-GAN crop, so it runs on WebGPU when available, like MI-GAN. The peak GPU memory of a page with text mask was not measured on its own. The model adds one session of 66 MB of weights next to MI-GAN.
+Text mask then became the only method, after both methods cleaned all 46 Japanese playground pages, 591 text boxes, in Google Chrome 158 on the Apple M5 Pro, cross-origin isolated with 4 WASM threads. Chrome's translator wrote Spanish over each cleaned page. Times are the sum of the warm `yomi:clean` of the 46 pages; each method ran on its own, except standard on WASM, which ran in one pass with an earlier text mask, one method after the other on each page.
+
+| Backend | Clean, standard | Clean, text mask | MI-GAN runs, standard | MI-GAN runs, text mask |
+| ------- | --------------: | ---------------: | --------------------: | ---------------------: |
+| WebGPU  |          36.0 s |           10.8 s |                   475 |                     40 |
+| WASM    |         136.4 s |           51.6 s |                   475 |                     40 |
+
+Text mask needed MI-GAN on 17 pages and standard on 45. The median page took 0.15 s with text mask and 0.75 s with standard on WebGPU, and 0.73 s and 2.86 s on WASM. The strip is text mask's slowest page: 1.2 s on WebGPU and 6.3 s on WASM. Peak GPU buffer memory over the run, counted by wrapping `GPUDevice.createBuffer` and `GPUBuffer.destroy`, was 2,057 MB with standard and 2,182 MB with text mask: 125 MB more for the second session.
+
+Every cleaned and translated page was compared by eye, whole and zoomed into each text box. Text mask left the bubbles clean and their outlines whole. Standard's MI-GAN left smudges inside bubbles, smeared faces and panel borders that crossed a text box, left colored blotches on the page upscaled 2 times, and its flat fill cut a white rectangle into the hair on the scan. Text mask's flaws:
+
+- The scan keeps one vertical dash of a letter, which the text mask did not mark. `ppc-literacy03` keeps one small stroke.
+- On noisy pages, such as the scan and the page at JPEG quality 12, the fill shows faint gray patches where the letters were. Standard leaves faint ghosts on the same pages.
+- The first version painted every letter in one flat color, which showed as blocks on Pepper&Carrot's painted sky and banner. The fill now spreads the band inward and smooths it, and the blocks are gone.
+
+#### Downloads of the first translation
+
+Each model used to download when its stage first ran, one file after another. The network then sat idle while the detector loaded and ran, and while manga-ocr loaded and read. Each run below opened the playground in a new Google Chrome 158 profile with WebGPU, on the Apple M5 Pro, and timed the press of **Translate** on Tojime 004 until the **Original** button appeared. A stand-in for Chrome's translator answered at once, so the time is the models' download and work. The fast connection is the direct one, where one file downloads at about 100 Mbit/s. The throttled one goes through a local proxy that limits all connections together to 20 Mbit/s and adds 40 ms to each connection's setup. Times are medians; "idle" is the time no model request was open.
+
+| Order                                                         | Fast runs |   Fast | Idle, fast | Throttled runs | Throttled |
+| ------------------------------------------------------------- | --------: | -----: | ---------: | -------------: | --------: |
+| Each model when its stage starts, one file at a time (before) |         4 | 13.2 s |      2.8 s |              2 |    69.8 s |
+| Each model when its stage starts, its files at once           |         4 | 12.4 s |      2.8 s |              2 |    69.0 s |
+| The next model as soon as the previous one has downloaded     |         4 | 11.7 s |      0.8 s |              2 |    68.5 s |
+| Every model a page needs at once, one file at a time          |         8 | 10.7 s |      1.5 s |              2 |    68.0 s |
+| Every model a page needs at once, its files at once           |         4 |  9.4 s |      0.7 s |              2 |    67.3 s |
+| The same, at most six files of a model at once (shipped)      |         4 |  9.9 s |      0.7 s |              2 |    66.7 s |
+
+Yomi now starts every model a page needs when the job starts, and downloads up to six files of each model at once: the first translation takes 9.9 s instead of 13.2 s on the fast connection, and 66.7 s instead of 69.8 s on the throttled one. Each stage joins its model's download. While the three download, the **Translate** button shows their progress summed, counting the files already stored, so its percentage only climbs from one stage to the next, and the options page lists every download that runs.
+
+- **Hugging Face.** Every file redirects to one CDN host, `us.aws.cdn.hf.co`. Through curl, three files over one HTTP/2 connection took 9.7 and 10.2 s at once, against 10.4 s one after another. In Chrome, the 163 MB took 8.8 s of network time with every file at once, against 10.7 s one after another. Hugging Face answered every request, with up to six at once.
+- **Throttled.** The link is the limit: the 163 MB need 65.2 s at 20 Mbit/s, so no order can finish much sooner than the 66.7 s measured, and one model at a time took 69.8 s. The detector shares the link with the other models, so the job reaches **Finding text** at 23 s instead of about 6. With each model's own percentage, the button climbed to 100% for the detector and then restarted at 40% for manga-ocr and at 80% for the text mask. With the summed progress, it climbs from 0 to 33% before **Finding text** and on to 100%.
+- **MI-GAN stays on demand.** The text mask needed it on 17 of the 46 Japanese playground pages, so downloading it at the start would add 28 MB to most first translations.
+- **Memory.** A file stays in memory until it is verified and stored. With every file a page needs at once, that is up to the whole 163 MB with WebGPU and 193 MB without, where one file at a time held at most 66 and 87 MB. A model fetches at most six files at once, so the local model's 77 files hold at most 354 MB, where one at a time held 194 MB.
 
 #### What to optimize
 
-- **Text removal.** With text mask, the strip's segmentation and its remaining MI-GAN runs take most of `yomi:clean`. Measure the peak GPU memory with both sessions loaded before making text mask the default. [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
+- **Text removal.** The strip's segmentation and its remaining MI-GAN runs take most of `yomi:clean`. Without WebGPU, the segmentation takes most of the 51.6 s: the 28 pages with text that needed no MI-GAN took 21.0 s, a median of 0.72 s each. [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
 - **manga-ocr.** Without WebGPU, the int8 encoder on WASM takes most of the 122 s that 46 pages need. With WebGPU, the encoder output reaches `cross_kv` through CPU memory, and keeping it on the GPU would save a copy per batch. [ONNX Runtime Web I/O binding](https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html#keep-tensor-data-on-gpu-io-binding)
 - **Qwen3 4B.** Measure each change with the [local translation benchmark](../apps/web/tests/README.md#measure-the-local-model), and check that names stay consistent and every translation maps to its source bubble. WebLLM 0.2.89 keeps its KV cache only when a request extends the previous conversation exactly. [WebLLM request preparation](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1630-L1657) · [WebLLM completion metrics](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1112-L1160)
 - **Page scheduling.** Measure click-to-overlay and time until the next page is ready. The reader already queues up to two images against a 50% vertical margin, and jobs wait in submission order. Give the visible job priority before trying a single slot that reads the next page during translation. Keep Qwen requests and series context writes in order. Compare the visible page's latency and peak WASM and GPU memory before keeping any overlap. [Chrome offscreen documents](https://developer.chrome.com/docs/extensions/reference/api/offscreen) · [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)

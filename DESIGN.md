@@ -46,6 +46,7 @@ Quiet, dense and tool-like, in the spirit of Linear: neutral gray surfaces, one 
 - **Cursor**: enabled buttons and `role="button"` elements show the pointer, set once in the theme's base layer.
 - **Motion**: `ease-out-strong` for what enters or answers a press; `ease-spring` (575 ms, a slight overshoot) for playful state changes such as the theme toggle. Motion runs only under `prefers-reduced-motion: no-preference`.
 - **Theme toggle**: `@yomi/svelte-ui/mode-toggle` switches light and dark, and the new theme spreads in a circle from the button.
+- **Buttons over a manga image** appear while the pointer is on the image, 8px inside its top-right corner. They use the `primary` fill for Translate and `secondary` for the rest, at full opacity, with `drop-shadow-md`, so they stay legible on white pages, black pages and screentone in both modes. A lowered opacity at rest made the labels unreadable over screentone, and a translucent surface lost its edge on white pages. On an image shown narrower than 400px, the buttons show only their icons and keep the label for screen readers and as a tooltip, so they cover less of a small page. The progress keeps its text at every size: the reader waits on it rather than reading the page. A setting turns them off, since right-clicking the image offers the same actions; the progress and the error of a job still show.
 
 ## 5. Layout Principles
 

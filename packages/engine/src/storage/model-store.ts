@@ -131,18 +131,21 @@ export function watchDownloads(watcher: (event: DownloadEvent) => void): () => v
 	return () => watchers.delete(watcher);
 }
 
+const FILES_AT_ONCE = 6;
+
 async function runDownload(model: ModelDefinition, signal?: AbortSignal): Promise<void> {
 	const total = modelSize(model);
 	let loaded = await downloadedBytes(model);
 	const report = () => reportProgress(model.id, { loaded, total });
 	report();
-	for (const file of model.files) {
-		if (await isCached(file)) continue;
-		const fileStart = loaded;
+	const downloadFile = async (file: PinnedFile) => {
+		if (await isCached(file)) return;
+		let fileLoaded = 0;
 		try {
 			const data = await fetchVerified(
 				file,
 				(bytes) => {
+					fileLoaded += bytes;
 					loaded += bytes;
 					report();
 				},
@@ -156,16 +159,26 @@ async function runDownload(model: ModelDefinition, signal?: AbortSignal): Promis
 				})
 			);
 		} catch (error) {
-			loaded = fileStart;
+			loaded -= fileLoaded;
 			report();
 			throw error;
 		}
-	}
+	};
+	const waiting = [...model.files];
+	const failures: unknown[] = [];
+	const lane = async () => {
+		for (let file = waiting.shift(); file && failures.length === 0; file = waiting.shift()) {
+			await downloadFile(file).catch((error: unknown) => failures.push(error));
+		}
+	};
+	await Promise.all(Array.from({ length: FILES_AT_ONCE }, lane));
+	if (failures.length > 0) throw failures[0];
 }
 
 /**
- * Downloads every file of the model that is not cached yet, verifying each one.
- * Concurrent calls for the same model share one download.
+ * Downloads every file of the model that is not cached yet, up to six at once, verifying each
+ * one. After a file fails, no new file starts, and the download fails once the files in flight
+ * are stored. Concurrent calls for the same model share one download.
  */
 export async function downloadModel(
 	model: ModelDefinition,
@@ -196,6 +209,50 @@ export async function downloadModel(
 		await running.finished;
 	} finally {
 		if (onProgress) listeners.get(model.id)?.delete(onProgress);
+	}
+}
+
+/** Models downloading at once, with their progress summed. */
+export class JointDownload {
+	private constructor(
+		private readonly progressById: Map<string, DownloadProgress>,
+		readonly finished: Promise<void>
+	) {}
+
+	/**
+	 * Counts the files each model already stores, then starts downloading the models together, so
+	 * the summed progress starts from what is on disk.
+	 */
+	static async start(models: readonly ModelDefinition[]): Promise<JointDownload> {
+		const progressById = new Map(
+			await Promise.all(
+				models.map(async (model): Promise<[string, DownloadProgress]> => [
+					model.id,
+					{ loaded: await downloadedBytes(model), total: modelSize(model) }
+				])
+			)
+		);
+		const finished = Promise.all(
+			models.map((model) =>
+				downloadModel(model, { onProgress: (progress) => progressById.set(model.id, progress) })
+			)
+		).then(() => undefined);
+		return new JointDownload(progressById, finished);
+	}
+
+	includes(modelId: string): boolean {
+		return this.progressById.has(modelId);
+	}
+
+	/** The bytes of every model, stored or downloaded so far, against their total. */
+	progress(): DownloadProgress {
+		let loaded = 0;
+		let total = 0;
+		for (const progress of this.progressById.values()) {
+			loaded += progress.loaded;
+			total += progress.total;
+		}
+		return { loaded, total };
 	}
 }
 

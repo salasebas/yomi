@@ -3,21 +3,12 @@
 	import {
 		detectExecutionProvider,
 		isTargetLanguage,
-		isTextRemoval,
 		LANGUAGE_NAMES,
 		LOCAL_MODELS,
-		TARGET_LANGUAGES,
-		TEXT_REMOVALS,
-		TEXT_SEGMENTER
+		TARGET_LANGUAGES
 	} from '@yomi/engine';
 	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
-	import {
-		isTranslatorKind,
-		TEXT_REMOVAL_DESCRIPTIONS,
-		TEXT_REMOVAL_NAMES,
-		TRANSLATOR_NAMES,
-		TRANSLATORS
-	} from '@yomi/reader/job';
+	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as Select from '@yomi/svelte-ui/components/select';
@@ -33,8 +24,8 @@
 	const initial = loadPreferences();
 	let targetLanguage = $state(initial.targetLanguage);
 	let translator = $state(initial.translator);
-	let textRemoval = $state(initial.textRemoval);
 	let autoTranslate = $state(initial.autoTranslate);
+	let hoverButtons = $state(initial.hoverButtons);
 	let session = $state.raw<InPageSession>();
 	let extensionActive = $state(false);
 	let webGpu = $state<boolean | undefined>();
@@ -44,8 +35,8 @@
 		targetLanguage,
 		translator,
 		localModel: localModel?.id ?? '',
-		textRemoval,
-		autoTranslate
+		autoTranslate,
+		hoverButtons
 	});
 
 	onMount(() => {
@@ -75,7 +66,7 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({ targetLanguage, translator, textRemoval, autoTranslate });
+		savePreferences({ targetLanguage, translator, autoTranslate, hoverButtons });
 	});
 
 	function setTarget(value: string): void {
@@ -84,10 +75,6 @@
 
 	function setTranslator(value: string): void {
 		if (isTranslatorKind(value)) translator = value;
-	}
-
-	function setTextRemoval(value: string): void {
-		if (isTextRemoval(value)) textRemoval = value;
 	}
 </script>
 
@@ -161,35 +148,23 @@
 
 		<Field.Separator />
 
-		<Field.Field>
-			<Field.Label for="in-page-text-removal">Text removal</Field.Label>
-			<Select.Root type="single" bind:value={() => textRemoval, setTextRemoval}>
-				<Select.Trigger id="in-page-text-removal" class="w-full">
-					{TEXT_REMOVAL_NAMES[textRemoval]}
-				</Select.Trigger>
-				<Select.Content>
-					<Select.Group>
-						{#each TEXT_REMOVALS as removal (removal)}
-							<Select.Item value={removal} label={TEXT_REMOVAL_NAMES[removal]} />
-						{/each}
-					</Select.Group>
-				</Select.Content>
-			</Select.Root>
-			<Field.Description>{TEXT_REMOVAL_DESCRIPTIONS[textRemoval]}</Field.Description>
-		</Field.Field>
-
-		{#if textRemoval === 'text-mask'}
-			<ModelRow model={TEXT_SEGMENTER} downloads={inPageDownloads} />
-		{/if}
-
-		<Field.Separator />
-
 		<Field.Field orientation="horizontal">
 			<Field.Content>
 				<Field.Label for="in-page-auto">Translate as I scroll</Field.Label>
 				<Field.Description>Each page translates when it enters the viewport.</Field.Description>
 			</Field.Content>
 			<Switch id="in-page-auto" bind:checked={autoTranslate} />
+		</Field.Field>
+
+		<Field.Field orientation="horizontal">
+			<Field.Content>
+				<Field.Label for="in-page-hover">Show buttons on hover</Field.Label>
+				<Field.Description
+					>Translate and Original over the page under the pointer. Without them, only translating as
+					you scroll works here.</Field.Description
+				>
+			</Field.Content>
+			<Switch id="in-page-hover" bind:checked={hoverButtons} />
 		</Field.Field>
 	</Field.Group>
 {/if}

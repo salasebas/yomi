@@ -76,10 +76,10 @@
 			<Accordion.Trigger>How much does it download, and under which licenses?</Accordion.Trigger>
 			<Accordion.Content>
 				<p>
-					The first translation downloads 117 MB with WebGPU, or 155 MB without it: the detector
-					(Apache-2.0), manga-ocr (Apache-2.0) and MI-GAN (MIT). Qwen3 4B (Apache-2.0) adds 2.3 GB
-					and the text mask for fast text removal (GPL-3.0) 66 MB, each only if you choose it. The
-					lettering font is Comic Neue (OFL), and Yomi itself is
+					The first translation downloads 163 MB with WebGPU, or 193 MB without it: the detector
+					(Apache-2.0), manga-ocr (Apache-2.0) and the text mask (GPL-3.0). MI-GAN (MIT) adds 28 MB
+					the first time a page has text over artwork, and Qwen3 4B (Apache-2.0) 2.3 GB, only if you
+					choose it. The lettering font is Comic Neue (OFL), and Yomi itself is
 					<a href={LINKS.license}>GPL-3.0</a>.
 				</p>
 				<p>You can delete any model from Yomi’s settings, and it downloads again when needed.</p>

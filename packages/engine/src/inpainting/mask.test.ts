@@ -1,14 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { RgbaImage } from '../image';
-import {
-	letterMask,
-	otsuThreshold,
-	textMask,
-	textStrokes,
-	uniformBandColor,
-	uniformRingColor,
-	type Mask
-} from './mask';
+import { letterMask, otsuThreshold, textStrokes, uniformBandColor, type Mask } from './mask';
 
 function image(width: number, height: number, color: (x: number, y: number) => number): RgbaImage {
 	const data = new Uint8ClampedArray(width * height * 4);
@@ -34,35 +26,21 @@ describe('otsuThreshold', () => {
 	});
 });
 
-describe('textMask', () => {
+describe('textStrokes', () => {
 	test('marks dark strokes on a light bubble', () => {
 		const page = image(40, 40, (x) => (x === 20 ? 0 : 255));
-		const mask = textMask(page, box, 1);
-		const width = mask.box.x2 - mask.box.x1;
-		const at = (x: number, y: number) => mask.data[(y - mask.box.y1) * width + (x - mask.box.x1)];
-		expect(at(20, 20)).toBe(1);
-		expect(at(21, 20)).toBe(1);
-		expect(at(25, 20)).toBe(0);
-	});
-
-	test('marks light strokes on a dark background', () => {
-		const page = image(40, 40, (x) => (x === 20 ? 255 : 0));
-		const mask = textMask(page, box, 0);
+		const mask = textStrokes(page, box, 1);
 		const width = mask.box.x2 - mask.box.x1;
 		expect(mask.data[(20 - mask.box.y1) * width + (20 - mask.box.x1)]).toBe(1);
 		expect(mask.data[(20 - mask.box.y1) * width + (25 - mask.box.x1)]).toBe(0);
 	});
-});
 
-describe('uniformRingColor', () => {
-	test('returns the color around text on a plain bubble', () => {
-		const page = image(40, 40, (x, y) => (x >= 12 && x < 28 && y >= 12 && y < 28 ? 0 : 250));
-		expect(uniformRingColor(page, box)).toEqual([250, 250, 250]);
-	});
-
-	test('rejects text over hatching', () => {
-		const page = image(40, 40, (x) => (x % 2 === 0 ? 0 : 255));
-		expect(uniformRingColor(page, box)).toBeUndefined();
+	test('marks light strokes on a dark background', () => {
+		const page = image(40, 40, (x) => (x === 20 ? 255 : 0));
+		const mask = textStrokes(page, box, 0);
+		const width = mask.box.x2 - mask.box.x1;
+		expect(mask.data[(20 - mask.box.y1) * width + (20 - mask.box.x1)]).toBe(1);
+		expect(mask.data[(20 - mask.box.y1) * width + (25 - mask.box.x1)]).toBe(0);
 	});
 });
 
@@ -110,7 +88,6 @@ describe('uniformBandColor', () => {
 	test('fills letters whose text box also holds a piece of the outline', () => {
 		const page = image(40, 40, (x, y) => (letter(x, y) || x >= 28 ? 0 : 255));
 		const letters = letterMask(textStrokes(page, box, 2), pageMask(40, letter), 2);
-		expect(uniformRingColor(page, box)).toBeUndefined();
 		expect(uniformBandColor(page, letters)).toEqual([255, 255, 255]);
 	});
 

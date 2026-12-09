@@ -142,7 +142,12 @@ export const TEXT_SEGMENTER = {
 	]
 } as const satisfies ModelDefinition;
 
-/** Models every Japanese translation needs on a device, whatever the translator. */
+/** Models every page with text needs on a device, in the order it uses them. */
+export function pageModels(provider: ExecutionProvider): ModelDefinition[] {
+	return [DETECTOR, mangaOcr(provider), TEXT_SEGMENTER];
+}
+
+/** Models a Japanese translation can need on a device, whatever the translator, in the order it uses them. */
 export function pipelineModels(provider: ExecutionProvider): ModelDefinition[] {
-	return [DETECTOR, mangaOcr(provider), INPAINTER];
+	return [...pageModels(provider), INPAINTER];
 }

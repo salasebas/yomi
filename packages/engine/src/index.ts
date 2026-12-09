@@ -1,6 +1,6 @@
 export type { Box, Size } from './geometry';
 export type { DetectionKind, TextRegion } from './detection/regions';
-export { isTextRemoval, TEXT_REMOVALS, type Patch, type TextRemoval } from './inpainting/remove';
+export type { Patch } from './inpainting/remove';
 export { DETECTOR, INPAINTER, mangaOcr, pipelineModels, TEXT_SEGMENTER } from './models';
 export { detectExecutionProvider, type ExecutionProvider } from './gpu';
 export { useOnnxRuntimeFiles } from './onnx';

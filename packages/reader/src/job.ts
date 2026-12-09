@@ -1,7 +1,5 @@
 import {
 	TARGET_LANGUAGES,
-	TEXT_REMOVALS,
-	type TextRemoval,
 	type Box,
 	type DownloadProgress,
 	type PipelineStage,
@@ -17,17 +15,6 @@ export const TRANSLATOR_NAMES: Record<TranslatorKind, string> = {
 	local: 'Local model'
 };
 
-export const TEXT_REMOVAL_NAMES: Record<TextRemoval, string> = {
-	standard: 'Standard',
-	'text-mask': 'Fast'
-};
-
-export const TEXT_REMOVAL_DESCRIPTIONS: Record<TextRemoval, string> = {
-	standard: 'Fills text on plain bubbles with the bubble color and redraws the rest with MI-GAN.',
-	'text-mask':
-		'A second model finds the letters, so most bubbles get a clean fill and their outlines stay intact. Cleans most pages several times faster.'
-};
-
 export function isTranslatorKind(value: unknown): value is TranslatorKind {
 	return TRANSLATORS.some((kind) => kind === value);
 }
@@ -39,7 +26,6 @@ export const TranslateJob = z.object({
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
 	localModel: z.string(),
-	textRemoval: z.enum(TEXT_REMOVALS),
 	/** Ignore the cached result and translate again. */
 	force: z.boolean()
 });
@@ -48,7 +34,7 @@ export type TranslateJob = z.infer<typeof TranslateJob>;
 
 export type JobProgress =
 	| { readonly kind: 'queued' }
-	| { readonly kind: 'download'; readonly model: string; readonly progress: DownloadProgress }
+	| { readonly kind: 'download'; readonly progress: DownloadProgress }
 	| { readonly kind: 'stage'; readonly stage: PipelineStage | 'load-translator' | 'repaint' };
 
 export type JobErrorCode =

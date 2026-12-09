@@ -1,4 +1,4 @@
-import type { TargetLanguage, TextRemoval } from '@yomi/engine';
+import type { TargetLanguage } from '@yomi/engine';
 import type { JobUpdate, TranslateJob, TranslatorKind } from './job';
 
 /** The settings a reader works with, for the page it runs on. */
@@ -6,9 +6,10 @@ export interface ReaderSettings {
 	readonly targetLanguage: TargetLanguage;
 	readonly translator: TranslatorKind;
 	readonly localModel: string;
-	readonly textRemoval: TextRemoval;
 	/** Translate each manga image as it scrolls into view. */
 	readonly autoTranslate: boolean;
+	/** Show the buttons over an image while the pointer is on it. Progress and errors show either way. */
+	readonly hoverButtons: boolean;
 }
 
 /** What a reader needs from the app it runs in: somewhere to run jobs, and its settings. */

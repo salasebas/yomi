@@ -28,7 +28,7 @@
 			tab: 'Read',
 			title: 'Read the Japanese',
 			body: 'manga-ocr reads each bubble right to left, top to bottom, the way manga is read.',
-			facts: ['manga-ocr', '79 to 117 MB', 'Apache-2.0']
+			facts: ['manga-ocr', '86 to 117 MB', 'Apache-2.0']
 		},
 		{
 			id: 'translate',
@@ -41,8 +41,8 @@
 			id: 'clean',
 			tab: 'Clean',
 			title: 'Paint out the original',
-			body: 'Yomi fills plain bubbles and uses MI-GAN to restore artwork behind text.',
-			facts: ['MI-GAN', '27 MB', 'MIT']
+			body: 'A text mask finds the letters, so bubbles keep their outlines. MI-GAN restores artwork behind text.',
+			facts: ['Text mask and MI-GAN', '94 MB', 'GPL-3.0 and MIT']
 		},
 		{
 			id: 'letter',

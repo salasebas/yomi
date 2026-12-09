@@ -9,7 +9,8 @@ export interface Mask {
 
 export type Rgb = readonly [number, number, number];
 
-const RING_WIDTH = 4;
+/** Width in pixels of the band around text whose color decides whether the text takes a fill. */
+export const RING_WIDTH = 4;
 const RING_TOLERANCE = 24;
 const RING_UNIFORM_SHARE = 0.9;
 
@@ -69,15 +70,6 @@ function dilate(data: Uint8Array, width: number, height: number, radius: number)
 	return result;
 }
 
-/**
- * Marks the text strokes inside `textBox`: the minority side of Otsu's threshold, which is the
- * dark side for dark text on a light background and the light side for light text on dark. The
- * strokes are then grown by `dilation` pixels.
- */
-export function textMask(image: RgbaImage, textBox: Box, dilation: number): Mask {
-	return grow(textStrokes(image, textBox, dilation), dilation);
-}
-
 /** Grows the marked pixels of `mask` by `radius` pixels, inside its box. */
 export function grow(mask: Mask, radius: number): Mask {
 	return {
@@ -87,8 +79,9 @@ export function grow(mask: Mask, radius: number): Mask {
 }
 
 /**
- * The strokes `textMask` marks, before they grow, on `textBox` grown by `margin` pixels so there
- * is room to grow them.
+ * Marks the text strokes inside `textBox`: the minority side of Otsu's threshold, which is the
+ * dark side for dark text on a light background and the light side for light text on dark. The
+ * mask covers `textBox` grown by `margin` pixels, so there is room to grow the strokes.
  */
 export function textStrokes(image: RgbaImage, textBox: Box, margin: number): Mask {
 	const inner = clampToImage(textBox, image);
@@ -140,23 +133,6 @@ export function letterMask(strokes: Mask, text: Mask, dilation: number): Mask {
 }
 
 /**
- * The color of the band just outside `area` when nearly all of it is one color, which is the case
- * for text on a plain bubble. Undefined when the band has texture or lines.
- */
-export function uniformRingColor(image: RgbaImage, area: Box): Rgb | undefined {
-	const inner = clampToImage(area, image);
-	const outer = clampToImage(expand(area, RING_WIDTH), image);
-	const offsets: number[] = [];
-	for (let y = outer.y1; y < outer.y2; y++) {
-		for (let x = outer.x1; x < outer.x2; x++) {
-			if (x >= inner.x1 && x < inner.x2 && y >= inner.y1 && y < inner.y2) continue;
-			offsets.push((y * image.width + x) * 4);
-		}
-	}
-	return dominantColor(image, offsets);
-}
-
-/**
  * The color of the band just outside the marked pixels of `mask` when nearly all of it is one
  * color, which is the case for letters on a plain bubble. Undefined when the band has texture or
  * lines, or when `mask` marks nothing.
@@ -194,13 +170,17 @@ function dominantColor(image: RgbaImage, offsets: readonly number[]): Rgb | unde
 			] ?? 0
 	);
 	const [r = 0, g = 0, b = 0] = median;
+	const color: Rgb = [r, g, b];
 	let close = 0;
-	for (const offset of offsets) {
-		const near =
-			Math.abs((image.data[offset] ?? 0) - r) <= RING_TOLERANCE &&
-			Math.abs((image.data[offset + 1] ?? 0) - g) <= RING_TOLERANCE &&
-			Math.abs((image.data[offset + 2] ?? 0) - b) <= RING_TOLERANCE;
-		if (near) close += 1;
-	}
-	return close / count >= RING_UNIFORM_SHARE ? [r, g, b] : undefined;
+	for (const offset of offsets) if (isCloseTo(image.data, offset, color)) close += 1;
+	return close / count >= RING_UNIFORM_SHARE ? color : undefined;
+}
+
+/** Whether the pixel at `offset` is within the band's tolerance of `color` on every channel. */
+export function isCloseTo(data: Uint8ClampedArray, offset: number, color: Rgb): boolean {
+	return (
+		Math.abs((data[offset] ?? 0) - color[0]) <= RING_TOLERANCE &&
+		Math.abs((data[offset + 1] ?? 0) - color[1]) <= RING_TOLERANCE &&
+		Math.abs((data[offset + 2] ?? 0) - color[2]) <= RING_TOLERANCE
+	);
 }

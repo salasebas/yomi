@@ -1,4 +1,4 @@
-import { TARGET_LANGUAGES, TEXT_REMOVALS } from '@yomi/engine';
+import { TARGET_LANGUAGES } from '@yomi/engine';
 import { TRANSLATORS } from '@yomi/reader/job';
 import { z } from 'zod';
 
@@ -9,8 +9,8 @@ const Preferences = z.object({
 		.enum(TARGET_LANGUAGES)
 		.catch(() => (navigator.language.startsWith('es') ? 'es' : 'en')),
 	translator: z.enum(TRANSLATORS).catch(() => ('Translator' in globalThis ? 'chrome' : 'local')),
-	textRemoval: z.enum(TEXT_REMOVALS).catch('standard'),
-	autoTranslate: z.boolean().catch(false)
+	autoTranslate: z.boolean().catch(false),
+	hoverButtons: z.boolean().catch(true)
 });
 
 export type Preferences = z.infer<typeof Preferences>;
