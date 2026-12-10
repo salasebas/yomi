@@ -45,7 +45,7 @@ bunx playwright install chromium
 bun run bench:page-scheduling
 ```
 
-The test starts the dev server, or reuses one on port 4321. Set `PORT` to use another port. By default, a stand-in for Chrome's translator takes the time Chrome's translator took in the translation benchmark, because Chrome for Testing cannot download a language pack. Set `TRANSLATOR=local` to measure with Qwen3 4B. That run needs WebGPU, and the first one downloads the model, about 2.3 GB, into a profile under `node_modules/.cache/page-scheduling-profile`. Set `ROUNDS` to run more than three rounds.
+The test starts the dev server, or reuses one on port 4321. Set `PORT` to use another port. By default, a stand-in for Chrome's translator takes the time Chrome's translator took in the translation benchmark, because Chrome for Testing cannot download a language pack. Set `TRANSLATOR=local` to measure with Qwen3 4B. That run needs WebGPU, and the first one downloads the model, about 2.3 GB, into a profile under `node_modules/.cache/page-scheduling-profile`. Set `ROUNDS` to change the number of rounds, three by default.
 
 The test saves its report as `page-scheduling-chrome.json` or `page-scheduling-local.json` under `node_modules/.cache/playwright-results`. For each round, `visibleMs` is the time from the jump until page 5 shows its translation, and `finishedInOrder` lists the pages in the order they finished. In the scroll case, `nextAfterVisibleMs` is the time from then until page 6 finishes. Each page also gives when its job was requested, started, reached translation and finished.
 
