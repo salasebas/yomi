@@ -13,8 +13,14 @@ import Layout from '../layouts/Layout.astro';
 			<h2 class="text-xl font-semibold tracking-tight">What stays on your device</h2>
 			<p>
 				Yomi finds the text in a manga image, reads it, removes it and draws the translation in your browser. The images
-				you translate never leave your device, and neither does their text: both translators Yomi offers run on your
-				device too.
+				you translate never leave your device. Chrome's translator and the local model run on your device too, so the text
+				stays as well.
+			</p>
+			<p>
+				If you choose to translate with your own API key, Yomi sends the text of each page's bubbles, and what it remembers
+				about the series, to the provider you configured: Gemini, OpenAI, OpenRouter, or Ollama or LM Studio on your
+				computer. Never the images. Your key stays in your browser's storage for the extension and goes only to that
+				provider. That provider's own privacy policy covers what it does with the text.
 			</p>
 		</section>
 
@@ -33,7 +39,7 @@ import Layout from '../layouts/Layout.astro';
 		<section class="flex flex-col gap-2">
 			<h2 class="text-xl font-semibold tracking-tight">What Yomi keeps</h2>
 			<p>
-				Your settings, the downloaded models and your saved translations (the text and where it sits on the page, never
+				Your settings, your API key if you set one, the downloaded models and your saved translations (the text and where it sits on the page, never
 				the image) stay in your browser's storage for the extension. There is no account, no analytics and no server.
 			</p>
 			<p>

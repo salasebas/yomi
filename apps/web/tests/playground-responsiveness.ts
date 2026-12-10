@@ -12,7 +12,11 @@ const settings = {
 	autoTranslate: false,
 	hoverButtons: true
 } as const;
-const session = startInPageReader(settings, () => {});
+const session = startInPageReader(
+	settings,
+	() => {},
+	() => {}
+);
 
 const sample = new URL('/samples/ja/variant-tojime_no_siora-009-011-strip.jpg', location.origin);
 sample.searchParams.set('responsiveness-test', crypto.randomUUID());

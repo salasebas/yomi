@@ -1,4 +1,7 @@
 import {
+	API_PROVIDER_NAMES,
+	ApiTranslator,
+	ApiTranslatorError,
 	chromeTranslatorAvailability,
 	cleanPage,
 	contextFor,
@@ -9,6 +12,7 @@ import {
 	getSeriesContext,
 	locateSeries,
 	LocalTranslator,
+	missingApiSetting,
 	modelSize,
 	PipelineModels,
 	putCachedPage,
@@ -16,8 +20,10 @@ import {
 	recordPage,
 	translateImage,
 	translateWithChrome,
+	type ApiConnection,
 	type LocalModel,
 	type PageTranslate,
+	type PageTranslator,
 	type Patch
 } from '@yomi/engine';
 import { bytesToBase64 } from './base64';
@@ -43,6 +49,12 @@ export class JobFailure extends Error {
 
 export function toJobError(error: unknown): JobError {
 	if (error instanceof JobFailure) return { code: error.code, message: error.message };
+	if (error instanceof ApiTranslatorError) {
+		return {
+			code: error.fixedInSettings ? 'api-translator-setup' : 'failed',
+			message: error.message
+		};
+	}
 	return { code: 'failed', message: error instanceof Error ? error.message : String(error) };
 }
 
@@ -60,6 +72,11 @@ export interface JobRunnerOptions {
 	 * model fails.
 	 */
 	readonly modelLibraryUrl?: (model: LocalModel) => string;
+	/**
+	 * Reads where the API translator sends text and with which key. Without it, a job that asks for
+	 * the API translator fails.
+	 */
+	readonly apiConnection?: () => Promise<ApiConnection>;
 }
 
 async function fetchImage(url: string): Promise<ImageBitmap> {
@@ -191,26 +208,44 @@ export class JobRunner {
 		job: TranslateJob,
 		report: ReportProgress
 	): Promise<PageTranslate> {
-		if (job.translator === 'chrome') {
-			const chrome = this.options.chromeTranslator;
-			const availability = await (chrome?.availability ?? chromeTranslatorAvailability)(
-				job.targetLanguage
-			);
-			if (availability === 'unsupported' || availability === 'unavailable') {
-				throw new JobFailure(
-					'chrome-translator-unsupported',
-					"Chrome's translator is not available in this browser. Choose the local model in Yomi's settings."
-				);
+		switch (job.translator) {
+			case 'chrome':
+				return this.prepareChromeTranslator(job);
+			case 'local':
+				return this.withSeriesContext(job, await this.prepareLocalTranslator(job, report));
+			case 'api':
+				return this.withSeriesContext(job, await this.prepareApiTranslator());
+			default: {
+				const _exhaustive: never = job.translator;
+				return _exhaustive;
 			}
-			if (availability !== 'available') {
-				throw new JobFailure(
-					'chrome-translator-download',
-					"Download Chrome's Japanese language pack in Yomi's settings."
-				);
-			}
-			return (texts) => (chrome?.translate ?? translateWithChrome)(texts, job.targetLanguage);
 		}
+	}
 
+	private async prepareChromeTranslator(job: TranslateJob): Promise<PageTranslate> {
+		const chrome = this.options.chromeTranslator;
+		const availability = await (chrome?.availability ?? chromeTranslatorAvailability)(
+			job.targetLanguage
+		);
+		if (availability === 'unsupported' || availability === 'unavailable') {
+			throw new JobFailure(
+				'chrome-translator-unsupported',
+				"Chrome's translator is not available in this browser."
+			);
+		}
+		if (availability !== 'available') {
+			throw new JobFailure(
+				'chrome-translator-download',
+				"Download Chrome's Japanese language pack in Yomi's settings."
+			);
+		}
+		return (texts) => (chrome?.translate ?? translateWithChrome)(texts, job.targetLanguage);
+	}
+
+	private async prepareLocalTranslator(
+		job: TranslateJob,
+		report: ReportProgress
+	): Promise<PageTranslator> {
 		const model = findLocalModel(job.localModel);
 		if (!model)
 			throw new JobFailure('local-model-missing', `Unknown local model ${job.localModel}.`);
@@ -220,7 +255,7 @@ export class JobRunner {
 		if ((await detectExecutionProvider()) !== 'webgpu')
 			throw new JobFailure(
 				'webgpu-required',
-				"The local model needs WebGPU, which this browser does not offer. Choose Chrome's translator in Yomi's settings."
+				"The local model needs WebGPU, which this browser does not offer. Choose another translator in Yomi's settings."
 			);
 		if ((await downloadedBytes(model)) < modelSize(model)) {
 			throw new JobFailure(
@@ -229,7 +264,26 @@ export class JobRunner {
 			);
 		}
 		report({ kind: 'stage', stage: 'load-translator' });
-		const translator = await this.localTranslator(model, libraryUrl, report);
+		return this.localTranslator(model, libraryUrl, report);
+	}
+
+	private async prepareApiTranslator(): Promise<PageTranslator> {
+		const readConnection = this.options.apiConnection;
+		if (!readConnection)
+			throw new JobFailure('api-translator-setup', 'Your API key works only in the extension.');
+		const connection = await readConnection();
+		const missing = missingApiSetting(connection);
+		if (missing) {
+			throw new JobFailure(
+				'api-translator-setup',
+				`Enter the ${missing} for ${API_PROVIDER_NAMES[connection.provider]} in Yomi's settings.`
+			);
+		}
+		return new ApiTranslator(connection);
+	}
+
+	/** Translates each page with the series context, and records the page in it afterwards. */
+	private withSeriesContext(job: TranslateJob, translator: PageTranslator): PageTranslate {
 		return async (texts, onTranslation) => {
 			const location = locateSeries(job.pageUrl);
 			const context = contextFor(await getSeriesContext(location.series), location);

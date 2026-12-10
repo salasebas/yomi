@@ -8,7 +8,7 @@
 		TARGET_LANGUAGES
 	} from '@yomi/engine';
 	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
-	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
+	import { TRANSLATOR_NAMES, type TranslatorKind } from '@yomi/reader/job';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as Select from '@yomi/svelte-ui/components/select';
@@ -16,7 +16,11 @@
 	import { onMount, untrack } from 'svelte';
 	import { startInPageReader, type InPageSession } from '../../playground/in-page';
 	import { inPageDownloads } from '../../playground/in-page-downloads';
-	import { loadPreferences, savePreferences } from '../../playground/in-page-preferences';
+	import {
+		loadPreferences,
+		PLAYGROUND_TRANSLATORS,
+		savePreferences
+	} from '../../playground/in-page-preferences';
 
 	let { onShowSettings }: { onShowSettings: () => void } = $props();
 
@@ -49,7 +53,8 @@
 				void detectExecutionProvider().then((provider) => (webGpu = provider === 'webgpu'));
 				session = startInPageReader(
 					untrack(() => settings),
-					onShowSettings
+					onShowSettings,
+					chooseTranslator
 				);
 			}
 		};
@@ -74,7 +79,13 @@
 	}
 
 	function setTranslator(value: string): void {
-		if (isTranslatorKind(value)) translator = value;
+		const kind = PLAYGROUND_TRANSLATORS.find((candidate) => candidate === value);
+		if (kind) translator = kind;
+	}
+
+	function chooseTranslator(kind: TranslatorKind): void {
+		setTranslator(kind);
+		onShowSettings();
 	}
 </script>
 
@@ -118,7 +129,7 @@
 					</Select.Trigger>
 					<Select.Content>
 						<Select.Group>
-							{#each TRANSLATORS as kind (kind)}
+							{#each PLAYGROUND_TRANSLATORS as kind (kind)}
 								<Select.Item
 									value={kind}
 									label={TRANSLATOR_NAMES[kind]}

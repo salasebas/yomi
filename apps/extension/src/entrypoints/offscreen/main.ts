@@ -15,6 +15,7 @@ import {
 	ModelsRequest,
 	PAGE_PORT,
 	PageRequest,
+	readApiConnection,
 	type ModelsResponse,
 	type PageResponse
 } from '@/lib/messages';
@@ -29,7 +30,8 @@ deleteUnlistedModelFiles().catch((error: unknown) =>
 
 const runner = new JobRunner({
 	modelLibraryUrl: (model) =>
-		new URL(`/${MODEL_LIBRARY_DIR}/${model.library.file}`, location.origin).href
+		new URL(`/${MODEL_LIBRARY_DIR}/${model.library.file}`, location.origin).href,
+	apiConnection: readApiConnection
 });
 
 function sender<T>(port: Port) {
