@@ -2,10 +2,11 @@ import {
 	ALL_MODELS,
 	deleteUnlistedModelFiles,
 	downloadModel,
-	MODEL_LIBRARY_DIR,
+	modelLibraryPath,
 	runningDownloads,
 	useOnnxRuntimeFiles,
-	watchDownloads
+	watchDownloads,
+	type ModelLibrary
 } from '@yomi/engine';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
@@ -22,15 +23,15 @@ import { ONNX_RUNTIME_MJS } from '@/lib/onnx-runtime-files';
 
 type Port = Browser.runtime.Port;
 
+const modelLibraryUrl = (library: ModelLibrary) =>
+	new URL(`/${modelLibraryPath(library)}`, location.origin).href;
+
 useOnnxRuntimeFiles({ mjs: new URL(`/${ONNX_RUNTIME_MJS}`, location.origin).href, wasm: ortWasm });
-deleteUnlistedModelFiles().catch((error: unknown) =>
+deleteUnlistedModelFiles(modelLibraryUrl).catch((error: unknown) =>
 	console.error('Yomi could not delete unlisted model files', { error })
 );
 
-const runner = new JobRunner({
-	modelLibraryUrl: (model) =>
-		new URL(`/${MODEL_LIBRARY_DIR}/${model.library.file}`, location.origin).href
-});
+const runner = new JobRunner({ modelLibraryUrl });
 
 function sender<T>(port: Port) {
 	let connected = true;

@@ -1,6 +1,11 @@
 /// <reference lib="webworker" />
 
-import { deleteUnlistedModelFiles, MODEL_LIBRARY_DIR, useOnnxRuntimeFiles } from '@yomi/engine';
+import {
+	deleteUnlistedModelFiles,
+	modelLibraryPath,
+	useOnnxRuntimeFiles,
+	type ModelLibrary
+} from '@yomi/engine';
 import type { JobUpdate } from '@yomi/reader/job';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
@@ -15,8 +20,11 @@ import type {
 
 declare const self: DedicatedWorkerGlobalScope;
 
+const modelLibraryUrl = (library: ModelLibrary) =>
+	new URL(`/${modelLibraryPath(library)}`, location.origin).href;
+
 useOnnxRuntimeFiles({ mjs: ortMjs, wasm: ortWasm });
-deleteUnlistedModelFiles().catch((error: unknown) =>
+deleteUnlistedModelFiles(modelLibraryUrl).catch((error: unknown) =>
 	console.error('Yomi could not delete unlisted model files', { error })
 );
 
@@ -35,8 +43,7 @@ function askPage<Kind extends ChromeRequest['kind']>(
 }
 
 const runner = new JobRunner({
-	modelLibraryUrl: (model) =>
-		new URL(`/${MODEL_LIBRARY_DIR}/${model.library.file}`, location.origin).href,
+	modelLibraryUrl,
 	chromeTranslator: {
 		availability: (target) => askPage({ kind: 'chrome-availability', target }),
 		translate: (texts, target) => askPage({ kind: 'chrome-translate', texts, target })

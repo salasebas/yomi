@@ -15,5 +15,13 @@ export const QWEN3_4B_LIBRARY: ModelLibrary = {
 
 export const MODEL_LIBRARIES: readonly ModelLibrary[] = [QWEN3_4B_LIBRARY];
 
-/** Where an app serves each bundled model library, relative to its root. */
-export const MODEL_LIBRARY_DIR = 'webllm';
+/**
+ * Where an app serves `library`, relative to its root. The path holds the library's SHA-256, so
+ * a library with other bytes gets another URL and no cache keyed by URL returns the old one.
+ */
+export function modelLibraryPath(library: ModelLibrary): string {
+	return `webllm/${library.sha256}/${library.file}`;
+}
+
+/** The Cache API storage where WebLLM keeps each model library it fetches over HTTP, keyed by URL. */
+export const MODEL_LIBRARY_CACHE = 'webllm/wasm';
