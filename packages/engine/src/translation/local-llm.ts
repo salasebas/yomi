@@ -140,7 +140,7 @@ export class LocalTranslator implements PageTranslator {
 				usage = chunk.usage ?? usage;
 			}
 			this.onReply?.({ attempt, ms: performance.now() - start, finishReason, usage, answer });
-			return answer;
+			return { answer, finishReason };
 		});
 	}
 

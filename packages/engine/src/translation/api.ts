@@ -1,6 +1,6 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { APICallError, Output, streamText, type LanguageModel } from 'ai';
+import { APICallError, Output, RetryError, streamText, type LanguageModel } from 'ai';
 import {
 	API_PROVIDER_NAMES,
 	isLocalServer,
@@ -54,20 +54,33 @@ function languageModel(connection: ApiConnection): LanguageModel {
 	}
 }
 
+/**
+ * A fetch that never reached the server. Chrome rejects it with a `TypeError` that has no `cause`,
+ * which the AI SDK passes on unwrapped; a runtime that gives a cause gets an `APICallError` without
+ * a status.
+ */
+function isUnreachable(error: unknown): boolean {
+	return (
+		(error instanceof TypeError && /^(failed to fetch|fetch failed)$/i.test(error.message)) ||
+		(APICallError.isInstance(error) && error.statusCode === undefined)
+	);
+}
+
 function translatorError(error: unknown, provider: ApiProvider): unknown {
-	if (!APICallError.isInstance(error)) return error;
+	const failure = RetryError.isInstance(error) ? error.lastError : error;
 	const name = API_PROVIDER_NAMES[provider];
-	if (error.statusCode === undefined) {
-		// An unreachable local server usually has the wrong address; a provider on the internet, a
-		// connection problem.
-		return new ApiTranslatorError(
-			`Could not reach ${name}: ${error.message}`,
-			isLocalServer(provider)
-		);
+	if (isUnreachable(failure)) {
+		return isLocalServer(provider)
+			? new ApiTranslatorError(
+					`Could not reach ${name}. Check that it runs and that its address is right.`,
+					true
+				)
+			: new ApiTranslatorError(`Could not reach ${name}. Check your connection.`, false);
 	}
+	if (!APICallError.isInstance(failure) || failure.statusCode === undefined) return error;
 	return new ApiTranslatorError(
-		`${name} answered HTTP ${error.statusCode}: ${error.message}`,
-		SETTINGS_STATUSES.has(error.statusCode)
+		`${name} answered HTTP ${failure.statusCode}: ${failure.message}`,
+		SETTINGS_STATUSES.has(failure.statusCode)
 	);
 }
 
@@ -97,11 +110,14 @@ export class ApiTranslator implements PageTranslator {
 				onError: () => {}
 			});
 			let answer = '';
+			let finishReason: string | undefined;
 			try {
 				for await (const part of result.stream) {
 					if (part.type === 'text-delta') {
 						answer += part.text;
 						stream.write(part.text);
+					} else if (part.type === 'finish') {
+						finishReason = part.finishReason;
 					} else if (part.type === 'error') {
 						throw part.error;
 					}
@@ -109,7 +125,7 @@ export class ApiTranslator implements PageTranslator {
 			} catch (error) {
 				throw translatorError(error, this.provider);
 			}
-			return answer;
+			return { answer, finishReason };
 		});
 	}
 }

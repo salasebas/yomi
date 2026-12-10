@@ -233,18 +233,22 @@ export interface PageTranslator {
 /**
  * Asks for the answer to a page, and asks once more when the answer fails its check. `ask` sends
  * the prompt, writes each piece of the answer to `stream` as it arrives, and returns the whole
- * answer.
+ * answer with why the model stopped, such as `length` when it ran out of tokens.
  */
 export async function answerPage(
 	request: PageRequest,
-	ask: (input: { prompt: PagePrompt; stream: PageAnswerStream; attempt: number }) => Promise<string>
+	ask: (input: {
+		prompt: PagePrompt;
+		stream: PageAnswerStream;
+		attempt: number;
+	}) => Promise<{ answer: string; finishReason: string | null | undefined }>
 ): Promise<PageAnswer> {
 	const refresh = needsRefresh(request.context);
 	const prompt = buildPagePrompt({ ...request, refresh });
 	let lastError: unknown;
 	for (let attempt = 0; attempt < 2; attempt++) {
 		const stream = new PageAnswerStream(request.texts, request.onTranslation);
-		const answer = await ask({ prompt, stream, attempt });
+		const { answer, finishReason } = await ask({ prompt, stream, attempt });
 		try {
 			return parsePageAnswer(answer, request.texts, refresh);
 		} catch (error) {
@@ -252,6 +256,7 @@ export async function answerPage(
 			console.warn('Yomi: unexpected answer from the translator', {
 				attempt,
 				error: error.message,
+				finishReason,
 				answer
 			});
 			lastError = error;

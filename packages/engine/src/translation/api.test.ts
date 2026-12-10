@@ -167,6 +167,25 @@ describe('ApiTranslator', () => {
 		expect(answer.translations).toEqual(['Hello', 'See you']);
 	});
 
+	test('reports a local server that does not answer as a problem the settings fix', async () => {
+		globalThis.fetch = Object.assign(
+			async () => {
+				throw new TypeError('Failed to fetch');
+			},
+			{ preconnect: realFetch.preconnect }
+		);
+
+		const error = await translate({
+			provider: 'ollama',
+			model: 'qwen3:8b',
+			baseUrl: 'http://localhost:11434/v1'
+		}).catch((caught: unknown) => caught);
+
+		expect(error).toBeInstanceOf(ApiTranslatorError);
+		expect(error).toMatchObject({ fixedInSettings: true });
+		expect(String(error)).toContain('Could not reach Ollama');
+	});
+
 	test('reports a rejected key as a problem the settings fix', async () => {
 		fakeProvider([
 			new Response(JSON.stringify({ error: { message: 'Incorrect API key provided' } }), {

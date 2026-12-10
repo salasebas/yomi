@@ -52,7 +52,11 @@ export function missingApiSetting(
 	connection: ApiConnection
 ): 'API key' | 'server address' | 'model' | undefined {
 	if ('apiKey' in connection && !connection.apiKey.trim()) return 'API key';
-	if ('baseUrl' in connection && !URL.canParse(connection.baseUrl)) return 'server address';
+	if (
+		'baseUrl' in connection &&
+		!/^https?:$/.test(URL.parse(connection.baseUrl.trim())?.protocol ?? '')
+	)
+		return 'server address';
 	if (!connection.model.trim()) return 'model';
 	return undefined;
 }
