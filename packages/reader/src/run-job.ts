@@ -87,8 +87,7 @@ async function encodePatch(patch: Patch): Promise<EncodedPatch> {
 	return { box: patch.box, png: bytesToBase64(new Uint8Array(await blob.arrayBuffer())) };
 }
 
-/** Encodes each patch once, however many times a job sends it. */
-function patchEncoder(): (patch: Patch) => Promise<EncodedPatch> {
+function cachedPatchEncoder(): (patch: Patch) => Promise<EncodedPatch> {
 	const encodings = new Map<Patch, Promise<EncodedPatch>>();
 	return (patch) => {
 		let encoding = encodings.get(patch);
@@ -153,7 +152,7 @@ export class JobRunner {
 		}
 		const translate = await this.prepareTranslator(job, reportProgress);
 		return withImage(job.imageUrl, async (image) => {
-			const encode = patchEncoder();
+			const encode = cachedPatchEncoder();
 			let bubblesSent = Promise.resolve();
 			const { page, patches } = await translateImage({
 				image,

@@ -20,19 +20,14 @@
 		fontUrl: string;
 	} = $props();
 
-	/** The latest draw; an earlier one still waiting for the font gives way to it. */
-	let latest = 0;
+	let latestDraw = 0;
 
-	/**
-	 * Draws the patches and the lettering in one task once the font is ready, so no frame shows a
-	 * cleared bubble without its text. Every prop it draws is read before the wait, so a change to
-	 * any of them draws again.
-	 */
+	/** Svelte draws again when a prop read before the first `await` changes, so all of them are read there. */
 	async function draw(canvas: HTMLCanvasElement) {
 		const scene = { page, patches, width, height };
-		const id = ++latest;
+		const id = ++latestDraw;
 		await loadLetteringFont(fontUrl);
-		if (id !== latest) return;
+		if (id !== latestDraw) return;
 		const ratio = Math.min(
 			window.devicePixelRatio || 1,
 			MAX_CANVAS_SIDE / Math.max(scene.width, scene.height)

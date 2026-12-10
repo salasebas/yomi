@@ -176,7 +176,7 @@ export class PageImage {
 		content: { left: 0, top: 0, width: 0, height: 0 },
 		visible: { left: 0, top: 0, width: 0, height: 0 }
 	});
-	status = $state<ImageStatus>({ kind: 'idle' });
+	status = $state.raw<ImageStatus>({ kind: 'idle' });
 	showOriginal = $state(false);
 
 	private readonly source: string;

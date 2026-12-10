@@ -75,8 +75,7 @@ function requests(): unknown[] {
 }
 
 let failedPages = 0;
-/** Pages translated without a refresh of the summary and glossary, the common case. */
-const plainPages: { ms: number; firstTranslationMs: number }[] = [];
+const pagesWithoutRefresh: { ms: number; firstTranslationMs: number }[] = [];
 
 async function translateSeries(
 	translator: LocalTranslator,
@@ -117,7 +116,7 @@ async function translateSeries(
 			continue;
 		}
 		if (firstTranslationMs === undefined) throw new Error(`No translation of ${page} streamed`);
-		if (!answer.refresh) plainPages.push({ ms, firstTranslationMs });
+		if (!answer.refresh) pagesWithoutRefresh.push({ ms, firstTranslationMs });
 		context = recordPage(
 			context,
 			texts.map((source, index) => ({ source, translation: answer.translations[index] ?? '' })),
@@ -193,10 +192,10 @@ async function benchmark(): Promise<void> {
 				synchronousPipelines,
 				medianRoundMs: median(roundMs),
 				pagesWithoutRefresh: {
-					count: plainPages.length,
-					medianMs: median(plainPages.map(({ ms }) => ms)),
+					count: pagesWithoutRefresh.length,
+					medianMs: median(pagesWithoutRefresh.map(({ ms }) => ms)),
 					medianFirstTranslationMs: median(
-						plainPages.map(({ firstTranslationMs }) => firstTranslationMs)
+						pagesWithoutRefresh.map(({ firstTranslationMs }) => firstTranslationMs)
 					)
 				},
 				roundMs,
