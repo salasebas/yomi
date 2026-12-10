@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test';
-import { deleteUnlistedOnnxFiles, DETECTOR, INPAINTER, mangaOcr, TEXT_SEGMENTER } from './models';
+import { deleteUnlistedModelFiles, DETECTOR, INPAINTER, mangaOcr, TEXT_SEGMENTER } from './models';
 import { LOCAL_MODELS } from './translation/local-llm';
 
 const stored = new Map<string, Set<string>>();
@@ -24,7 +24,7 @@ beforeEach(() => {
 	});
 });
 
-test('the cleanup deletes the ONNX files no model lists and keeps every listed and WebLLM file', async () => {
+test('the cleanup deletes the model files no model lists and keeps every listed file and model library', async () => {
 	const listed = [DETECTOR, mangaOcr('webgpu'), mangaOcr('wasm'), TEXT_SEGMENTER, INPAINTER]
 		.flatMap((model) => model.files)
 		.map((file) => file.url);
@@ -33,9 +33,20 @@ test('the cleanup deletes the ONNX files no model lists and keeps every listed a
 	for (const url of [...listed, replacedDecoder]) cached('yomi-models').add(url);
 	const webllmFiles = LOCAL_MODELS.flatMap((model) => model.files);
 	for (const file of webllmFiles) cached(file.cache).add(file.url);
+	const olderQwen =
+		'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/0123456789abcdef0123456789abcdef01234567';
+	cached('webllm/config').add(`${olderQwen}/mlc-chat-config.json`);
+	cached('webllm/model').add(`${olderQwen}/params_shard_0.bin`);
+	const modelLibrary =
+		'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_80/Qwen3-4B-q4f16_1-ctx4k_cs1k-webgpu.wasm';
+	cached('webllm/wasm').add(modelLibrary);
 
-	await deleteUnlistedOnnxFiles();
+	await deleteUnlistedModelFiles();
 
 	expect(cached('yomi-models')).toEqual(new Set(listed));
-	for (const file of webllmFiles) expect(cached(file.cache)).toContain(file.url);
+	for (const name of ['webllm/config', 'webllm/model']) {
+		const current = webllmFiles.filter((file) => file.cache === name).map((file) => file.url);
+		expect(cached(name)).toEqual(new Set(current));
+	}
+	expect(cached('webllm/wasm')).toEqual(new Set([modelLibrary]));
 });

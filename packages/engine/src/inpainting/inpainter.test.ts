@@ -127,4 +127,45 @@ describe('Inpainter', () => {
 		expect(runs[0]?.image.data[80 * 80 + 6 * 80 + 5]).toBeCloseTo((8 + 6) / 127.5 - 1, 5);
 		expect(Array.from(patch.pixels.data.slice(0, 4))).toEqual([32, 32, 128, 255]);
 	});
+
+	describe('on a crop of more than 512 × 512 pixels', () => {
+		const fullPageCrop = (width: number, height: number, x: number, y: number) => {
+			const box = { x1: 32, y1: 32, x2: width - 32, y2: height - 32 };
+			const maskWidth = width - 64;
+			const data = new Uint8Array(maskWidth * (height - 64));
+			data[(y - box.y1) * maskWidth + x - box.x1] = 1;
+			return {
+				page: { width, height, data: new Uint8ClampedArray(width * height * 4).fill(200) },
+				mask: { box, data },
+				letter: (y - box.y1) * maskWidth + x - box.x1
+			};
+		};
+
+		test('scales a 2,048 × 512 crop to the same area, 1,024 × 256, and maps the fill back to the page', async () => {
+			const { runs, inpainter } = coordinateModel();
+			const { page, mask, letter } = fullPageCrop(2048, 512, 400, 300);
+			const patch = await inpainter.inpaint(page, mask);
+			expect(runs[0]?.image.dims).toEqual([1, 3, 256, 1024]);
+			expect(Array.from(patch.pixels.data.slice(letter * 4, letter * 4 + 4))).toEqual([
+				200, 150, 128, 255
+			]);
+		});
+
+		test('leaves a tall crop of less area unscaled, such as a 240 × 1,064 shout', async () => {
+			const { runs, inpainter } = coordinateModel();
+			const { page, mask } = fullPageCrop(240, 1064, 100, 500);
+			await inpainter.inpaint(page, mask);
+			expect(runs[0]?.image.dims).toEqual([1, 3, 1064, 240]);
+		});
+
+		test('marks a scaled pixel as hole when any letter falls in it', async () => {
+			const { runs, inpainter } = coordinateModel();
+			const { page, mask } = fullPageCrop(2048, 512, 33, 33);
+			await inpainter.inpaint(page, mask);
+			const run = runs[0];
+			expect(run?.mask.data[16 * 1024 + 16]).toBe(1);
+			expect(run?.image.data[16 * 1024 + 16]).toBe(0);
+			expect(run?.mask.data[16 * 1024 + 17]).toBe(0);
+		});
+	});
 });

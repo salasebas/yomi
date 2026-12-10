@@ -96,7 +96,7 @@ function fillMask(image: RgbaImage, mask: Mask, color: Rgb, tolerance: number): 
 			painted[index] = 1;
 			marked[index] = 0;
 		});
-		filled.push(...ring);
+		for (const index of ring) filled.push(index);
 		const next = new Set<number>();
 		for (const index of ring) {
 			for (const other of neighbors(index)) if (marked[other]) next.add(other);

@@ -1,9 +1,8 @@
 import {
-	deleteUnlistedOnnxFiles,
+	ALL_MODELS,
+	deleteUnlistedModelFiles,
 	downloadModel,
-	LOCAL_MODELS,
 	MODEL_LIBRARY_DIR,
-	pipelineModels,
 	runningDownloads,
 	useOnnxRuntimeFiles,
 	watchDownloads
@@ -24,7 +23,7 @@ import { ONNX_RUNTIME_MJS } from '@/lib/onnx-runtime-files';
 type Port = Browser.runtime.Port;
 
 useOnnxRuntimeFiles({ mjs: new URL(`/${ONNX_RUNTIME_MJS}`, location.origin).href, wasm: ortWasm });
-deleteUnlistedOnnxFiles().catch((error: unknown) =>
+deleteUnlistedModelFiles().catch((error: unknown) =>
 	console.error('Yomi could not delete unlisted model files', { error })
 );
 
@@ -77,8 +76,6 @@ function servePage(port: Port): void {
 			.finally(() => jobs.delete(jobId));
 	});
 }
-
-const ALL_MODELS = [...pipelineModels('webgpu'), ...pipelineModels('wasm'), ...LOCAL_MODELS];
 
 /** A download reports every network chunk; a page redraws its progress bar at most this often. */
 const PROGRESS_INTERVAL_MS = 100;

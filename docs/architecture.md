@@ -38,9 +38,9 @@ Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`,
 
 ### Text removal starts from a text mask
 
-comic-text-detector marks the text pixels of the whole page in one run. The letters are the strokes of step 2 that it marks, and the other strokes belong to the artwork, such as a bubble outline that crosses the text box. When the band around the letters is close to one color, the letters are painted from that band inward, ring by ring, and then smoothed, so shading or a gradient continues under them. The artwork keeps its pixels. On a band that is one color within 12 levels, the fill also repaints the compression noise around the letters: pixels within two dilations of a letter whose color differs from the band by 7 to 24 levels, unless they touch a stroke the text mask left unmarked. Otherwise AOT-GAN runs on the strokes, grown by the dilation, in a crop that extends 32 pixels past them.
+comic-text-detector marks the text pixels of the whole page in one run. The letters are the strokes of step 2 that it marks, and the other strokes belong to the artwork, such as a bubble outline that crosses the text box. When the band around the letters is close to one color, the letters are painted from that band inward, ring by ring, and then smoothed, so shading or a gradient continues under them. The artwork keeps its pixels. On a band that is one color within 12 levels, the fill also repaints the compression noise around the letters: pixels within two dilations of a letter whose color differs from the band by 7 to 24 levels, unless they touch a stroke the text mask left unmarked. Otherwise AOT-GAN runs on the strokes, grown by the dilation, in a crop that extends 32 pixels past them. Yomi scales a crop of more than 512 × 512 pixels down to that area before AOT-GAN runs, and scales the fill back up to the letters.
 
-Text mask replaced an earlier method that filled the whole text box when the ring around it was one color and sent every other box to MI-GAN. A text box usually holds a piece of its bubble's outline, so its ring is rarely one color: that method filled only 16 of the 111 boxes of the translation benchmark, and text mask fills 102 of them. Those counts predate the duplicate-box fix; the benchmark's six passes now hold 108 boxes. The first inpainting model, MI-GAN, cost about 70 ms per box on WebGPU whatever the box's size, because `migan_pipeline_v2` scales every crop to 512 × 512. AOT-GAN replaced it, and its cost grows with the crop's area: about 18 ms for a 64 × 128 input. [Text removal](#text-removal) compares the methods and the models.
+Text mask replaced an earlier method that filled the whole text box when the ring around it was one color and sent every other box to MI-GAN. A text box usually holds a piece of its bubble's outline, so its ring is rarely one color: that method filled only 16 of the 111 boxes of the translation benchmark, and text mask fills 102 of them. Those counts predate the duplicate-box fix; the benchmark's six passes now hold 108 boxes. The first inpainting model, MI-GAN, cost about 70 ms per box on WebGPU whatever the box's size, because `migan_pipeline_v2` scales every crop to 512 × 512. AOT-GAN replaced it. Its cost grows with the crop's area until the crop reaches 512 × 512 pixels: about 18 ms for a 64 × 128 input and 96 ms for 512 × 512. [Text removal](#text-removal) compares the methods and the models, and [The largest crops](#the-largest-crops) sets the limit.
 
 ## Where each part runs
 
@@ -146,7 +146,7 @@ The series context comes from the page URL: the series is the host and the path 
 | IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts. |
 | `chrome.storage.local` | Settings. Never `storage.sync`.                                                                               |
 
-The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. When the offscreen document or the playground worker starts, it deletes every ONNX file that no model lists for WebGPU or WASM, such as the weights a newer version replaced. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
+The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. When the offscreen document or the playground worker starts, it deletes every file in the model caches that no model of the running version lists for WebGPU, WASM or the local LLM, such as the weights a newer version replaced or a model file pinned to an older commit. It reads only the caches that current models use, so a change that drops the last model of a cache, such as the last local LLM, must delete that cache itself. WebLLM's cache of model libraries, `webllm/wasm`, holds no weights and stays as it is. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 
 ## Manifest V3 rules
 
@@ -361,7 +361,7 @@ The shipped version is AOT-GAN and the repaint of compression noise, with a crop
 | ----------------------------------- | -----: | -----: | -----: | -----------: |
 | Sum of `yomi:clean`, WASM, one pass | 61.8 s | 64.4 s | 66.9 s |       67.6 s |
 
-The final comparison alternated main and the shipped version for five rounds. On the 45 pages with text, the median round of `yomi:clean` took 12.0 s on main and 10.2 s on the shipped version with WebGPU, and 65.9 s and 61.1 s with WASM. The page with no text is left out, because the replica of main that the run used segments it. The inpainter reads its crops from the page buffer, as the trial of that change in the table above did, and its cost follows the crop's area, so a very large text box over artwork costs more than with MI-GAN. The benchmark did not measure the largest box. The first translation downloads the same 163 MB with WebGPU and 193 MB without, and a page with text over artwork downloads 23 MB instead of 28 MB.
+The final comparison alternated main and the shipped version for five rounds. On the 45 pages with text, the median round of `yomi:clean` took 12.0 s on main and 10.2 s on the shipped version with WebGPU, and 65.9 s and 61.1 s with WASM. The page with no text is left out, because the replica of main that the run used segments it. The inpainter reads its crops from the page buffer, as the trial of that change in the table above did, and its cost follows the crop's area, so a very large text box over artwork costs more than with MI-GAN. [The largest crops](#the-largest-crops) measures that cost and caps it. The first translation downloads the same 163 MB with WebGPU and 193 MB without, and a page with text over artwork downloads 23 MB instead of 28 MB.
 
 AOT-GAN's single-crop times, from three runs of one session, are in [Each model runs on its fastest backend](#each-model-runs-on-its-fastest-backend). The sizes are the tensors the benchmark fed to each session. The shipped code gives AOT-GAN at least 72 pixels a side, because `onnxruntime` on the CPU rejects a smaller side with a reflection padding error, so the 64 × 128 input is smaller than anything the shipped code runs. On WebGPU, a 64 × 128 input took 18 ms with AOT-GAN and 88 ms with MI-GAN, and a 120 × 300 input 41 and 99 ms. On WASM, the 64 × 128 input took 166 and 323 ms, and the 120 × 300 input 418 and 350 ms: AOT-GAN is slower on a large crop there.
 
@@ -372,6 +372,37 @@ The flaws that remain:
 - A regression on `ppc-literacy03`. AOT-GAN fills the green `SMS` label of the phone with gray dither where main kept the green. The translation covers most of it.
 - The dot on Tojime 004. The detector's box is too tight, which is the detector's matter (#69).
 - Boxes that the detector places over a photo, a sheet of paper or an icon. Main and the shipped version both erase them.
+
+#### The largest crops
+
+AOT-GAN's time and memory grow with the crop's area. These square crops ran in headless Chromium 159 on the Apple M5 Pro, each size in a fresh page, and the times are the median of the runs after the first. GPU memory is the peak of live buffers, counted by wrapping `GPUDevice.createBuffer` and `GPUBuffer.destroy`. WASM memory is the size of ONNX Runtime's WebAssembly memory, which never shrinks.
+
+| Crop          |   WebGPU | GPU memory | WASM, 4 threads | WASM, 1 thread | WASM memory |
+| ------------- | -------: | ---------: | --------------: | -------------: | ----------: |
+| 256 × 256     |    26 ms |     156 MB |          294 ms |       1,106 ms |      116 MB |
+| 512 × 512     |    96 ms |     643 MB |        1,205 ms |       4,554 ms |      305 MB |
+| 768 × 768     |   292 ms |   1,685 MB |        3,476 ms |       8,534 ms |      619 MB |
+| 1,024 × 1,024 |   429 ms |   2,245 MB |        5,044 ms |      15,001 ms |    1,038 MB |
+| 2,048 × 2,048 | 1,853 ms |   7,800 MB |       20,085 ms |      62,368 ms |    3,531 MB |
+
+At 2,048 × 2,048, WASM holds 3.5 GB, close to the 4 GB that 32-bit WebAssembly can address.
+
+Real pages need far smaller crops. The largest AOT-GAN input was 496 × 104 on the 46 Japanese playground pages, and 240 × 1,064 on 49 pages of _Mahou Shoujo holoWitches!_ from its official free reader, at 1,000 × 1,532: a shout over speed lines. On 36 Japanese pages of _Pepper&Carrot_ episodes 6, 29, 31 and 33 at the 2,481 × 3,503 of its `hi-res` edition, it was 1,168 × 536, a sound effect over color art. Five of the _holoWitches!_ pages scaled up 2 times reached 568 × 1,544.
+
+Yomi caps the area at 512 × 512 pixels, the size MI-GAN ran every crop at. It caps the area and not the longer side, because time and memory follow the area: the 240 × 1,064 shout costs about as much as a 505 × 505 square. A larger crop is averaged down to the limit, and a scaled pixel is a hole when any letter falls in it, so no letter shows through the fill. The fill is scaled back up with bilinear interpolation and written only over the letters. Every crop of the 95 pages at the playground's and the official reader's size is under the limit, and those pages keep the same patches, byte for byte. manga-image-translator and BallonsTranslator scale an image down the same way when its longer side passes 2,048 pixels, but they run PyTorch on a desktop GPU or CPU. [manga-image-translator's `inpainting_lama_mpe.py`](https://github.com/zyddnys/manga-image-translator/blob/main/manga_translator/inpainting/inpainting_lama_mpe.py) · [BallonsTranslator's `inpaint_default.py`](https://github.com/dmMaze/BallonsTranslator/blob/master/ballontranslator/modules/inpaint/inpaint_default.py)
+
+The six pages whose crops pass the limit, the five scaled-up _holoWitches!_ pages and one _Pepper&Carrot_ page, cleaned faster and with less memory:
+
+| Six pages                         | No limit | 512 × 512 |
+| --------------------------------- | -------: | --------: |
+| `yomi:clean`, WebGPU              |    9.6 s |     4.5 s |
+| Peak GPU memory, every model      | 3,094 MB |  1,252 MB |
+| `yomi:clean`, WASM with 4 threads |   37.0 s |    22.1 s |
+| WASM memory, every model          | 1,203 MB |    669 MB |
+
+Compared by eye, neither fill wins everywhere. On the black-and-white pages, the scaled fills continue more of the speed lines and of a face, where the full-size fills leave wide white areas. On the color page, the scaled fill has the same shapes but is softer: it loses the paper texture and the fine edges that the full-size fill keeps. A limit of 768 × 768 looked like no limit.
+
+The _Pepper&Carrot_ pages also crashed the fill. It passed every pixel of a ring to `Array.prototype.push` as separate arguments, and a ring with more pixels than V8 accepts as arguments threw `RangeError`, so page 10 of episode 6 failed to clean. The fill now appends the pixels one by one.
 
 #### Downloads of the first translation
 
