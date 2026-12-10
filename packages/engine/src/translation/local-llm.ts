@@ -97,8 +97,8 @@ export class LocalTranslator {
 
 	/**
 	 * Downloads and verifies the weights into the caches WebLLM reads, then loads the model.
-	 * `libraryUrl` is where the app serves `model.library.file`. `onReply` receives every answer
-	 * the model gives, for measuring it.
+	 * `libraryUrl` is where the app serves `modelLibraryPath(model.library)`. `onReply` receives
+	 * every answer the model gives, for measuring it.
 	 */
 	static async load(
 		model: LocalModel,

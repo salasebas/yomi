@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { MODEL_LIBRARIES, MODEL_LIBRARY_DIR } from '@yomi/engine/model-libraries';
+import { MODEL_LIBRARIES, modelLibraryPath } from '@yomi/engine/model-libraries';
 import { verifiedLibraryFile } from '@yomi/engine/model-library-files';
 import { defineWxtModule } from 'wxt/modules';
 
@@ -12,7 +12,7 @@ export default defineWxtModule({
 			for (const library of MODEL_LIBRARIES) {
 				files.push({
 					absoluteSrc: await verifiedLibraryFile(library, cacheDir),
-					relativeDest: `${MODEL_LIBRARY_DIR}/${library.file}`
+					relativeDest: modelLibraryPath(library)
 				});
 			}
 		});

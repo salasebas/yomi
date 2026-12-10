@@ -1,6 +1,11 @@
 import type { ExecutionProvider } from './gpu';
 import { deleteUnlistedFiles, type ModelDefinition, type PinnedFile } from './storage/model-store';
 import { LOCAL_MODELS } from './translation/local-llm';
+import {
+	MODEL_LIBRARIES,
+	MODEL_LIBRARY_CACHE,
+	type ModelLibrary
+} from './translation/model-libraries';
 
 const ONNX_CACHE = 'yomi-models';
 
@@ -159,7 +164,19 @@ export const ALL_MODELS: readonly ModelDefinition[] = Array.from(
 	new Set([...pipelineModels('webgpu'), ...pipelineModels('wasm'), ...LOCAL_MODELS])
 );
 
-/** Deletes the cached model files that no model of this version lists, such as weights a newer version replaced or re-pinned. */
-export function deleteUnlistedModelFiles(): Promise<void> {
-	return deleteUnlistedFiles(ALL_MODELS.flatMap((model) => model.files));
+/**
+ * Deletes the cached model files that no model of this version lists, such as weights a newer
+ * version replaced or re-pinned, and every model library WebLLM stored at a URL other than
+ * `modelLibraryUrl` of a current library.
+ */
+export function deleteUnlistedModelFiles(
+	modelLibraryUrl: (library: ModelLibrary) => string
+): Promise<void> {
+	return deleteUnlistedFiles([
+		...ALL_MODELS.flatMap((model) => model.files),
+		...MODEL_LIBRARIES.map((library) => ({
+			url: modelLibraryUrl(library),
+			cache: MODEL_LIBRARY_CACHE
+		}))
+	]);
 }
