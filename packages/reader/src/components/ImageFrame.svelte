@@ -12,6 +12,7 @@
 	import type { PageImage, Rect } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
 	import Overlay from './Overlay.svelte';
+	import TranslatorChoice from './TranslatorChoice.svelte';
 
 	let { image, reader, hovered }: { image: PageImage; reader: Reader; hovered: boolean } = $props();
 
@@ -116,6 +117,12 @@
 							<RotateCwIcon />
 						</Button>
 					</div>
+				{:else if image.status.error.code === 'chrome-translator-unsupported'}
+					<TranslatorChoice
+						translators={reader.translators}
+						reason={image.status.error.message}
+						onChoose={(translator) => reader.chooseTranslator(image, translator)}
+					/>
 				{:else}
 					<Alert.Root variant="destructive">
 						<CircleAlertIcon />

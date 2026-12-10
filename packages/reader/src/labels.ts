@@ -37,6 +37,7 @@ export function isFixedInSettings(code: JobErrorCode): boolean {
 		code === 'chrome-translator-unsupported' ||
 		code === 'chrome-translator-download' ||
 		code === 'local-model-missing' ||
-		code === 'webgpu-required'
+		code === 'webgpu-required' ||
+		code === 'api-translator-setup'
 	);
 }

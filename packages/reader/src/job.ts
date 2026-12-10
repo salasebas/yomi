@@ -8,12 +8,13 @@ import {
 } from '@yomi/engine';
 import { z } from 'zod';
 
-export const TRANSLATORS = ['chrome', 'local'] as const;
+export const TRANSLATORS = ['chrome', 'local', 'api'] as const;
 export type TranslatorKind = (typeof TRANSLATORS)[number];
 
 export const TRANSLATOR_NAMES: Record<TranslatorKind, string> = {
 	chrome: "Chrome's translator",
-	local: 'Local model'
+	local: 'Local model',
+	api: 'Your API key'
 };
 
 export function isTranslatorKind(value: unknown): value is TranslatorKind {
@@ -43,6 +44,7 @@ export type JobErrorCode =
 	| 'chrome-translator-download'
 	| 'local-model-missing'
 	| 'webgpu-required'
+	| 'api-translator-setup'
 	| 'image-unreadable'
 	| 'failed';
 

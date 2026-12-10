@@ -1,16 +1,18 @@
 import { JSONParser } from '@streamparser/json';
 import { z } from 'zod';
 import { LANGUAGE_NAMES, type TargetLanguage } from './languages';
-import { GlossaryEntry, type SeriesContext } from './series';
+import { GlossaryEntry, needsRefresh, type SeriesContext } from './series';
 
 /**
  * The answer for `count` texts. `translations` has one required key per text number, so a model
- * held to this schema by constrained decoding cannot leave a text out.
+ * held to this schema by constrained decoding cannot leave a text out. `nonEmpty` also forbids an
+ * empty translation.
  */
-function pageOutput(count: number, refresh: boolean) {
+function pageOutput(count: number, refresh: boolean, nonEmpty = true) {
+	const translation = nonEmpty ? z.string().min(1) : z.string();
 	const translations = z.object(
 		Object.fromEntries(
-			Array.from({ length: count }, (_, index) => [String(index + 1), z.string().min(1)])
+			Array.from({ length: count }, (_, index) => [String(index + 1), translation])
 		)
 	);
 	const context = {
@@ -27,6 +29,11 @@ export interface PagePrompt {
 	readonly user: string;
 	/** JSON schema of the expected answer. */
 	readonly schema: string;
+	/**
+	 * The answer's shape without `minLength`, which OpenAI's strict structured outputs reject.
+	 * `parsePageAnswer` rejects an empty translation either way.
+	 */
+	readonly apiOutput: z.ZodType;
 	/**
 	 * A ceiling on the answer's length, about three times the longest answer measured, so a model
 	 * stuck repeating one character stops instead of generating until its context is full.
@@ -102,7 +109,13 @@ export function buildPagePrompt(input: {
 	const sourceLength = input.texts.reduce((total, text) => total + text.length, 0);
 	const maxTokens =
 		64 + 16 * input.texts.length + 4 * sourceLength + (input.refresh ? CONTEXT_TOKENS : 0);
-	return { system, user, schema: JSON.stringify(schema), maxTokens };
+	return {
+		system,
+		user,
+		schema: JSON.stringify(schema),
+		apiOutput: pageOutput(input.texts.length, input.refresh, false),
+		maxTokens
+	};
 }
 
 /** Qwen3 opens its answer with an empty `<think></think>` block even when thinking is off. */
@@ -198,4 +211,56 @@ export function parsePageAnswer(
 				? { summary: data.summary, glossary: data.glossary }
 				: undefined
 	};
+}
+
+/** The texts of one page to translate, with what the translator knows about the series. */
+export interface PageRequest {
+	readonly texts: readonly string[];
+	readonly target: TargetLanguage;
+	readonly context: SeriesContext;
+	/**
+	 * Gets each translation as soon as the model has written it; when the answer fails its check,
+	 * the retry reports every text again.
+	 */
+	readonly onTranslation: TranslationListener;
+}
+
+/** A translator that answers a whole page in one request. */
+export interface PageTranslator {
+	translatePage(request: PageRequest): Promise<PageAnswer>;
+}
+
+/**
+ * Asks for the answer to a page, and asks once more when the answer fails its check. `ask` sends
+ * the prompt, writes each piece of the answer to `stream` as it arrives, and returns the whole
+ * answer with why the model stopped, such as `length` when it ran out of tokens.
+ */
+export async function answerPage(
+	request: PageRequest,
+	ask: (input: {
+		prompt: PagePrompt;
+		stream: PageAnswerStream;
+		attempt: number;
+	}) => Promise<{ answer: string; finishReason: string | null | undefined }>
+): Promise<PageAnswer> {
+	const refresh = needsRefresh(request.context);
+	const prompt = buildPagePrompt({ ...request, refresh });
+	let lastError: unknown;
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const stream = new PageAnswerStream(request.texts, request.onTranslation);
+		const { answer, finishReason } = await ask({ prompt, stream, attempt });
+		try {
+			return parsePageAnswer(answer, request.texts, refresh);
+		} catch (error) {
+			if (!(error instanceof TranslationFormatError)) throw error;
+			console.warn('Yomi: unexpected answer from the translator', {
+				attempt,
+				error: error.message,
+				finishReason,
+				answer
+			});
+			lastError = error;
+		}
+	}
+	throw lastError;
 }

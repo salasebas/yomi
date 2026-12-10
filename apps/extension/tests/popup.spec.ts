@@ -4,14 +4,19 @@ import { fileURLToPath } from 'node:url';
 const extension = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
 const playground = 'http://localhost:4321/playground';
 
-const test = base.extend<{ extensionOrigin: string }>({
-	context: async ({ headless }, use) => {
+const test = base.extend<{ extensionOrigin: string; translatorApi: boolean }>({
+	translatorApi: [true, { option: true }],
+	context: async ({ headless, translatorApi }, use) => {
 		const context = await chromium.launchPersistentContext('', {
 			channel: 'chromium',
 			headless,
 			colorScheme: 'dark',
 			reducedMotion: 'reduce',
-			args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]
+			args: [
+				...(translatorApi ? [] : ['--disable-features=TranslationAPI']),
+				`--disable-extensions-except=${extension}`,
+				`--load-extension=${extension}`
+			]
 		});
 		try {
 			await use(context);
@@ -194,4 +199,39 @@ test('a click inside the buttons over an image stays off the page', async ({ con
 	const gap = (alert.y + alert.height + buttons.y) / 2;
 	await page.mouse.click(buttons.x + buttons.width / 2, gap);
 	await expect(image).not.toHaveAttribute('data-clicked');
+});
+
+test.describe("in a browser without Chrome's translator", () => {
+	test.use({ translatorApi: false });
+
+	test('the first translation asks for another translator', async ({
+		context,
+		extensionOrigin
+	}) => {
+		const page = await context.newPage();
+		await page.goto(playground);
+		await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+		const reader = page.locator('yomi-reader');
+		await page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
+		await reader.getByRole('button', { name: 'Translate', exact: true }).click();
+		await expect(reader.getByText('Choose a translator')).toBeVisible();
+
+		await reader.getByRole('button', { name: 'Your API key' }).click();
+		await expect
+			.poll(() => context.pages().some((open) => open.url() === `${extensionOrigin}/options.html`))
+			.toBe(true);
+		const options = context
+			.pages()
+			.find((open) => open.url() === `${extensionOrigin}/options.html`);
+		if (!options) throw new Error('Settings did not open');
+		await options.getByLabel('API key').fill('test-key');
+		await options.getByLabel('Model').fill('test-model');
+		await expect(reader.getByText('Choose a translator')).toHaveCount(0);
+
+		const stored = await options.evaluate(() => chrome.storage.local.get(null));
+		expect(stored).toMatchObject({
+			settings: { translator: 'api' },
+			apiConnection: { provider: 'gemini', apiKey: 'test-key', model: 'test-model' }
+		});
+	});
 });

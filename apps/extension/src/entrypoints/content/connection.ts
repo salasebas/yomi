@@ -1,5 +1,11 @@
 import type { ReaderHost } from '@yomi/reader';
-import { isFinal, type JobUpdate, type TranslateJob } from '@yomi/reader/job';
+import {
+	isFinal,
+	TRANSLATORS,
+	type JobUpdate,
+	type TranslateJob,
+	type TranslatorKind
+} from '@yomi/reader/job';
 import type { Browser } from 'wxt/browser';
 import {
 	ensureOffscreen,
@@ -8,12 +14,14 @@ import {
 	type PageRequest,
 	type PageResponse
 } from '@/lib/messages';
+import { saveSettings } from '@/lib/settings';
 
 type Listener = (update: JobUpdate) => void;
 
 /** Runs the tab's jobs in the offscreen document, over a port opened on the first job and reopened after a restart. */
 export class OffscreenConnection implements ReaderHost {
 	readonly fontUrl = browser.runtime.getURL('/fonts/comic-neue-bold.woff2');
+	readonly translators = TRANSLATORS;
 	private port?: Promise<Browser.runtime.Port>;
 	private readonly listeners = new Map<string, Listener>();
 
@@ -50,6 +58,10 @@ export class OffscreenConnection implements ReaderHost {
 
 	openSettings(): void {
 		void openSettings();
+	}
+
+	chooseTranslator(translator: TranslatorKind): void {
+		void saveSettings({ translator }).then(openSettings);
 	}
 
 	private connect(): Promise<Browser.runtime.Port> {

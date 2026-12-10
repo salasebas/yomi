@@ -1,7 +1,7 @@
 import type { PageRegion } from '@yomi/engine';
 import { base64ToBytes } from './base64';
 import type { ReaderHost, ReaderSettings } from './host';
-import type { EncodedBubble, EncodedPatch, JobProgress } from './job';
+import type { EncodedBubble, EncodedPatch, JobProgress, TranslatorKind } from './job';
 import { isMangaPage, PageImage, type DecodedPatch, type Drawing } from './page-image.svelte';
 
 /** Jobs a tab keeps in flight while translating a site automatically. */
@@ -82,6 +82,16 @@ export class Reader {
 
 	openSettings(): void {
 		this.host.openSettings();
+	}
+
+	get translators(): readonly TranslatorKind[] {
+		return this.host.translators;
+	}
+
+	/** Saves the translator the user picked for `image`, whose translator was missing, and shows its setup. */
+	chooseTranslator(image: PageImage, translator: TranslatorKind): void {
+		image.status = { kind: 'idle' };
+		this.host.chooseTranslator(translator);
 	}
 
 	get shown(): PageImage[] {

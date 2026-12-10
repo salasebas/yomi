@@ -1,7 +1,8 @@
 import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
 import { Reader, ReaderLayer, type ReaderHost, type ReaderSettings } from '@yomi/reader';
-import { isFinal, type JobUpdate, type TranslateJob } from '@yomi/reader/job';
+import { isFinal, type JobUpdate, type TranslateJob, type TranslatorKind } from '@yomi/reader/job';
 import { mount, unmount } from 'svelte';
+import { PLAYGROUND_TRANSLATORS } from './in-page-preferences';
 import type {
 	ChromeReply,
 	ChromeRequest,
@@ -27,10 +28,14 @@ async function replyToChromeRequest(request: ChromeRequest, port: MessagePort): 
 
 class InPageHost implements ReaderHost {
 	readonly fontUrl = '/fonts/comic-neue-bold.woff2';
+	readonly translators = PLAYGROUND_TRANSLATORS;
 	private readonly jobs = new Map<string, (update: JobUpdate) => void>();
 	private worker?: Worker;
 
-	constructor(readonly openSettings: () => void) {}
+	constructor(
+		readonly openSettings: () => void,
+		readonly chooseTranslator: (translator: TranslatorKind) => void
+	) {}
 
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void {
 		this.jobs.set(jobId, listener);
@@ -91,9 +96,10 @@ export interface InPageSession {
 /** Starts a reader on this page, with its translations drawn in a layer at the document's origin. */
 export function startInPageReader(
 	settings: ReaderSettings,
-	openSettings: () => void
+	openSettings: () => void,
+	chooseTranslator: (translator: TranslatorKind) => void
 ): InPageSession {
-	const host = new InPageHost(openSettings);
+	const host = new InPageHost(openSettings, chooseTranslator);
 	const reader = new Reader(host, settings);
 	const target = document.createElement('div');
 	target.className = 'absolute inset-s-0 inset-bs-0 z-0';
