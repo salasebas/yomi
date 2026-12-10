@@ -4,7 +4,7 @@ import type { TranslatedPage } from '../pipeline';
 import type { TargetLanguage } from '../translation/languages';
 import type { SeriesContext } from '../translation/series';
 
-/** A translated page: boxes, source text and translations, never the image itself. */
+/** A translated page: boxes, source text and translations. A `data:` `imageUrl` is the image itself. */
 export interface CachedPage extends TranslatedPage {
 	readonly imageUrl: string;
 	readonly target: TargetLanguage;

@@ -6,7 +6,7 @@ import Layout from '../layouts/Layout.astro';
 	<main class="mx-auto flex max-w-prose flex-col gap-6 px-4 py-10">
 		<header class="flex flex-col gap-2">
 			<h1 class="text-3xl font-semibold tracking-tight">Privacy</h1>
-			<p class="text-muted-foreground">Yomi — Manga Translator collects nothing about you or what you read.</p>
+			<p class="text-muted-foreground">Yomi — Manga Translator keeps what it saves on your device and shares nothing about you or what you read.</p>
 		</header>
 
 		<section class="flex flex-col gap-2">
@@ -35,8 +35,10 @@ import Layout from '../layouts/Layout.astro';
 			<p>
 				Your settings, the downloaded models and your saved translations stay in your browser's storage for the extension.
 				A saved translation holds the text, where it sits on the image, and the address and title of the page you
-				translated it on. It never holds the image. Yomi saves no translation from an incognito window, but a site you turn
-				on for translating as you scroll is remembered in every window. There is no account, no analytics and no server.
+				translated it on. An image that a site builds inside the page has no address, so its saved translation keeps a copy
+				of the image instead. Like everything Yomi keeps, it never leaves your device. Yomi saves no translation from an
+				incognito window, but a site you turn on for translating as you scroll is remembered in every window. There is no
+				account, no analytics and no server.
 			</p>
 			<p>
 				Saved translations stay until you clear them, or for one day, one week or one month if you choose that under
