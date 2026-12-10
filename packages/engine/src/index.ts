@@ -86,7 +86,7 @@ export {
 	type PageTranslator,
 	type TranslationListener
 } from './translation/page-prompt';
-export { MODEL_LIBRARY_DIR } from './translation/model-libraries';
+export { modelLibraryPath, type ModelLibrary } from './translation/model-libraries';
 export {
 	contextFor,
 	locateSeries,

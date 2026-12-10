@@ -297,7 +297,9 @@ export async function deleteModel(model: ModelDefinition): Promise<void> {
 }
 
 /** Deletes every entry that is not one of `files` from the caches that `files` are stored in. */
-export async function deleteUnlistedFiles(files: readonly PinnedFile[]): Promise<void> {
+export async function deleteUnlistedFiles(
+	files: readonly Pick<PinnedFile, 'url' | 'cache'>[]
+): Promise<void> {
 	const listed = new Set(files.map((file) => new Request(file.url).url));
 	for (const name of new Set(files.map((file) => file.cache))) {
 		const cache = await caches.open(name);

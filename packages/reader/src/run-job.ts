@@ -22,6 +22,7 @@ import {
 	translateWithChrome,
 	type ApiConnection,
 	type LocalModel,
+	type ModelLibrary,
 	type PageTranslate,
 	type PageTranslator,
 	type Patch
@@ -68,10 +69,9 @@ export interface JobRunnerOptions {
 		readonly translate: typeof translateWithChrome;
 	};
 	/**
-	 * Where the WebLLM library of a local model is served. Without it, a job that asks for a local
-	 * model fails.
+	 * Where a WebLLM model library is served. Without it, a job that asks for a local model fails.
 	 */
-	readonly modelLibraryUrl?: (model: LocalModel) => string;
+	readonly modelLibraryUrl?: (library: ModelLibrary) => string;
 	/**
 	 * Reads where the API translator sends text and with which key. Without it, a job that asks for
 	 * the API translator fails.
@@ -258,7 +258,7 @@ export class JobRunner {
 		const model = findLocalModel(job.localModel);
 		if (!model)
 			throw new JobFailure('local-model-missing', `Unknown local model ${job.localModel}.`);
-		const libraryUrl = this.options.modelLibraryUrl?.(model);
+		const libraryUrl = this.options.modelLibraryUrl?.(model.library);
 		if (!libraryUrl)
 			throw new JobFailure('local-model-missing', 'The local model runs only in the extension.');
 		if ((await detectExecutionProvider()) !== 'webgpu')

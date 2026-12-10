@@ -1,6 +1,11 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { deleteUnlistedModelFiles, DETECTOR, INPAINTER, mangaOcr, TEXT_SEGMENTER } from './models';
 import { LOCAL_MODELS } from './translation/local-llm';
+import {
+	MODEL_LIBRARIES,
+	modelLibraryPath,
+	type ModelLibrary
+} from './translation/model-libraries';
 
 const stored = new Map<string, Set<string>>();
 
@@ -24,7 +29,7 @@ beforeEach(() => {
 	});
 });
 
-test('the cleanup deletes the model files no model lists and keeps every listed file and model library', async () => {
+test('the cleanup deletes the model files and libraries no model lists and keeps every listed one', async () => {
 	const listed = [DETECTOR, mangaOcr('webgpu'), mangaOcr('wasm'), TEXT_SEGMENTER, INPAINTER]
 		.flatMap((model) => model.files)
 		.map((file) => file.url);
@@ -37,16 +42,18 @@ test('the cleanup deletes the model files no model lists and keeps every listed 
 		'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/0123456789abcdef0123456789abcdef01234567';
 	cached('webllm/config').add(`${olderQwen}/mlc-chat-config.json`);
 	cached('webllm/model').add(`${olderQwen}/params_shard_0.bin`);
-	const modelLibrary =
-		'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_80/Qwen3-4B-q4f16_1-ctx4k_cs1k-webgpu.wasm';
-	cached('webllm/wasm').add(modelLibrary);
+	const modelLibraryUrl = (library: ModelLibrary) =>
+		`https://yomi.example/${modelLibraryPath(library)}`;
+	const libraries = MODEL_LIBRARIES.map(modelLibraryUrl);
+	for (const url of libraries) cached('webllm/wasm').add(url);
+	cached('webllm/wasm').add('https://yomi.example/webllm/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm');
 
-	await deleteUnlistedModelFiles();
+	await deleteUnlistedModelFiles(modelLibraryUrl);
 
 	expect(cached('yomi-models')).toEqual(new Set(listed));
 	for (const name of ['webllm/config', 'webllm/model']) {
 		const current = webllmFiles.filter((file) => file.cache === name).map((file) => file.url);
 		expect(cached(name)).toEqual(new Set(current));
 	}
-	expect(cached('webllm/wasm')).toEqual(new Set([modelLibrary]));
+	expect(cached('webllm/wasm')).toEqual(new Set(libraries));
 });
