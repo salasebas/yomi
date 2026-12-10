@@ -186,6 +186,24 @@ describe('ApiTranslator', () => {
 		expect(String(error)).toContain('Could not reach Ollama');
 	});
 
+	test('reports a provider that stays rate-limited after its retries as no settings problem', async () => {
+		const rateLimited = () =>
+			new Response(JSON.stringify({ error: { message: 'Resource exhausted' } }), {
+				status: 429,
+				headers: { 'content-type': 'application/json', 'retry-after-ms': '0' }
+			});
+		const sent = fakeProvider([rateLimited(), rateLimited(), rateLimited()]);
+
+		const error = await translate({ provider: 'gemini', model: 'test-model', apiKey: KEY }).catch(
+			(caught: unknown) => caught
+		);
+
+		expect(sent).toHaveLength(3);
+		expect(error).toBeInstanceOf(ApiTranslatorError);
+		expect(error).toMatchObject({ fixedInSettings: false });
+		expect(String(error)).toContain('HTTP 429');
+	});
+
 	test('reports a rejected key as a problem the settings fix', async () => {
 		fakeProvider([
 			new Response(JSON.stringify({ error: { message: 'Incorrect API key provided' } }), {
