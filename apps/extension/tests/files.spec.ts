@@ -134,6 +134,8 @@ test('reads a CBZ in page order, right to left, and reopens it at the last page'
 		])
 	);
 	const page = await context.newPage();
+	const errors: Error[] = [];
+	page.on('pageerror', (error) => errors.push(error));
 	await page.goto(`${extensionOrigin}/files.html`);
 	await openFile(page, archive);
 
@@ -160,6 +162,7 @@ test('reads a CBZ in page order, right to left, and reopens it at the last page'
 	await openFile(page, archive);
 	await expect(page.getByText('1–2 of 3')).toBeVisible();
 	await expect(page.getByRole('radio', { name: 'Double page' })).toBeChecked();
+	expect(errors).toEqual([]);
 });
 
 test('renders the pages of a PDF', async ({ context, extensionOrigin, files }) => {

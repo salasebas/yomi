@@ -17,10 +17,13 @@ export class VolumeView {
 	pages = $state<PageState[]>([]);
 	private closed = false;
 
-	constructor(
-		readonly volume: Volume,
-		start: number
-	) {
+	readonly volume: Volume;
+	/** The address the volume's pages are translated as, from `volumePageUrl`. */
+	readonly pageUrl: string;
+
+	constructor({ volume, start, pageUrl }: { volume: Volume; start: number; pageUrl: string }) {
+		this.volume = volume;
+		this.pageUrl = pageUrl;
 		this.pages = volume.pages.map(() => ({ kind: 'idle' }));
 		this.current = Math.min(Math.max(0, start), volume.pages.length - 1);
 	}

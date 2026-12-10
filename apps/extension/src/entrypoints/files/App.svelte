@@ -15,7 +15,7 @@
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import { openFolder } from '@/lib/volume/folder';
 	import { openFile } from '@/lib/volume/open-file';
-	import { VolumeError, type Volume } from '@/lib/volume/volume';
+	import { VolumeError, volumePageUrl, type Volume } from '@/lib/volume/volume';
 	import VolumeReader from './VolumeReader.svelte';
 	import { VolumeView } from './volume-view.svelte';
 
@@ -33,7 +33,11 @@
 		error = undefined;
 		try {
 			const volume = await read();
-			view = new VolumeView(volume, (await loadReadingPosition(volume.id)) ?? 0);
+			view = new VolumeView({
+				volume,
+				start: (await loadReadingPosition(volume.id)) ?? 0,
+				pageUrl: await volumePageUrl(volume.id)
+			});
 		} catch (cause) {
 			error = cause instanceof VolumeError ? cause.message : `Could not open it: ${String(cause)}`;
 		} finally {

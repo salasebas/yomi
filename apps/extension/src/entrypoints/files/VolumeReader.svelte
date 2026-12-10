@@ -24,7 +24,6 @@
 		type ReadingLayout
 	} from '@/lib/settings';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
-	import { volumePageUrl } from '@/lib/volume/volume';
 	import type { VolumeView } from './volume-view.svelte';
 
 	let {
@@ -39,9 +38,8 @@
 		onclose: () => void;
 	} = $props();
 
-	const pageUrl = untrack(() => volumePageUrl(view.volume.name));
 	const reader = untrack(
-		() => new Reader(connection, volumeReaderSettings(settings.current), () => pageUrl)
+		() => new Reader(connection, volumeReaderSettings(settings.current), () => view.pageUrl)
 	);
 
 	const layout = $derived(settings.current.readingLayout);
@@ -63,15 +61,30 @@
 		shownTranslations.length > 0 && shownTranslations.every((image) => image.showOriginal)
 	);
 
-	$effect(() => reader.start());
+	// The reader reads and writes its own state, so the effects track only what they pass it.
+	$effect(() =>
+		untrack(() => {
+			const stop = reader.start();
+			return () => {
+				reader.translateAhead([]);
+				stop();
+			};
+		})
+	);
 
-	$effect(() => reader.updateSettings(volumeReaderSettings(settings.current)));
+	$effect(() => {
+		const next = volumeReaderSettings(settings.current);
+		untrack(() => reader.updateSettings(next));
+	});
 
 	$effect(() => {
 		for (const index of view.nearby(layout)) view.load(index);
 	});
 
-	$effect(() => reader.translateAhead(ahead.flatMap((index) => images[index] ?? [])));
+	$effect(() => {
+		const elements = ahead.flatMap((index) => images[index] ?? []);
+		untrack(() => reader.translateAhead(elements));
+	});
 
 	$effect(() => {
 		saveReadingPosition(view.volume.id, view.current).catch((error: unknown) =>
@@ -112,12 +125,13 @@
 
 	function onkeydown(event: KeyboardEvent) {
 		if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-		if (event.target instanceof Element && event.target.closest('input, [role="group"]')) return;
 		if (event.key === 'o' || event.key === 'O') {
 			event.preventDefault();
 			reader.toggleOriginal(...shownImages);
 			return;
 		}
+		// The arrow keys move the focus inside a toggle group.
+		if (event.target instanceof Element && event.target.closest('[role="group"]')) return;
 		if (layout === 'strip') return;
 		const forward = direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
 		const backward = direction === 'rtl' ? 'ArrowRight' : 'ArrowLeft';

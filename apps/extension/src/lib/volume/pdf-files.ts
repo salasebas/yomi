@@ -4,3 +4,12 @@ export const PDF_WORKER = 'pdfjs/pdf.worker.min.mjs';
 export const PDF_WASM_DIR = 'pdfjs/wasm';
 /** The decoders PDF.js loads from `PDF_WASM_DIR`: JPEG 2000, JBIG2 and color profiles. */
 export const PDF_WASM_FILES = ['openjpeg.wasm', 'jbig2.wasm', 'qcms_bg.wasm'] as const;
+/** The license notices of those decoders, which their binaries must ship with. */
+export const PDF_WASM_LICENSES = [
+	'LICENSE_OPENJPEG',
+	'LICENSE_PDFJS_OPENJPEG',
+	'LICENSE_JBIG2',
+	'LICENSE_PDFJS_JBIG2',
+	'LICENSE_QCMS',
+	'LICENSE_PDFJS_QCMS'
+] as const;

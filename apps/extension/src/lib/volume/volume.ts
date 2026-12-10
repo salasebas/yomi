@@ -45,13 +45,14 @@ export function comparePaths(a: string, b: string): number {
 }
 
 /**
- * The address a volume's pages are translated as. The local model takes a page's series from the
- * path up to its first segment with a digit, so each word of the name becomes a segment: the
- * volumes `One Piece v01` and `One Piece v02` share the series `One/Piece`.
+ * The address a volume's pages are translated as. The local model names a page's series after the
+ * URL's host, so a host made from the volume's id gives each volume a series of its own: file names
+ * such as `Chapter 12` do not tell one manga from another.
  */
-export function volumePageUrl(name: string): string {
-	const words = name.split(/\s+/).filter(Boolean);
-	return `file:///${words.map((word) => encodeURIComponent(word)).join('/')}`;
+export async function volumePageUrl(volumeId: string): Promise<string> {
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(volumeId));
+	const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0'));
+	return `file://${hex.join('').slice(0, 32)}/`;
 }
 
 export function volumeId(name: string, bytes: number, pages: number): string {
