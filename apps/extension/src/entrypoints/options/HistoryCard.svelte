@@ -79,19 +79,19 @@
 				<Item.Group>
 					{#each saved.history as entry (`${entry.savedAt} ${entry.pageUrl}`)}
 						<Item.Root variant="outline" size="xs">
-							<Item.Content class="min-w-0">
-								<Item.Title class="max-w-full">
-									<a
-										href={entry.pageUrl}
-										target="_blank"
-										rel="noreferrer"
-										class="truncate hover:underline"
-									>
-										{title(entry)}
-									</a>
-								</Item.Title>
-								<Item.Description>{details(entry)}</Item.Description>
-							</Item.Content>
+							<a
+								href={entry.pageUrl}
+								target="_blank"
+								rel="noreferrer"
+								class="flex min-w-0 flex-1 rounded-md outline-offset-4 focus-visible:outline-3 [&:hover_[data-slot=item-title]]:underline"
+							>
+								<Item.Content class="min-w-0">
+									<Item.Title class="max-w-full">
+										<span class="truncate">{title(entry)}</span>
+									</Item.Title>
+									<Item.Description>{details(entry)}</Item.Description>
+								</Item.Content>
+							</a>
 							<Item.Actions>
 								<Button
 									variant="ghost"
