@@ -20,16 +20,32 @@
 		fontUrl: string;
 	} = $props();
 
+	let latestDraw = 0;
+
+	/** Svelte draws again when a prop read before the first `await` changes, so all of them are read there. */
 	async function draw(canvas: HTMLCanvasElement) {
-		const ratio = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_SIDE / Math.max(width, height));
-		canvas.width = Math.max(1, Math.round(width * ratio));
-		canvas.height = Math.max(1, Math.round(height * ratio));
+		const scene = { page, patches, width, height };
+		const id = ++latestDraw;
+		await loadLetteringFont(fontUrl);
+		if (id !== latestDraw) return;
+		const ratio = Math.min(
+			window.devicePixelRatio || 1,
+			MAX_CANVAS_SIDE / Math.max(scene.width, scene.height)
+		);
+		canvas.width = Math.max(1, Math.round(scene.width * ratio));
+		canvas.height = Math.max(1, Math.round(scene.height * ratio));
 		const context = canvas.getContext('2d');
 		if (!context) return;
-		context.setTransform(canvas.width / page.width, 0, 0, canvas.height / page.height, 0, 0);
-		for (const patch of patches) context.drawImage(patch.bitmap, patch.box.x1, patch.box.y1);
-		await loadLetteringFont(fontUrl);
-		for (const { region, layout } of layoutPage(context, page, LETTERING_FONT)) {
+		context.setTransform(
+			canvas.width / scene.page.width,
+			0,
+			0,
+			canvas.height / scene.page.height,
+			0,
+			0
+		);
+		for (const patch of scene.patches) context.drawImage(patch.bitmap, patch.box.x1, patch.box.y1);
+		for (const { region, layout } of layoutPage(context, scene.page, LETTERING_FONT)) {
 			drawLayout(context, region, layout, LETTERING_FONT);
 		}
 	}

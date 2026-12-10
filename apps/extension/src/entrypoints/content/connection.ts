@@ -1,5 +1,5 @@
 import type { ReaderHost } from '@yomi/reader';
-import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
+import { isFinal, type JobUpdate, type TranslateJob } from '@yomi/reader/job';
 import type { Browser } from 'wxt/browser';
 import {
 	ensureOffscreen,
@@ -58,7 +58,7 @@ export class OffscreenConnection implements ReaderHost {
 			const port = browser.runtime.connect({ name: PAGE_PORT });
 			port.onMessage.addListener((response: PageResponse) => {
 				this.listeners.get(response.jobId)?.(response);
-				if (response.kind !== 'progress') this.listeners.delete(response.jobId);
+				if (isFinal(response)) this.listeners.delete(response.jobId);
 			});
 			port.onDisconnect.addListener(() => {
 				this.port = undefined;

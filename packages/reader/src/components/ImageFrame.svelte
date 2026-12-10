@@ -23,6 +23,14 @@
 			image.status.kind === 'failed'
 	);
 
+	const drawing = $derived(
+		image.status.kind === 'done'
+			? image.status
+			: image.status.kind === 'working'
+				? image.status.drawing
+				: undefined
+	);
+
 	const content = $derived(image.placement.content);
 	const visible = $derived(image.placement.visible);
 	const iconOnly = $derived(visible.width < ICON_ONLY_BELOW_WIDTH);
@@ -43,7 +51,7 @@
 	data-yomi-frame={image.status.kind}
 	{@attach place(visible)}
 >
-	{#if image.status.kind === 'done' && !image.showOriginal}
+	{#if drawing && !image.showOriginal}
 		<div class="absolute inset-0 overflow-hidden">
 			<div
 				class="absolute inset-s-0 inset-bs-0"
@@ -54,8 +62,8 @@
 				})}
 			>
 				<Overlay
-					page={image.status.page}
-					patches={image.status.patches}
+					page={drawing.page}
+					patches={drawing.patches}
 					width={content.width}
 					height={content.height}
 					fontUrl={reader.fontUrl}

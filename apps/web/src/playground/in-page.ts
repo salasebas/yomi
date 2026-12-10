@@ -1,6 +1,6 @@
 import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
 import { Reader, ReaderLayer, type ReaderHost, type ReaderSettings } from '@yomi/reader';
-import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
+import { isFinal, type JobUpdate, type TranslateJob } from '@yomi/reader/job';
 import { mount, unmount } from 'svelte';
 import type {
 	ChromeReply,
@@ -62,7 +62,7 @@ class InPageHost implements ReaderHost {
 		worker.onmessage = ({ data, ports }: MessageEvent<TranslationEvent>) => {
 			if (data.kind === 'job') {
 				const listener = this.jobs.get(data.jobId);
-				if (data.update.kind !== 'progress') this.jobs.delete(data.jobId);
+				if (isFinal(data.update)) this.jobs.delete(data.jobId);
 				listener?.(data.update);
 				return;
 			}

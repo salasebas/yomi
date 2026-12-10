@@ -24,14 +24,22 @@ export interface DecodedPatch {
 	readonly bitmap: ImageBitmap;
 }
 
+/** What the overlay draws: the translated regions of a page and the patches that clear their text. */
+export interface Drawing {
+	readonly page: TranslatedPage;
+	readonly patches: readonly DecodedPatch[];
+}
+
 export type ImageStatus =
 	| { readonly kind: 'idle' }
-	| { readonly kind: 'working'; readonly jobId: string; readonly progress: JobProgress }
 	| {
-			readonly kind: 'done';
-			readonly page: TranslatedPage;
-			readonly patches: readonly DecodedPatch[];
+			readonly kind: 'working';
+			readonly jobId: string;
+			readonly progress: JobProgress;
+			/** The bubbles translated so far, until the whole page is; `undefined` before the first. */
+			readonly drawing: Drawing | undefined;
 	  }
+	| ({ readonly kind: 'done' } & Drawing)
 	| { readonly kind: 'failed'; readonly error: JobError };
 
 export function isMangaPage(image: HTMLImageElement): boolean {
@@ -168,7 +176,7 @@ export class PageImage {
 		content: { left: 0, top: 0, width: 0, height: 0 },
 		visible: { left: 0, top: 0, width: 0, height: 0 }
 	});
-	status = $state<ImageStatus>({ kind: 'idle' });
+	status = $state.raw<ImageStatus>({ kind: 'idle' });
 	showOriginal = $state(false);
 
 	private readonly source: string;

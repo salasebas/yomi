@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { buildPagePrompt, parsePageAnswer, TranslationFormatError } from './page-prompt';
+import {
+	buildPagePrompt,
+	PageAnswerStream,
+	parsePageAnswer,
+	TranslationFormatError
+} from './page-prompt';
 import { contextFor, emptyContext, locateSeries, needsRefresh, recordPage } from './series';
 
 describe('locateSeries', () => {
@@ -97,6 +102,42 @@ describe('parsePageAnswer', () => {
 			summary: 'S',
 			glossary: [{ source: 'メル', target: 'Mel' }]
 		});
+	});
+
+	test('a streamed answer reports each usable translation once its string closes, however it is split', () => {
+		const sources = ['舐めんな', 'あっ', 'えっ', '至急応援求ム!!', 'ほぉ'];
+		const raw =
+			'<think>\n\n</think>\n\n{"translations": {"1": "Don\'t \\"mess\\" with us.", ' +
+			'"2": "Ah\\nah", "3": "  ", "4": "' +
+			'¡'.repeat(500) +
+			'", "5": " Caf\\u00e9 "}, "summary": "S", "glossary": []}';
+		const expected: [number, string][] = [
+			[0, 'Don\'t "mess" with us.'],
+			[1, 'Ah\nah'],
+			[4, 'Café']
+		];
+		const read = (chunks: readonly string[]) => {
+			const reported: [number, string][] = [];
+			const stream = new PageAnswerStream(sources, (index, text) => reported.push([index, text]));
+			for (const chunk of chunks) stream.write(chunk);
+			return reported;
+		};
+		expect(read([...raw])).toEqual(expected);
+		for (let split = 0; split <= raw.length; split++) {
+			expect(read([raw.slice(0, split), raw.slice(split)])).toEqual(expected);
+		}
+	});
+
+	test('a streamed answer reports nothing from where it stops being JSON', () => {
+		const reported: number[] = [];
+		const prose = new PageAnswerStream(['あっ'], (index) => reported.push(index));
+		for (const chunk of ['Sure! ', '{"translations": {"1": "Ah"}}']) prose.write(chunk);
+		expect(reported).toEqual([]);
+
+		const broken = new PageAnswerStream(['あっ', 'おっ'], (index) => reported.push(index));
+		for (const chunk of ['{"translations": {"1": "Ah", ', ']] ', '"2": "Oh"}}'])
+			broken.write(chunk);
+		expect(reported).toEqual([0]);
 	});
 
 	test('the prompt numbers the texts, its schema requires each one and asks for the summary only on refresh', () => {

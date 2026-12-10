@@ -1,7 +1,8 @@
+import type { PageRegion } from '@yomi/engine';
 import { base64ToBytes } from './base64';
 import type { ReaderHost, ReaderSettings } from './host';
-import type { EncodedPatch } from './job';
-import { isMangaPage, PageImage, type DecodedPatch } from './page-image.svelte';
+import type { EncodedBubble, EncodedPatch, JobProgress } from './job';
+import { isMangaPage, PageImage, type DecodedPatch, type Drawing } from './page-image.svelte';
 
 /** Jobs a tab keeps in flight while translating a site automatically. */
 const AUTO_CONCURRENCY = 2;
@@ -196,10 +197,32 @@ export class Reader {
 			this.resizes.observe(image.element);
 		}
 		const jobId = crypto.randomUUID();
-		image.status = { kind: 'working', jobId, progress: { kind: 'queued' } };
+		let progress: JobProgress = { kind: 'queued' };
+		let drawing: Drawing | undefined;
+		const showWorking = () => {
+			image.status = { kind: 'working', jobId, progress, drawing };
+		};
+		showWorking();
 		image.showOriginal = false;
 		const isCurrent = () =>
 			this.running && image.status.kind === 'working' && image.status.jobId === jobId;
+		const bubbles = new Map<number, { region: PageRegion; patches: DecodedPatch[] }>();
+		let bubblesDrawn = Promise.resolve();
+		const drawBubble = async (bubble: EncodedBubble) => {
+			const patches = await decodePatches(bubble.patches);
+			if (!isCurrent()) return;
+			bubbles.set(bubble.index, { region: bubble.region, patches });
+			const ordered = [...bubbles].sort(([a], [b]) => a - b).map(([, drawn]) => drawn);
+			drawing = {
+				page: {
+					width: bubble.width,
+					height: bubble.height,
+					regions: ordered.map(({ region }) => region)
+				},
+				patches: ordered.flatMap(({ patches }) => patches)
+			};
+			showWorking();
+		};
 		let url: string;
 		try {
 			url = await transferableUrl(image.url);
@@ -223,19 +246,29 @@ export class Reader {
 			},
 			(update) => {
 				if (!isCurrent()) return;
-				if (update.kind === 'progress') {
-					image.status = { kind: 'working', jobId, progress: update.progress };
-					return;
+				switch (update.kind) {
+					case 'progress':
+						progress = update.progress;
+						showWorking();
+						return;
+					case 'bubble':
+						bubblesDrawn = bubblesDrawn.then(() => drawBubble(update.bubble));
+						return;
+					case 'failed':
+						image.status = { kind: 'failed', error: update.error };
+						this.pumpAutoTranslate();
+						return;
+					case 'done':
+						void decodePatches(update.result.patches).then((patches) => {
+							if (isCurrent()) image.status = { kind: 'done', page: update.result.page, patches };
+							this.pumpAutoTranslate();
+						});
+						return;
+					default: {
+						const _exhaustive: never = update;
+						return _exhaustive;
+					}
 				}
-				if (update.kind === 'failed') {
-					image.status = { kind: 'failed', error: update.error };
-					this.pumpAutoTranslate();
-					return;
-				}
-				void decodePatches(update.result.patches).then((patches) => {
-					if (isCurrent()) image.status = { kind: 'done', page: update.result.page, patches };
-					this.pumpAutoTranslate();
-				});
 			}
 		);
 	}

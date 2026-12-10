@@ -15,6 +15,7 @@
 	},
 	"dependencies": {
 		"@mlc-ai/web-llm": "0.2.89",
+		"@streamparser/json": "0.0.26",
 		"@types/dom-chromium-ai": "0.0.18",
 		"idb": "^8.0.4",
 		"onnxruntime-web": "^1.31.1",

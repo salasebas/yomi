@@ -75,6 +75,7 @@ function requests(): unknown[] {
 }
 
 let failedPages = 0;
+const pagesWithoutRefresh: { ms: number; firstTranslationMs: number }[] = [];
 
 async function translateSeries(
 	translator: LocalTranslator,
@@ -89,16 +90,33 @@ async function translateSeries(
 		const texts = lines.map(({ ja }) => ja);
 		replies = [];
 		const start = performance.now();
-		const answer = await translator.translatePage({ texts, target, context }).catch((error) => {
-			if (error instanceof TranslationFormatError) return error;
-			throw error;
-		});
+		let firstTranslationMs: number | undefined;
+		const answer = await translator
+			.translatePage({
+				texts,
+				target,
+				context,
+				onTranslation: () => (firstTranslationMs ??= rounded(performance.now() - start))
+			})
+			.catch((error: unknown) => {
+				if (error instanceof TranslationFormatError) return error;
+				throw error;
+			});
 		const ms = rounded(performance.now() - start);
 		if (answer instanceof TranslationFormatError) {
-			rows.push({ page, texts: texts.length, ms, requests: requests(), error: answer.message });
+			rows.push({
+				page,
+				texts: texts.length,
+				ms,
+				firstTranslationMs,
+				requests: requests(),
+				error: answer.message
+			});
 			failedPages++;
 			continue;
 		}
+		if (firstTranslationMs === undefined) throw new Error(`No translation of ${page} streamed`);
+		if (!answer.refresh) pagesWithoutRefresh.push({ ms, firstTranslationMs });
 		context = recordPage(
 			context,
 			texts.map((source, index) => ({ source, translation: answer.translations[index] ?? '' })),
@@ -109,6 +127,7 @@ async function translateSeries(
 			texts: texts.length,
 			refresh: answer.refresh,
 			ms,
+			firstTranslationMs,
 			requests: requests(),
 			translations: lines.map(({ ja, en }, index) => ({
 				ja,
@@ -143,7 +162,8 @@ async function benchmark(): Promise<void> {
 			.translatePage({
 				texts: reference[warmUpPage].map(({ ja }) => ja),
 				target,
-				context: contextFor(undefined, locateSeries('https://benchmark.test/warm-up/1'))
+				context: contextFor(undefined, locateSeries('https://benchmark.test/warm-up/1')),
+				onTranslation: () => {}
 			})
 			.catch((error: unknown) => {
 				if (!(error instanceof TranslationFormatError)) throw error;
@@ -171,6 +191,13 @@ async function benchmark(): Promise<void> {
 				failedPages,
 				synchronousPipelines,
 				medianRoundMs: median(roundMs),
+				pagesWithoutRefresh: {
+					count: pagesWithoutRefresh.length,
+					medianMs: median(pagesWithoutRefresh.map(({ ms }) => ms)),
+					medianFirstTranslationMs: median(
+						pagesWithoutRefresh.map(({ firstTranslationMs }) => firstTranslationMs)
+					)
+				},
 				roundMs,
 				results
 			},

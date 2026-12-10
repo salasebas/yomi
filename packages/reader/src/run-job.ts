@@ -26,6 +26,7 @@ import type {
 	JobError,
 	JobErrorCode,
 	JobProgress,
+	JobReport,
 	JobResult,
 	TranslateJob
 } from './job';
@@ -45,7 +46,8 @@ export function toJobError(error: unknown): JobError {
 	return { code: 'failed', message: error instanceof Error ? error.message : String(error) };
 }
 
-type Report = (progress: JobProgress) => void;
+type Report = (report: JobReport) => void;
+type ReportProgress = (progress: JobProgress) => void;
 
 export interface JobRunnerOptions {
 	/** The document that can call Chrome's Window-only Translator API. */
@@ -85,6 +87,18 @@ async function encodePatch(patch: Patch): Promise<EncodedPatch> {
 	return { box: patch.box, png: bytesToBase64(new Uint8Array(await blob.arrayBuffer())) };
 }
 
+function cachedPatchEncoder(): (patch: Patch) => Promise<EncodedPatch> {
+	const encodings = new Map<Patch, Promise<EncodedPatch>>();
+	return (patch) => {
+		let encoding = encodings.get(patch);
+		if (!encoding) {
+			encoding = encodePatch(patch);
+			encodings.set(patch, encoding);
+		}
+		return encoding;
+	};
+}
+
 async function withImage<T>(url: string, use: (image: ImageBitmap) => Promise<T>): Promise<T> {
 	const image = await fetchImage(url);
 	try {
@@ -116,29 +130,49 @@ export class JobRunner {
 		return turn;
 	}
 
-	/** Steps 0 to 5 for one image, or, for a cached page, only the text removal under its boxes. */
+	/**
+	 * Steps 0 to 5 for one image, or, for a cached page, only the text removal under its boxes. Each
+	 * bubble the pipeline finishes early is reported before the result.
+	 */
 	private async runNow(job: TranslateJob, report: Report): Promise<JobResult> {
+		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
 		const cached = job.force ? undefined : await getCachedPage(job.imageUrl, job.targetLanguage);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
-				report({ kind: 'stage', stage: 'repaint' });
+				reportProgress({ kind: 'stage', stage: 'repaint' });
 				const patches = await cleanPage({
 					image,
 					regions: page.regions,
 					models: this.models,
-					onEvent: report
+					onEvent: reportProgress
 				});
 				return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: true };
 			});
 		}
-		const translate = await this.prepareTranslator(job, report);
+		const translate = await this.prepareTranslator(job, reportProgress);
 		return withImage(job.imageUrl, async (image) => {
+			const encode = cachedPatchEncoder();
+			let bubblesSent = Promise.resolve();
 			const { page, patches } = await translateImage({
 				image,
 				models: this.models,
 				translate,
-				onEvent: report
+				onEvent: reportProgress,
+				onBubble: ({ index, region, patches }) => {
+					bubblesSent = bubblesSent.then(async () =>
+						report({
+							kind: 'bubble',
+							bubble: {
+								index,
+								width: image.width,
+								height: image.height,
+								region,
+								patches: await Promise.all(patches.map(encode))
+							}
+						})
+					);
+				}
 			});
 			await putCachedPage({
 				...page,
@@ -146,12 +180,17 @@ export class JobRunner {
 				target: job.targetLanguage,
 				savedAt: Date.now()
 			});
-			return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: false };
+			const encoded = await Promise.all(patches.map(encode));
+			await bubblesSent;
+			return { page, patches: encoded, fromCache: false };
 		});
 	}
 
 	/** Checks that the chosen translator can run before any model works on the image. */
-	private async prepareTranslator(job: TranslateJob, report: Report): Promise<PageTranslate> {
+	private async prepareTranslator(
+		job: TranslateJob,
+		report: ReportProgress
+	): Promise<PageTranslate> {
 		if (job.translator === 'chrome') {
 			const chrome = this.options.chromeTranslator;
 			const availability = await (chrome?.availability ?? chromeTranslatorAvailability)(
@@ -191,10 +230,15 @@ export class JobRunner {
 		}
 		report({ kind: 'stage', stage: 'load-translator' });
 		const translator = await this.localTranslator(model, libraryUrl, report);
-		return async (texts) => {
+		return async (texts, onTranslation) => {
 			const location = locateSeries(job.pageUrl);
 			const context = contextFor(await getSeriesContext(location.series), location);
-			const answer = await translator.translatePage({ texts, target: job.targetLanguage, context });
+			const answer = await translator.translatePage({
+				texts,
+				target: job.targetLanguage,
+				context,
+				onTranslation
+			});
 			const lines = texts.map((source, index) => ({
 				source,
 				translation: answer.translations[index] ?? ''
@@ -207,7 +251,7 @@ export class JobRunner {
 	private localTranslator(
 		model: LocalModel,
 		libraryUrl: string,
-		report: Report
+		report: ReportProgress
 	): Promise<LocalTranslator> {
 		if (this.local?.modelId !== model.id) {
 			const previous = this.local?.translator;
