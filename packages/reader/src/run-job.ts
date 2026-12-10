@@ -136,7 +136,9 @@ export class JobRunner {
 	 */
 	private async runNow(job: TranslateJob, report: Report): Promise<JobResult> {
 		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
-		const cached = job.force ? undefined : await getCachedPage(job.imageUrl, job.targetLanguage);
+		const cached = job.force
+			? undefined
+			: await getCachedPage(job.imageUrl, job.targetLanguage, job.bubblesOnly);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
@@ -159,6 +161,7 @@ export class JobRunner {
 				models: this.models,
 				translate,
 				onEvent: reportProgress,
+				bubblesOnly: job.bubblesOnly,
 				onBubble: ({ index, region, patches }) => {
 					bubblesSent = bubblesSent.then(async () =>
 						report({
@@ -178,7 +181,8 @@ export class JobRunner {
 				...page,
 				imageUrl: job.imageUrl,
 				target: job.targetLanguage,
-				savedAt: Date.now()
+				savedAt: Date.now(),
+				bubblesOnly: job.bubblesOnly
 			});
 			const encoded = await Promise.all(patches.map(encode));
 			await bubblesSent;

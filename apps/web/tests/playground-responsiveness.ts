@@ -10,7 +10,8 @@ const settings = {
 	translator: 'chrome',
 	localModel: '',
 	autoTranslate: false,
-	hoverButtons: true
+	hoverButtons: true,
+	bubblesOnly: false
 } as const;
 const session = startInPageReader(settings, () => {});
 
