@@ -52,7 +52,7 @@ export function comparePaths(a: string, b: string): number {
 export async function volumePageUrl(volumeId: string): Promise<string> {
 	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(volumeId));
 	const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0'));
-	return `file://${hex.join('').slice(0, 32)}/`;
+	return `file://v${hex.join('').slice(0, 32)}/`;
 }
 
 export function volumeId(name: string, bytes: number, pages: number): string {

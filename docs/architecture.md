@@ -74,7 +74,7 @@ A file is recognized by its first bytes, not its name. RAR and CBR archives are 
 
 The page shows a volume as a long strip, one page or two pages side by side, right to left or left to right; the layout and the direction are settings. `Reader` from `packages/reader` translates and draws the pages, as on a site: the page passes it the pages shown and the next four through `translateAhead`, and the reader translates them in that order, two jobs at a time, and cancels the waiting jobs of pages the reader left behind. The key **O** shows the originals of the pages shown, and again their translations. The page remembers the last page read of each volume, keyed by its name, size and page count.
 
-The pages of a volume are translated as the address `file://` followed by a digest of the volume's id. The local model names the series after the URL's host, so each volume has a series of its own: names such as `Chapter 12.cbz` do not tell one manga from another, and the file picker does not show the folder above the file. [#32](https://github.com/salasebas/yomi/issues/32) prepares the context of a volume.
+The pages of a volume are translated as the address `file://v` followed by a digest of the volume's id; the letter keeps a host of digits from reading as an IP address. The local model names the series after the URL's host, so each volume has a series of its own: names such as `Chapter 12.cbz` do not tell one manga from another, and the file picker does not show the folder above the file. [#32](https://github.com/salasebas/yomi/issues/32) prepares the context of a volume.
 
 The files page translates whether or not **Enable Yomi** is on: that switch pauses Yomi on sites, and opening a file in Yomi asks for a translation.
 
