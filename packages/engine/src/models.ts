@@ -1,5 +1,6 @@
 import type { ExecutionProvider } from './gpu';
 import { deleteUnlistedFiles, type ModelDefinition, type PinnedFile } from './storage/model-store';
+import { LOCAL_MODELS } from './translation/local-llm';
 
 const ONNX_CACHE = 'yomi-models';
 
@@ -153,8 +154,12 @@ export function pipelineModels(provider: ExecutionProvider): ModelDefinition[] {
 	return [...pageModels(provider), INPAINTER];
 }
 
-/** Deletes the cached ONNX files that no model lists on any device, such as weights a newer version replaced. */
-export function deleteUnlistedOnnxFiles(): Promise<void> {
-	const models = [...pipelineModels('webgpu'), ...pipelineModels('wasm')];
-	return deleteUnlistedFiles(models.flatMap((model) => model.files));
+/** Every model this version can download, on any device. */
+export const ALL_MODELS: readonly ModelDefinition[] = Array.from(
+	new Set([...pipelineModels('webgpu'), ...pipelineModels('wasm'), ...LOCAL_MODELS])
+);
+
+/** Deletes the cached model files that no model of this version lists, such as weights a newer version replaced or re-pinned. */
+export function deleteUnlistedModelFiles(): Promise<void> {
+	return deleteUnlistedFiles(ALL_MODELS.flatMap((model) => model.files));
 }

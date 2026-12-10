@@ -2,7 +2,8 @@ export type { Box, Size } from './geometry';
 export type { DetectionKind, TextRegion } from './detection/regions';
 export type { Patch } from './inpainting/remove';
 export {
-	deleteUnlistedOnnxFiles,
+	ALL_MODELS,
+	deleteUnlistedModelFiles,
 	DETECTOR,
 	INPAINTER,
 	mangaOcr,
