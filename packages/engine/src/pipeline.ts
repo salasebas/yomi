@@ -203,7 +203,9 @@ export async function cleanPage(input: {
 /**
  * Steps 1 to 5 for one image. Translation and text removal run in parallel, and `onBubble` gets
  * each region as soon as both are done for it, before the rest of the page. A translator that
- * retries reports a region again.
+ * retries reports a region again. `onEvent` gets nothing after the translate stage starts: text
+ * removal downloads its models without reporting them, so the page reads as translating until it
+ * is done.
  */
 export async function translateImage(input: {
 	image: PixelSource;
@@ -242,7 +244,7 @@ export async function translateImage(input: {
 			image,
 			regions: read.regions,
 			models,
-			onEvent,
+			onEvent: () => {},
 			onRegion: (index, regionPatches) => {
 				cleaned.set(index, regionPatches);
 				reportBubble(index);
