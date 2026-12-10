@@ -5,9 +5,10 @@ import {
 	detectExecutionProvider,
 	downloadedBytes,
 	findLocalModel,
-	forgetExpiredPages,
+	forgetExpired,
 	getCachedPage,
 	getSeriesContext,
+	imageKey,
 	locateSeries,
 	LocalTranslator,
 	modelSize,
@@ -144,8 +145,9 @@ export class JobRunner {
 	 */
 	private async runNow(job: TranslateJob, report: Report, incognito: boolean): Promise<JobResult> {
 		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
-		await forgetExpiredPages(job.resultLifetime, Date.now());
-		const cached = job.force ? undefined : await getCachedPage(job.imageUrl, job.targetLanguage);
+		await forgetExpired(job.resultLifetime, Date.now());
+		const key = await imageKey(job.imageUrl);
+		const cached = job.force ? undefined : await getCachedPage(key, job.targetLanguage);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
@@ -186,7 +188,7 @@ export class JobRunner {
 			if (!incognito) {
 				await putCachedPage({
 					...page,
-					imageUrl: job.imageUrl,
+					imageKey: key,
 					target: job.targetLanguage,
 					pageUrl: job.pageUrl,
 					pageTitle: job.pageTitle,
@@ -257,7 +259,12 @@ export class JobRunner {
 				source,
 				translation: answer.translations[index] ?? ''
 			}));
-			if (!incognito) await putSeriesContext(recordPage(context, lines, answer.refresh));
+			if (!incognito) {
+				await putSeriesContext({
+					...recordPage(context, lines, answer.refresh),
+					savedAt: Date.now()
+				});
+			}
 			return answer.translations;
 		};
 	}

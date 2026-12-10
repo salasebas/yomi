@@ -48,15 +48,15 @@
 			case undefined:
 				return 'Checking…';
 			case 'available':
-				return 'Installed. Chrome translates offline on this device.';
+				return 'Installed. Works offline.';
 			case 'downloadable':
-				return 'Chrome downloads this language pack once, then translates offline.';
+				return 'Downloads once, then works offline.';
 			case 'downloading':
-				return 'Chrome is downloading this language pack.';
+				return 'Downloading…';
 			case 'unavailable':
 				return `Chrome can't translate Japanese to ${LANGUAGE_NAMES[target]} on this device.`;
 			case 'unsupported':
-				return 'This browser has no built-in translator. Use Chrome 138 or later, or a local model.';
+				return 'Needs Chrome 138 or later. Or use the local model.';
 			default: {
 				const _exhaustive: never = availability;
 				return _exhaustive;

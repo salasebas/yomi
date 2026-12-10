@@ -9,23 +9,13 @@
 <Card.Root data-yomi-welcome>
 	<Card.Header>
 		<Card.Title>Welcome to Yomi</Card.Title>
-		<Card.Description
-			>Yomi translates Japanese manga where you read it, on this device.</Card.Description
-		>
+		<Card.Description>Translate Japanese manga where you read it.</Card.Description>
 	</Card.Header>
 	<Card.Content>
 		<ul class="flex list-disc flex-col gap-2 ps-5 text-sm">
-			<li>
-				Images never leave your device. Finding text, reading it, removing it and lettering the
-				translation all run here.
-			</li>
-			<li>
-				Yomi downloads its models from Hugging Face the first time it needs them and checks each
-				file before use.
-			</li>
-			<li>
-				Pick a language and a translator below, then hover over a manga page and press Translate.
-			</li>
+			<li>Everything runs on this device. Images never leave it.</li>
+			<li>Models download once from Hugging Face, when first needed.</li>
+			<li>Pick a language and a translator, then hover over a page and press Translate.</li>
 		</ul>
 	</Card.Content>
 	<Card.Footer>

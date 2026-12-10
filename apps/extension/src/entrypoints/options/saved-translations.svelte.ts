@@ -2,9 +2,12 @@ import {
 	clearCachedPages,
 	clearSeriesContexts,
 	countCachedPages,
-	forgetExpiredPages,
+	forgetExpired,
+	forgetHistoryEntry,
 	indexedDbBytes,
 	readHistory,
+	restoreHistoryEntry,
+	type ForgottenEntry,
 	type HistoryEntry,
 	type ResultLifetime
 } from '@yomi/engine';
@@ -34,7 +37,18 @@ export class SavedTranslations {
 	}
 
 	async forgetExpired(lifetime: ResultLifetime): Promise<void> {
-		await forgetExpiredPages(lifetime, Date.now());
+		await forgetExpired(lifetime, Date.now());
+		await this.refresh();
+	}
+
+	async forget(entry: HistoryEntry): Promise<ForgottenEntry> {
+		const forgotten = await forgetHistoryEntry(entry);
+		await this.refresh();
+		return forgotten;
+	}
+
+	async restore(forgotten: ForgottenEntry): Promise<void> {
+		await restoreHistoryEntry(forgotten);
 		await this.refresh();
 	}
 

@@ -30,10 +30,7 @@
 <Card.Root>
 	<Card.Header>
 		<Card.Title>Models and storage</Card.Title>
-		<Card.Description>
-			Each model is pinned to a Hugging Face commit and checked against its SHA-256 before use.
-			Deleted models download again when Yomi needs them.
-		</Card.Description>
+		<Card.Description>Deleted models download again when needed.</Card.Description>
 	</Card.Header>
 	<Card.Content>
 		<Item.Group>
@@ -50,7 +47,7 @@
 							{#if saved.bytes !== undefined}
 								<span class="tabular-nums">{formatBytes(saved.bytes)}</span> ·
 							{/if}
-							{pagesLabel(saved.pages)}, with the story so far of each series
+							{pagesLabel(saved.pages)}
 						{/if}
 					</Item.Description>
 				</Item.Content>
@@ -65,8 +62,8 @@
 							<AlertDialog.Header>
 								<AlertDialog.Title>Clear saved translations?</AlertDialog.Title>
 								<AlertDialog.Description>
-									Yomi forgets {pagesLabel(saved.pages ?? 0)}, their history and the story so far of
-									each series. Pages translate again when you open them.
+									Deletes {pagesLabel(saved.pages ?? 0)} and the story so far of each series. Pages translate
+									again when you open them.
 								</AlertDialog.Description>
 							</AlertDialog.Header>
 							<AlertDialog.Footer>

@@ -3,12 +3,17 @@ import { beforeEach, expect, test } from 'bun:test';
 import { emptyContext } from '../translation/series';
 import {
 	countCachedPages,
-	forgetExpiredPages,
+	forgetExpired,
+	forgetHistoryEntry,
 	getCachedPage,
 	getSeriesContext,
+	imageKey,
 	putCachedPage,
+	putSeriesContext,
 	readHistory,
-	type CachedPage
+	restoreHistoryEntry,
+	type CachedPage,
+	type SavedSeries
 } from './database';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -24,7 +29,7 @@ function deleteDatabase(): Promise<void> {
 
 function page(changes: Partial<CachedPage>): CachedPage {
 	return {
-		imageUrl: 'https://cdn.example.com/1.jpg',
+		imageKey: 'https://cdn.example.com/1.jpg',
 		target: 'en',
 		pageUrl: 'https://example.com/manga/1',
 		pageTitle: 'Chapter 1',
@@ -36,66 +41,113 @@ function page(changes: Partial<CachedPage>): CachedPage {
 	};
 }
 
+function series(key: string, savedAt: number): SavedSeries {
+	return { ...emptyContext({ series: key, chapter: `${key}/1` }), savedAt };
+}
+
 beforeEach(deleteDatabase);
 
 test('lets another context delete the database while a connection is open', async () => {
 	await putCachedPage(page({}));
 	await deleteDatabase();
-	expect(await getCachedPage(page({}).imageUrl, 'en')).toBeUndefined();
+	expect(await getCachedPage(page({}).imageKey, 'en')).toBeUndefined();
 });
 
-test('forgets the pages saved longer ago than the lifetime the user chose', async () => {
-	await putCachedPage(page({ imageUrl: 'https://cdn.example.com/old.jpg', savedAt: NOW - DAY_MS }));
+test('forgets the pages and series saved longer ago than the lifetime the user chose', async () => {
+	await putCachedPage(page({ imageKey: 'https://cdn.example.com/old.jpg', savedAt: NOW - DAY_MS }));
 	await putCachedPage(
-		page({ imageUrl: 'https://cdn.example.com/new.jpg', savedAt: NOW - DAY_MS + 1 })
+		page({ imageKey: 'https://cdn.example.com/new.jpg', savedAt: NOW - DAY_MS + 1 })
 	);
+	await putSeriesContext(series('example.com/old', NOW - DAY_MS));
+	await putSeriesContext(series('example.com/new', NOW - DAY_MS + 1));
 
-	await forgetExpiredPages('forever', NOW);
+	await forgetExpired('forever', NOW);
 	expect(await countCachedPages()).toBe(2);
+	expect(await getSeriesContext('example.com/old')).toBeDefined();
 
-	await forgetExpiredPages('day', NOW);
+	await forgetExpired('day', NOW);
 	expect(await getCachedPage('https://cdn.example.com/old.jpg', 'en')).toBeUndefined();
 	expect(await getCachedPage('https://cdn.example.com/new.jpg', 'en')).toBeDefined();
+	expect(await getSeriesContext('example.com/old')).toBeUndefined();
+	expect(await getSeriesContext('example.com/new')).toBeDefined();
 });
 
 test('lists each run of translations on one page once, newest first', async () => {
 	const chapter1 = { pageUrl: 'https://example.com/manga/1', pageTitle: 'Chapter 1' };
 	const chapter2 = { pageUrl: 'https://example.com/manga/2', pageTitle: 'Chapter 2' };
 	await putCachedPage(
-		page({ ...chapter1, imageUrl: 'https://cdn.example.com/1a.jpg', savedAt: 1 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1a.jpg', savedAt: 1 })
 	);
 	await putCachedPage(
-		page({ ...chapter1, imageUrl: 'https://cdn.example.com/1b.jpg', savedAt: 2 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1b.jpg', savedAt: 2 })
 	);
 	await putCachedPage(
-		page({ ...chapter1, imageUrl: 'https://cdn.example.com/1b.jpg', target: 'es', savedAt: 3 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1b.jpg', target: 'es', savedAt: 3 })
 	);
 	await putCachedPage(
-		page({ ...chapter2, imageUrl: 'https://cdn.example.com/2a.jpg', savedAt: 4 })
+		page({ ...chapter2, imageKey: 'https://cdn.example.com/2a.jpg', savedAt: 4 })
 	);
 	await putCachedPage(
-		page({ ...chapter1, imageUrl: 'https://cdn.example.com/1c.jpg', savedAt: 5 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1c.jpg', savedAt: 5 })
 	);
 
 	expect(await readHistory(10)).toEqual({
 		entries: [
-			{ ...chapter1, savedAt: 5, images: 1 },
-			{ ...chapter2, savedAt: 4, images: 1 },
-			{ ...chapter1, savedAt: 3, images: 2 }
+			{ ...chapter1, firstSavedAt: 5, savedAt: 5, images: 1 },
+			{ ...chapter2, firstSavedAt: 4, savedAt: 4, images: 1 },
+			{ ...chapter1, firstSavedAt: 1, savedAt: 3, images: 2 }
 		],
 		more: false
 	});
 	expect(await readHistory(2)).toEqual({
 		entries: [
-			{ ...chapter1, savedAt: 5, images: 1 },
-			{ ...chapter2, savedAt: 4, images: 1 }
+			{ ...chapter1, firstSavedAt: 5, savedAt: 5, images: 1 },
+			{ ...chapter2, firstSavedAt: 4, savedAt: 4, images: 1 }
 		],
 		more: true
 	});
 });
 
-test('drops the pages of version 1, which have no page to list, and keeps the series', async () => {
-	const series = emptyContext({ series: 'example.com/manga', chapter: 'example.com/manga/1' });
+test('deletes one history entry and its series, leaving a later visit to the page, and undoes it', async () => {
+	const chapter1 = { pageUrl: 'https://example.com/manga/1', pageTitle: 'Chapter 1' };
+	const chapter2 = { pageUrl: 'https://other.example/comic/2', pageTitle: 'Chapter 2' };
+	await putSeriesContext(series('example.com/manga', 4));
+	await putSeriesContext(series('other.example/comic', 3));
+	await putCachedPage(
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1a.jpg', savedAt: 1 })
+	);
+	await putCachedPage(
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1b.jpg', savedAt: 2 })
+	);
+	await putCachedPage(
+		page({ ...chapter2, imageKey: 'https://cdn.example.com/2a.jpg', savedAt: 3 })
+	);
+	await putCachedPage(
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1c.jpg', savedAt: 4 })
+	);
+	const before = await readHistory(10);
+	const firstVisit = before.entries[2];
+	if (!firstVisit) throw new Error('The first visit is missing from the history');
+
+	const forgotten = await forgetHistoryEntry(firstVisit);
+
+	expect((await readHistory(10)).entries).toEqual(before.entries.slice(0, 2));
+	expect(await getSeriesContext('example.com/manga')).toBeUndefined();
+	expect(await getSeriesContext('other.example/comic')).toBeDefined();
+	await restoreHistoryEntry(forgotten);
+	expect(await readHistory(10)).toEqual(before);
+	expect(await getSeriesContext('example.com/manga')).toEqual(series('example.com/manga', 4));
+});
+
+test('saves a data: image under the hash of its URL, never the image itself', async () => {
+	expect(await imageKey('data:image/png;base64,iVBORw0KGgo=')).toBe(
+		'sha256:e1e10747c2374f621aa59fefede6ef99dc6acdb41b267ab4af408d5529f89ea8'
+	);
+	expect(await imageKey('https://cdn.example.com/1.jpg')).toBe('https://cdn.example.com/1.jpg');
+});
+
+test('drops what version 1 saved, which has no page or save time to expire by', async () => {
+	const v1Series = emptyContext({ series: 'example.com/manga', chapter: 'example.com/manga/1' });
 	await new Promise<void>((resolve, reject) => {
 		const request = indexedDB.open('yomi', 1);
 		request.onupgradeneeded = () => {
@@ -108,7 +160,7 @@ test('drops the pages of version 1, which have no page to list, and keeps the se
 				height: 10,
 				regions: []
 			});
-			db.createObjectStore('series', { keyPath: 'series' }).put(series);
+			db.createObjectStore('series', { keyPath: 'series' }).put(v1Series);
 		};
 		request.onsuccess = () => {
 			request.result.close();
@@ -118,10 +170,18 @@ test('drops the pages of version 1, which have no page to list, and keeps the se
 	});
 
 	expect(await countCachedPages()).toBe(0);
-	expect(await getSeriesContext(series.series)).toEqual(series);
+	expect(await getSeriesContext(v1Series.series)).toBeUndefined();
 	await putCachedPage(page({}));
 	expect(await readHistory(10)).toEqual({
-		entries: [{ pageUrl: page({}).pageUrl, pageTitle: 'Chapter 1', savedAt: NOW, images: 1 }],
+		entries: [
+			{
+				pageUrl: page({}).pageUrl,
+				pageTitle: 'Chapter 1',
+				firstSavedAt: NOW,
+				savedAt: NOW,
+				images: 1
+			}
+		],
 		more: false
 	});
 });

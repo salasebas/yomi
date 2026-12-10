@@ -1,9 +1,11 @@
 <script lang="ts">
+	import XIcon from '@lucide/svelte/icons/x';
 	import { RESULT_LIFETIMES, type HistoryEntry, type ResultLifetime } from '@yomi/engine';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Card from '@yomi/svelte-ui/components/card';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as Item from '@yomi/svelte-ui/components/item';
+	import { toast } from 'svelte-sonner';
 	import PlatformSelect from '@/lib/components/PlatformSelect.svelte';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import type { SavedTranslations } from './saved-translations.svelte';
@@ -11,10 +13,10 @@
 	let { settings, saved }: { settings: SettingsState; saved: SavedTranslations } = $props();
 
 	const LIFETIME_NAMES: Record<ResultLifetime, string> = {
-		day: 'One day',
-		week: 'One week',
-		month: 'One month',
-		forever: 'Until you clear them'
+		day: 'After one day',
+		week: 'After one week',
+		month: 'After one month',
+		forever: 'Never'
 	};
 
 	const lifetimeOptions = RESULT_LIFETIMES.map((lifetime) => ({
@@ -36,6 +38,18 @@
 
 	const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
+	function title(entry: HistoryEntry): string {
+		return entry.pageTitle || entry.pageUrl;
+	}
+
+	async function forget(entry: HistoryEntry): Promise<void> {
+		const forgotten = await saved.forget(entry);
+		toast('Deleted from history', {
+			description: title(entry),
+			action: { label: 'Undo', onClick: () => void saved.restore(forgotten) }
+		});
+	}
+
 	function details(entry: HistoryEntry): string {
 		const images = `${entry.images} ${entry.images === 1 ? 'image' : 'images'}`;
 		return `${new URL(entry.pageUrl).host} · ${dates.format(entry.savedAt)} · ${images}`;
@@ -45,24 +59,18 @@
 <Card.Root>
 	<Card.Header>
 		<Card.Title>History</Card.Title>
-		<Card.Description>
-			The pages you translated, newest first. They stay in this browser, and pages in incognito
-			windows are not saved.
-		</Card.Description>
+		<Card.Description>Pages you translated, except in incognito windows.</Card.Description>
 	</Card.Header>
 	<Card.Content>
 		<div class="flex flex-col gap-6">
 			<Field.Field>
-				<Field.Label for="yomi-result-lifetime">Keep translations for</Field.Label>
+				<Field.Label for="yomi-result-lifetime">Auto-delete translations</Field.Label>
 				<PlatformSelect
 					id="yomi-result-lifetime"
 					options={lifetimeOptions}
 					bind:value={() => lifetime, setLifetime}
 				/>
-				<Field.Description>
-					Older translations are deleted when you pick a shorter time, and again each time Yomi
-					translates an image or you open this page.
-				</Field.Description>
+				<Field.Description>Includes the story so far of each series.</Field.Description>
 			</Field.Field>
 
 			{#if saved.pages === 0}
@@ -71,16 +79,29 @@
 				<Item.Group>
 					{#each saved.history as entry (`${entry.savedAt} ${entry.pageUrl}`)}
 						<Item.Root variant="outline" size="xs">
-							{#snippet child({ props })}
-								<a href={entry.pageUrl} target="_blank" rel="noreferrer" {...props}>
-									<Item.Content class="min-w-0">
-										<Item.Title class="max-w-full">
-											<span class="truncate">{entry.pageTitle || entry.pageUrl}</span>
-										</Item.Title>
-										<Item.Description>{details(entry)}</Item.Description>
-									</Item.Content>
-								</a>
-							{/snippet}
+							<Item.Content class="min-w-0">
+								<Item.Title class="max-w-full">
+									<a
+										href={entry.pageUrl}
+										target="_blank"
+										rel="noreferrer"
+										class="truncate hover:underline"
+									>
+										{title(entry)}
+									</a>
+								</Item.Title>
+								<Item.Description>{details(entry)}</Item.Description>
+							</Item.Content>
+							<Item.Actions>
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									aria-label="Delete {title(entry)} from history"
+									onclick={() => forget(entry)}
+								>
+									<XIcon />
+								</Button>
+							</Item.Actions>
 						</Item.Root>
 					{/each}
 				</Item.Group>

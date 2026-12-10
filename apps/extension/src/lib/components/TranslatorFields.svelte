@@ -62,16 +62,12 @@
 		bind:value={() => current.translator, setTranslator}
 	/>
 	{#if current.translator === 'chrome'}
-		<Field.Description>Built into Chrome. Translates each bubble on its own.</Field.Description>
+		<Field.Description>Built into Chrome. Translates bubble by bubble.</Field.Description>
 	{:else}
-		<Field.Description
-			>Runs on your GPU and reads the whole page, so names and tone stay consistent.</Field.Description
-		>
+		<Field.Description>Runs on your GPU and keeps names consistent.</Field.Description>
 	{/if}
 	{#if webGpu === false}
-		<Field.Description
-			>This device has no WebGPU, so the local model is not available.</Field.Description
-		>
+		<Field.Description>The local model needs WebGPU, which this device lacks.</Field.Description>
 	{/if}
 </Field.Field>
 
