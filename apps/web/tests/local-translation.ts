@@ -48,6 +48,12 @@ function median(values: readonly number[]): number {
 		: ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
+/**
+ * Chrome compiles a pipeline that `createComputePipeline` asks for on the GPU process's main
+ * thread, which also draws every tab, so each one the model compiles that way freezes the screen.
+ */
+let synchronousPipelines = 0;
+
 /** The answers of the page being translated. */
 let replies: LocalModelReply[] = [];
 
@@ -116,6 +122,11 @@ async function translateSeries(
 
 async function benchmark(): Promise<void> {
 	if ((await detectExecutionProvider()) !== 'webgpu') throw new Error('WebGPU is not available');
+	const createComputePipeline = GPUDevice.prototype.createComputePipeline;
+	GPUDevice.prototype.createComputePipeline = function (descriptor) {
+		synchronousPipelines++;
+		return createComputePipeline.call(this, descriptor);
+	};
 	status.textContent = `Loading ${model.name}`;
 	const translator = await LocalTranslator.load(
 		model,
@@ -158,6 +169,7 @@ async function benchmark(): Promise<void> {
 				model: model.id,
 				userAgent: navigator.userAgent,
 				failedPages,
+				synchronousPipelines,
 				medianRoundMs: median(roundMs),
 				roundMs,
 				results
