@@ -1,8 +1,76 @@
 diff --git a/lib/index.js b/lib/index.js
-index 5223acf746b1a2268bbbfaa4d7fa6cc70a4194cb..62ad77c5c5c833602d0fea134214dbfffa0d3fcc 100644
+index 5223acf746b1a2268bbbfaa4d7fa6cc70a4194cb..68651fdd819dd17b0f96b66c886c4abb90666420 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -12332,7 +12332,7 @@ class LLMChatPipeline {
+@@ -7882,6 +7882,7 @@ fn fragment_clear(@location(0) uv : vec2<f32>) -> @location(0) vec4<f32> {
+ 		            this.initProgressCallback = [];
+ 		            this.deviceLostIsError = true; // whether device.lost is due to actual error or dispose()
+ 		            this.autoDisposeOnDeviceLost = true;
++		            this.webGPUModules = [];
+ 		            this.cacheState = new CacheState();
+ 		            if (wasmInstance instanceof WebAssembly.Instance) {
+ 		                assert(env instanceof Environment, "env must be provided when passing in instance");
+@@ -7947,6 +7948,10 @@ fn fragment_clear(@location(0) uv : vec2<f32>) -> @location(0) vec4<f32> {
+ 		        dispose() {
+ 		            this.deviceLostIsError = false; // prevent dispose to trigger device.lost error
+ 		            // order matters
++		            for (const webGPUModule of this.webGPUModules) {
++		                webGPUModule.dispose();
++		            }
++		            this.webGPUModules = [];
+ 		            // dispose caches before ctx
+ 		            this.cacheState.dispose();
+ 		            // ctx release goes back into lib.
+@@ -8822,19 +8827,28 @@ fn fragment_clear(@location(0) uv : vec2<f32>) -> @location(0) vec4<f32> {
+ 		                if (this.lib.webGPUContext === undefined)
+ 		                    throw Error("WebGPU not initialied");
+ 		                const webgpuContext = this.lib.webGPUContext;
++		                // A library can hold several WebGPU modules, and a lookup through `mod` finds
++		                // only the first one's `webgpu.get_fmap`. The kernels of the others would compile
++		                // with the synchronous createComputePipeline on first use, so this compiles the
++		                // kernels of every WebGPU module the instance loaded.
++		                assert(this.webGPUModules.length > 0, "No WebGPU module was loaded");
++		                const fmapEntries = [];
+ 		                this.beginScope();
+-		                const fmap_str = mod.getFunction("webgpu.get_fmap", true)();
+-		                const fmap = JSON.parse(fmap_str);
+-		                const fGetShader = this.detachFromCurrentScope(mod.getFunction("webgpu.get_shader"));
+-		                const fUpdatePrebuild = this.detachFromCurrentScope(mod.getFunction("webgpu.update_prebuild"));
++		                for (const webGPUModule of this.webGPUModules) {
++		                    const fmap = JSON.parse(webGPUModule.getFunction("webgpu.get_fmap", true)());
++		                    const fGetShader = this.detachFromCurrentScope(webGPUModule.getFunction("webgpu.get_shader"));
++		                    const fUpdatePrebuild = this.detachFromCurrentScope(webGPUModule.getFunction("webgpu.update_prebuild"));
++		                    for (const [key, finfo] of Object.entries(fmap)) {
++		                        fmapEntries.push([key, finfo, fGetShader, fUpdatePrebuild]);
++		                    }
++		                }
+ 		                this.endScope();
+ 		                const perf = getPerformance();
+ 		                const tstart = perf.now();
+ 		                let tlastReport = tstart;
+ 		                let finishCounter = 0;
+-		                const fmapEntries = Object.entries(fmap);
+ 		                let allEvents = Promise.resolve();
+-		                for (const [key, finfo] of fmapEntries) {
++		                for (const [key, finfo, fGetShader, fUpdatePrebuild] of fmapEntries) {
+ 		                    const code = fGetShader(key);
+ 		                    assert(key === finfo.name);
+ 		                    const event = webgpuContext.createShaderAsync(finfo, code).then((func) => {
+@@ -8892,6 +8906,13 @@ fn fragment_clear(@location(0) uv : vec2<f32>) -> @location(0) vec4<f32> {
+ 		                const finfo = JSON.parse(info);
+ 		                return webGPUContext.createShader(finfo, code);
+ 		            });
++		            // Keeps every WebGPU module the system library loads, for asyncLoadWebGPUPipelines.
++		            const loadWebGPUModule = this.getGlobalFuncInternal("ffi.Module.load_from_bytes.webgpu", false);
++		            this.registerFunc("ffi.Module.load_from_bytes.webgpu", (bytes) => {
++		                const webGPUModule = this.detachFromCurrentScope(loadWebGPUModule(bytes));
++		                this.webGPUModules.push(webGPUModule);
++		                return webGPUModule;
++		            }, true);
+ 		            this.registerAsyncServerFunc("wasm.WebGPUWaitForTasks", () => __awaiter(this, void 0, void 0, function* () {
+ 		                yield webGPUContext.sync();
+ 		            }));
+@@ -12332,7 +12353,7 @@ class LLMChatPipeline {
                      const rawTokenTable = getTokenTableFromTokenizer(this.tokenizer);
                      this.xgTokenizerInfo = yield libExports$1.TokenizerInfo.createTokenizerInfo(rawTokenTable, this.token_postproc_method, this.prepend_space_in_encode, this.fullVocabSize, this.stopTokens);
                      this.grammarCompiler =

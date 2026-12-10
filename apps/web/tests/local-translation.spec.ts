@@ -48,5 +48,9 @@ test('the local model translates the benchmark pages', async ({ page }, testInfo
 		path: reportPath,
 		contentType: 'application/json'
 	});
-	expect(z.object({ failedPages: z.number() }).parse(JSON.parse(report)).failedPages).toBe(0);
+	const { failedPages, synchronousPipelines } = z
+		.object({ failedPages: z.number(), synchronousPipelines: z.number() })
+		.parse(JSON.parse(report));
+	expect(failedPages).toBe(0);
+	expect(synchronousPipelines).toBe(0);
 });
