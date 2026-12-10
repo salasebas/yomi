@@ -1,7 +1,9 @@
 import type { ReaderHost } from '@yomi/reader';
+import { base64ToBytes } from '@yomi/reader/base64';
 import {
 	isFinal,
 	TRANSLATORS,
+	type ComposeRequest,
 	type JobUpdate,
 	type TranslateJob,
 	type TranslatorKind
@@ -18,12 +20,20 @@ import { saveSettings } from '@/lib/settings';
 
 type Listener = (update: JobUpdate) => void;
 
+interface Composition {
+	resolve(png: Blob): void;
+	reject(error: Error): void;
+}
+
+const RESTARTED = 'Yomi restarted. Try again.';
+
 /** Runs the tab's jobs in the offscreen document, over a port opened on the first job and reopened after a restart. */
 export class OffscreenConnection implements ReaderHost {
 	readonly fontUrl = browser.runtime.getURL('/fonts/comic-neue-bold.woff2');
 	readonly translators = TRANSLATORS;
 	private port?: Promise<Browser.runtime.Port>;
 	private readonly listeners = new Map<string, Listener>();
+	private readonly compositions = new Map<string, Composition>();
 
 	translate(jobId: string, job: TranslateJob, listener: Listener): void {
 		this.listeners.set(jobId, listener);
@@ -41,8 +51,18 @@ export class OffscreenConnection implements ReaderHost {
 		);
 	}
 
+	async compose(request: ComposeRequest): Promise<Blob> {
+		const port = await this.connect();
+		const requestId = crypto.randomUUID();
+		return new Promise((resolve, reject) => {
+			this.compositions.set(requestId, { resolve, reject });
+			port.postMessage({ kind: 'compose', requestId, request } satisfies PageRequest);
+		});
+	}
+
 	disconnect(): void {
 		this.listeners.clear();
+		this.compositions.clear();
 		void this.port?.then(
 			(port) => port.disconnect(),
 			() => {}
@@ -64,23 +84,39 @@ export class OffscreenConnection implements ReaderHost {
 		void saveSettings({ translator }).then(openSettings);
 	}
 
+	private receive(response: PageResponse): void {
+		switch (response.kind) {
+			case 'composed':
+				this.compositions
+					.get(response.requestId)
+					?.resolve(new Blob([base64ToBytes(response.png)], { type: 'image/png' }));
+				this.compositions.delete(response.requestId);
+				return;
+			case 'compose-failed':
+				this.compositions.get(response.requestId)?.reject(new Error(response.message));
+				this.compositions.delete(response.requestId);
+				return;
+			default:
+				this.listeners.get(response.jobId)?.(response);
+				if (isFinal(response)) this.listeners.delete(response.jobId);
+		}
+	}
+
 	private connect(): Promise<Browser.runtime.Port> {
 		this.port ??= (async () => {
 			await ensureOffscreen();
 			const port = browser.runtime.connect({ name: PAGE_PORT });
-			port.onMessage.addListener((response: PageResponse) => {
-				this.listeners.get(response.jobId)?.(response);
-				if (isFinal(response)) this.listeners.delete(response.jobId);
-			});
+			port.onMessage.addListener((response: PageResponse) => this.receive(response));
 			port.onDisconnect.addListener(() => {
 				this.port = undefined;
 				for (const listener of this.listeners.values()) {
-					listener({
-						kind: 'failed',
-						error: { code: 'failed', message: 'Yomi restarted. Try again.' }
-					});
+					listener({ kind: 'failed', error: { code: 'failed', message: RESTARTED } });
 				}
 				this.listeners.clear();
+				for (const composition of this.compositions.values()) {
+					composition.reject(new Error(RESTARTED));
+				}
+				this.compositions.clear();
 			});
 			return port;
 		})();

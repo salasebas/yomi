@@ -65,3 +65,16 @@ The test starts the dev server, or reuses one on port 4321. It hides WebGPU and 
 The report gives the total `yomi:read` and the character error rate against the reference text. Each reference line counts the edits to the closest text read on its page, so a line the detector missed counts as fully wrong. Compare two reports page by page through their `sources`. Also check the bottom-left ad of `ppc-literacy01`: its date uses placeholders, so a fully specified date is an OCR error.
 
 To read on WebGPU instead, start the dev server, open `tests/ocr-quality.html` under `/@fs` as in the translation benchmark, and select **Read every sample**.
+
+## Check downloads
+
+Run this check after any change to the overlay, the lettering or downloads. It translates two playground pages with the playground's reader and a stand-in for Chrome's translator, then downloads the first page with **Download translation** and both pages as a ZIP.
+
+From `apps/web`, run the Playwright test.
+
+```sh
+bunx playwright install chromium
+bun run test:download
+```
+
+The test starts the dev server, or reuses one on port 4321. Its profile under `node_modules/.cache/download-profile` keeps the models between runs, so only the first run downloads them. The page is not cross-origin isolated, like the playground. The pages show at their natural size with a device pixel ratio of 1, so the overlay's canvas has the image's resolution. The test fails when the downloaded PNG differs from the page with its overlay on more than 0.1% of the pixels, when it barely differs from the original page, or when the ZIP does not hold the pages in document order, the first one byte for byte as downloaded alone.

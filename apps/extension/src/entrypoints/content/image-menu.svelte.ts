@@ -10,8 +10,24 @@ export function connectImageMenu(reader: Reader): () => void {
 	const onMessage = (message: unknown) => {
 		const click = ImageMenuClick.safeParse(message);
 		if (!click.success || !target) return;
-		if (click.data.item === 'translate') reader.translateElement(target);
-		else reader.toggleOriginal(target);
+		switch (click.data.item) {
+			case 'translate':
+				reader.translateElement(target);
+				return;
+			case 'toggle-original':
+				reader.toggleOriginal(target);
+				return;
+			case 'download':
+				reader.downloadElement(target);
+				return;
+			case 'download-all':
+				void reader.downloadAll();
+				return;
+			default: {
+				const _exhaustive: never = click.data.item;
+				return _exhaustive;
+			}
+		}
 	};
 	document.addEventListener('contextmenu', onContextMenu, true);
 	browser.runtime.onMessage.addListener(onMessage);
@@ -24,7 +40,10 @@ export function connectImageMenu(reader: Reader): () => void {
 				type: 'image-menu-state',
 				working: image?.status.kind === 'working',
 				translated: image?.status.kind === 'done',
-				showsOriginal: image?.showOriginal ?? false
+				showsOriginal: image?.showOriginal ?? false,
+				downloading: image?.download.kind === 'saving',
+				canDownloadAll:
+					!reader.savingAll && reader.images.some((known) => known.status.kind === 'done')
 			};
 			const key = JSON.stringify(state);
 			if (key === sent) return;

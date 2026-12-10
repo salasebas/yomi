@@ -21,9 +21,11 @@ export function isTranslatorKind(value: unknown): value is TranslatorKind {
 	return TRANSLATORS.some((kind) => kind === value);
 }
 
+const ImageUrl = z.url({ protocol: /^(https?|data|blob)$/ });
+
 /** One image to translate. */
 export const TranslateJob = z.object({
-	imageUrl: z.url({ protocol: /^(https?|data|blob)$/ }),
+	imageUrl: ImageUrl,
 	pageUrl: z.url(),
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
@@ -71,6 +73,37 @@ export interface EncodedBubble {
 	readonly region: PageRegion;
 	readonly patches: readonly EncodedPatch[];
 }
+
+const BoxSchema = z.object({ x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number() });
+
+const PageRegionSchema: z.ZodType<PageRegion> = z.discriminatedUnion('kind', [
+	z.object({
+		kind: z.literal('bubble'),
+		bubble: BoxSchema,
+		texts: z.array(BoxSchema).readonly(),
+		source: z.string(),
+		translation: z.string()
+	}),
+	z.object({
+		kind: z.literal('free'),
+		texts: z.array(BoxSchema).readonly(),
+		source: z.string(),
+		translation: z.string()
+	})
+]);
+
+/** A translated image to draw at its full resolution, exactly as the overlay shows it. */
+export const ComposeRequest = z.object({
+	imageUrl: ImageUrl,
+	page: z.object({
+		width: z.int().positive(),
+		height: z.int().positive(),
+		regions: z.array(PageRegionSchema).readonly()
+	}),
+	patches: z.array(z.object({ box: BoxSchema, png: z.base64() })).readonly()
+});
+
+export type ComposeRequest = z.infer<typeof ComposeRequest>;
 
 export interface JobResult {
 	readonly page: TranslatedPage;

@@ -1,5 +1,5 @@
 import type { TargetLanguage } from '@yomi/engine';
-import type { JobUpdate, TranslateJob, TranslatorKind } from './job';
+import type { ComposeRequest, JobUpdate, TranslateJob, TranslatorKind } from './job';
 
 /** The settings a reader works with, for the page it runs on. */
 export interface ReaderSettings {
@@ -22,6 +22,8 @@ export interface ReaderHost {
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void;
 	/** Drops queued work, cancels any provider request and stops reporting updates for the job. */
 	cancel(jobId: string): void;
+	/** Draws a translation over its image at the image's full resolution, where jobs run, as a PNG. */
+	compose(request: ComposeRequest): Promise<Blob>;
 	/** The translators this app offers. */
 	readonly translators: readonly TranslatorKind[];
 	/** Shows where the user changes the translator and the language pack. */

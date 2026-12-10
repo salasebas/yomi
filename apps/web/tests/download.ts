@@ -1,0 +1,27 @@
+import '../src/styles/global.css';
+import { startInPageReader } from '../src/playground/in-page';
+
+const output = document.querySelector('[role="status"]');
+const downloadAll = document.querySelector<HTMLButtonElement>('#download-all');
+const [first, second] = document.querySelectorAll('img');
+if (!output || !downloadAll || !first || !second) throw new Error('Missing test controls');
+
+const session = startInPageReader(
+	{
+		targetLanguage: 'en',
+		translator: 'chrome',
+		localModel: '',
+		autoTranslate: false,
+		bubblesOnly: false,
+		hoverButtons: true
+	},
+	() => {},
+	() => {}
+);
+
+first.src = '/samples/ja/openmantra-tojime_no_siora-004.jpg';
+second.src = '/samples/ja/openmantra-balloon_dream-009.jpg';
+await Promise.all([first.decode(), second.decode()]);
+downloadAll.addEventListener('click', () => void session.reader.downloadAll());
+downloadAll.disabled = false;
+output.textContent = 'Ready';
