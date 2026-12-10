@@ -10,6 +10,7 @@ import {
 	type JobProgress,
 	type TranslatorKind
 } from './job';
+import type { FontUrl } from './lettering';
 import { PageArea } from './page-area.svelte';
 import {
 	archiveEntryName,
@@ -83,10 +84,17 @@ type AreaSelection =
 	| { readonly kind: 'selecting'; readonly capture: TabCapture }
 	| { readonly kind: 'failed'; readonly message: string };
 
-function snapshot(image: PageImage): ComposeRequest {
+function snapshot(image: PageImage, settings: ReaderSettings): ComposeRequest {
 	const status = image.status;
 	if (status.kind !== 'done') throw new Error('The image is no longer translated.');
-	return { imageUrl: image.url, page: status.page, patches: status.encodedPatches };
+	return {
+		imageUrl: image.url,
+		page: status.page,
+		patches: status.encodedPatches,
+		lettering: settings.lettering,
+		targetLanguage: settings.targetLanguage,
+		scale: image.shownWidth / status.page.width
+	};
 }
 
 type Request = (
@@ -173,7 +181,7 @@ export class Reader {
 		this.settings = $state.raw(settings);
 	}
 
-	get fontUrl(): string {
+	get fontUrl(): FontUrl {
 		return this.host.fontUrl;
 	}
 
@@ -428,7 +436,7 @@ export class Reader {
 	/** Saves the translated image at its full resolution, drawn as the overlay draws it. */
 	download(image: PageImage): Promise<void> {
 		return this.saveShowingOn(image, async () =>
-			saveFile(await this.compose(snapshot(image)), translatedFileName(image.url))
+			saveFile(await this.compose(snapshot(image, this.settings)), translatedFileName(image.url))
 		);
 	}
 
@@ -444,7 +452,7 @@ export class Reader {
 				const translated = this.images
 					.filter((image) => image.status.kind === 'done' && !image.isStale)
 					.sort((a, b) => documentOrder(a.element, b.element))
-					.map(snapshot);
+					.map((image) => snapshot(image, this.settings));
 				const files: PageFile[] = [];
 				for (const [index, image] of translated.entries()) {
 					try {

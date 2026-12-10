@@ -13,6 +13,7 @@
 		ChromeLanguagePack,
 		COMMAND_SHORTCUTS,
 		GlossaryEditor,
+		LetteringFields,
 		ModelRow,
 		ShortcutList,
 		TranslationNotesFields,
@@ -35,6 +36,7 @@
 		watchPreferences,
 		type Preferences
 	} from '../../playground/in-page-preferences';
+	import { letteringFontUrl } from '../../playground/lettering-fonts';
 	import { shortcutKeys } from '../../playground/shortcuts';
 
 	let { onShowSettings }: { onShowSettings: () => void } = $props();
@@ -275,6 +277,17 @@
 		<Field.Separator />
 
 		<Accordion.Root type="multiple">
+			<Accordion.Item value="lettering">
+				<Accordion.Trigger>Lettering</Accordion.Trigger>
+				<Accordion.Content>
+					<LetteringFields
+						lettering={preferences.lettering}
+						language={preferences.targetLanguage}
+						fontUrl={letteringFontUrl}
+						onchange={(lettering) => updatePreferences({ lettering })}
+					/>
+				</Accordion.Content>
+			</Accordion.Item>
 			<Accordion.Item value="glossary">
 				<Accordion.Trigger>Glossary</Accordion.Trigger>
 				<Accordion.Content>

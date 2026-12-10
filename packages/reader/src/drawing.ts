@@ -1,6 +1,5 @@
-import { drawLayout, layoutPage } from '@yomi/engine';
+import { drawLayout, layoutPage, type LetteringStyle } from '@yomi/engine';
 import { base64ToBytes } from './base64';
-import { LETTERING_FONT } from './font';
 import type { EncodedPatch } from './job';
 import type { DecodedPatch, Drawing } from './page-image.svelte';
 
@@ -19,10 +18,11 @@ export function decodePatches(patches: readonly EncodedPatch[]): Promise<Decoded
  */
 export function drawTranslation(
 	context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
-	{ page, patches }: Drawing
+	{ page, patches }: Drawing,
+	style: LetteringStyle
 ): void {
 	for (const patch of patches) context.drawImage(patch.bitmap, patch.box.x1, patch.box.y1);
-	for (const { region, layout } of layoutPage(context, page, LETTERING_FONT)) {
-		drawLayout(context, region, layout, LETTERING_FONT);
+	for (const { region, layout } of layoutPage(context, page, style)) {
+		drawLayout(context, region, layout, style);
 	}
 }

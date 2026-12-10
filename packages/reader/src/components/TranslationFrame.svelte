@@ -97,6 +97,8 @@
 					width={content.width}
 					height={content.height}
 					fontUrl={reader.fontUrl}
+					lettering={reader.settings.lettering}
+					language={reader.settings.targetLanguage}
 				/>
 			</div>
 		</div>

@@ -9,6 +9,7 @@ import {
 	type TranslatedPage
 } from '@yomi/engine';
 import { z } from 'zod';
+import { LetteringPreferences } from './lettering';
 
 export const TRANSLATORS = ['chrome', 'nano', 'local', 'api'] as const;
 export type TranslatorKind = (typeof TRANSLATORS)[number];
@@ -107,7 +108,11 @@ export const ComposeRequest = z.object({
 		height: z.int().positive(),
 		regions: z.array(PageRegionSchema).readonly()
 	}),
-	patches: z.array(z.object({ box: BoxSchema, png: z.base64() })).readonly()
+	patches: z.array(z.object({ box: BoxSchema, png: z.base64() })).readonly(),
+	lettering: LetteringPreferences,
+	targetLanguage: z.enum(TARGET_LANGUAGES),
+	/** CSS pixels per image pixel where the overlay shows the image. */
+	scale: z.number().positive()
 });
 
 export type ComposeRequest = z.infer<typeof ComposeRequest>;

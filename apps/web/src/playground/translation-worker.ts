@@ -11,6 +11,7 @@ import type { ComposeRequest, JobUpdate } from '@yomi/reader/job';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
+import { letteringFontUrl } from './lettering-fonts';
 import type {
 	ChromeReply,
 	ChromeRequest,
@@ -51,10 +52,10 @@ const runner = new JobRunner({
 	}
 });
 const jobs = new Map<string, AbortController>();
-const letteringFont = { url: '/fonts/comic-neue-bold.woff2', fonts: self.fonts };
+const letteringFonts = { fontUrl: letteringFontUrl, fonts: self.fonts };
 
 function compose(requestId: string, request: ComposeRequest): void {
-	composeTranslation(request, letteringFont).then(
+	composeTranslation(request, letteringFonts).then(
 		(png) => self.postMessage({ kind: 'composed', requestId, png } satisfies TranslationEvent),
 		(error: unknown) => {
 			console.error('Yomi could not compose a translated image', {

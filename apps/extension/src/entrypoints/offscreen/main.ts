@@ -15,6 +15,7 @@ import type { ComposeRequest } from '@yomi/reader/job';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Browser } from 'wxt/browser';
+import { letteringFontUrl } from '@/lib/lettering-fonts';
 import {
 	MODELS_PORT,
 	ModelsRequest,
@@ -38,10 +39,7 @@ deleteUnlistedModelFiles(modelLibraryUrl).catch((error: unknown) =>
 
 const runner = new JobRunner({ modelLibraryUrl, apiConnection: readApiConnection });
 
-const letteringFont = {
-	url: browser.runtime.getURL('/fonts/comic-neue-bold.woff2'),
-	fonts: document.fonts
-};
+const letteringFonts = { fontUrl: letteringFontUrl, fonts: document.fonts };
 
 // Chrome limits each extension message to 64 MiB, including base64 and JSON overhead.
 const PNG_CHUNK_BYTES = 3 * 1024 * 1024;
@@ -51,7 +49,7 @@ async function sendPng(
 	requestId: string,
 	send: (message: PageResponse) => void
 ): Promise<void> {
-	const png = await composeTranslation(request, letteringFont);
+	const png = await composeTranslation(request, letteringFonts);
 	for (let offset = 0; offset < png.size; offset += PNG_CHUNK_BYTES) {
 		const chunk = png.slice(offset, offset + PNG_CHUNK_BYTES);
 		const bytes = bytesToBase64(new Uint8Array(await chunk.arrayBuffer()));

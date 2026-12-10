@@ -62,6 +62,11 @@
 			issue: 19,
 			title: 'Glossary and notes',
 			detail: 'Set terms for Chrome and Qwen3, and honorifics and tone for Qwen3.'
+		},
+		{
+			issue: 22,
+			title: 'Lettering settings',
+			detail: 'Three fonts, capitals, a smallest size and the outline.'
 		}
 	];
 
@@ -90,7 +95,6 @@
 			detail: 'Edit a line, add a missed bubble, remove a wrong one.'
 		},
 		{ issue: 20, title: 'Selectable Japanese', detail: 'So Yomitan and 10ten work on manga.' },
-		{ issue: 22, title: 'Lettering settings', detail: 'Font, size, case and outline.' },
 		{
 			issue: 24,
 			title: 'Open files from your device',

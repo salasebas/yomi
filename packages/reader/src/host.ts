@@ -5,6 +5,7 @@ import type {
 	TranslationNotes
 } from '@yomi/engine';
 import type { ComposeRequest, JobUpdate, TranslateJob, TranslatorKind } from './job';
+import type { FontUrl, LetteringPreferences } from './lettering';
 
 /** The settings a reader works with, for the page it runs on. */
 export interface ReaderSettings {
@@ -20,6 +21,7 @@ export interface ReaderSettings {
 	readonly hoverButtons: boolean;
 	/** Translate only the text inside speech bubbles, and leave sound effects and other text as drawn. */
 	readonly bubblesOnly: boolean;
+	readonly lettering: LetteringPreferences;
 }
 
 /** A capture of the tab the reader runs in, open until `stop`. */
@@ -31,8 +33,8 @@ export interface TabCapture {
 
 /** What a reader needs from the app it runs in: somewhere to run jobs, and its settings. */
 export interface ReaderHost {
-	/** Where the Comic Neue Bold lettering font is served. */
-	readonly fontUrl: string;
+	/** Where each lettering font is served. */
+	readonly fontUrl: FontUrl;
 	/** Starts a job; `listener` gets its updates until `done` or `failed`. */
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void;
 	/** Drops queued work, cancels any provider request and stops reporting updates for the job. */

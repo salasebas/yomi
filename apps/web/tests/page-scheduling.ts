@@ -11,6 +11,7 @@ import {
 	pipelineModels,
 	putSeriesContext
 } from '@yomi/engine';
+import { LetteringPreferences } from '@yomi/reader/lettering';
 import type { ReaderSettings } from '@yomi/reader';
 import { startInPageReader } from '../src/playground/in-page';
 
@@ -57,6 +58,7 @@ const settings: ReaderSettings = {
 	notes: NO_NOTES,
 	autoTranslate: false,
 	bubblesOnly: false,
+	lettering: LetteringPreferences.parse({}),
 	resultLifetime: 'forever',
 	hoverButtons: false
 };

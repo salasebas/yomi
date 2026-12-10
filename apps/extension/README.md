@@ -70,14 +70,14 @@ release-please reads the Conventional Commit titles merged into `main` and keeps
 
 ## Where things are
 
-| Path                            | Runs in                                                                                                                                                    |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button, lets the reader select an area and draws the translation.                                      |
-| `src/entrypoints/background.ts` | The service worker: creates the offscreen document, opens the settings, handles the right-click menu and shortcuts, and captures the visible tab.          |
-| `src/entrypoints/offscreen/`    | The offscreen document: fetches images, runs every model one image at a time, and draws downloads.                                                         |
-| `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, translation of the open page or its site, setup steps, Select area and the shortcuts.                   |
-| `src/entrypoints/options/`      | Settings, in a sidebar: onboarding, translators, the glossary and translation notes, buttons and sites, shortcuts, history, models and saved translations. |
-| `src/lib/`                      | Settings, messages between contexts, what each translator still needs, and components the popup and settings share.                                        |
-| `modules/model-libraries.ts`    | Build step that downloads, verifies and bundles each WebLLM model library.                                                                                 |
+| Path                            | Runs in                                                                                                                                                               |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button, lets the reader select an area and draws the translation.                                                 |
+| `src/entrypoints/background.ts` | The service worker: creates the offscreen document, opens the settings, handles the right-click menu and shortcuts, and captures the visible tab.                     |
+| `src/entrypoints/offscreen/`    | The offscreen document: fetches images, runs every model one image at a time, and draws downloads.                                                                    |
+| `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, translation of the open page or its site, setup steps, Select area and the shortcuts.                              |
+| `src/entrypoints/options/`      | Settings, in a sidebar: onboarding, translators, the glossary and translation notes, buttons and sites, lettering, shortcuts, history, models and saved translations. |
+| `src/lib/`                      | Settings, messages between contexts, what each translator still needs, and components the popup and settings share.                                                   |
+| `modules/model-libraries.ts`    | Build step that downloads, verifies and bundles each WebLLM model library.                                                                                            |
 
 Each pipeline stage records a User Timing measure (`yomi:detect`, `yomi:read`, `yomi:translate`, `yomi:clean`). To see them, open `chrome://extensions`, choose "Inspect views: offscreen.html" under Yomi, and record in the Performance panel.

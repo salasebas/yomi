@@ -1,5 +1,6 @@
 import { NO_NOTES, TARGET_LANGUAGES, TranslationNotes } from '@yomi/engine';
 import type { TranslatorKind } from '@yomi/reader/job';
+import { LetteringPreferences } from '@yomi/reader/lettering';
 import { z } from 'zod';
 
 const KEY = 'yomi-playground:in-page-settings';
@@ -20,6 +21,7 @@ const Preferences = z.object({
 	autoTranslate: z.boolean().catch(false),
 	hoverButtons: z.boolean().catch(true),
 	bubblesOnly: z.boolean().catch(false),
+	lettering: LetteringPreferences.catch(() => LetteringPreferences.parse({})),
 	notes: TranslationNotes.catch(NO_NOTES)
 });
 

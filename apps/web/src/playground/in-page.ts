@@ -22,6 +22,7 @@ import {
 import { mount, unmount } from 'svelte';
 import InPageLayer from '../components/playground/InPageLayer.svelte';
 import { PLAYGROUND_TRANSLATORS } from './in-page-preferences';
+import { letteringFontUrl } from './lettering-fonts';
 import type {
 	ChromeReply,
 	ChromeRequest,
@@ -103,7 +104,7 @@ async function captureThisTab(): Promise<TabCapture> {
 }
 
 class InPageHost implements ReaderHost {
-	readonly fontUrl = '/fonts/comic-neue-bold.woff2';
+	readonly fontUrl = letteringFontUrl;
 	readonly translators = PLAYGROUND_TRANSLATORS;
 	readonly captureTab = captureThisTab;
 	private readonly jobs = new Map<string, (update: JobUpdate) => void>();

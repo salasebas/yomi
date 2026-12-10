@@ -260,6 +260,9 @@ export class PageImage {
 	download = $state.raw<DownloadStatus>({ kind: 'idle' });
 	showOriginal = $state(false);
 
+	/** The width the image's pixels were last drawn at. A viewer that shows one page at a time gives the others none. */
+	shownWidth = 0;
+
 	private readonly source: string;
 
 	constructor(readonly element: HTMLImageElement) {
@@ -278,6 +281,7 @@ export class PageImage {
 	}
 	measure(): void {
 		const next = placementOf(this.element);
+		if (next.content.width > 0) this.shownWidth = next.content.width;
 		if (!samePlacement(next, this.placement)) this.placement = next;
 	}
 
