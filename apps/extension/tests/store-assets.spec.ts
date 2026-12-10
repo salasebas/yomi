@@ -132,7 +132,7 @@ test('capture the Chrome Web Store screenshots and promo tile', async ({
 		const tile = await context.newPage();
 		await tile.setViewportSize({ width: 440, height: 280 });
 		await tile.goto(`${web}/store/promo-tile`, { waitUntil: 'networkidle' });
-		await tile.locator('astro-dev-toolbar').evaluate((toolbar) => toolbar.remove());
+		await tile.evaluate(() => document.querySelector('astro-dev-toolbar')?.remove());
 		await tile.screenshot({ path: `${assets}promo-tile-small.png` });
 	});
 });
