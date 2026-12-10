@@ -78,6 +78,6 @@
 		by David Revoy,
 		<a class="underline underline-offset-4" href="https://creativecommons.org/licenses/by/4.0/"
 			>CC BY 4.0</a
-		>.
+		>, with its text removed by Yomi.
 	</figcaption>
 </figure>
