@@ -18,7 +18,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 4. The translation appears in a layer over the image. With the local model, each bubble appears as soon as the model has translated it, while the model writes the rest of the page. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
 6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-7. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images, and lists the sites that translate as you scroll, the downloaded models and the saved translations.
+7. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, and lists the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
 
 ## Pipeline
 
@@ -35,6 +35,8 @@ One image goes through these steps in order. Steps 4 and 5 are independent and r
 | 6. Render    | patches + translations → overlay               | A canvas in the overlay. A text is drawn once it is translated and its region is cleaned. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size.                                                                                                      |
 
 Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`, `yomi:translate` and `yomi:clean`, in the offscreen document's **Performance** panel.
+
+**Translate bubbles only** keeps the regions inside a detected bubble and drops the others after step 1. The text outside bubbles, such as sound effects and signs, is not read, translated or removed, so it stays as drawn. A saved page with every region also answers a bubbles-only job, without the regions outside bubbles. A page saved with bubbles only translates again when the setting is off. [Which text bubbles only keeps](#which-text-bubbles-only-keeps) has the measurements behind the rule.
 
 ### Text removal starts from a text mask
 
@@ -187,7 +189,30 @@ Unless a point says otherwise, each run loaded the built extension into Chrome f
 - **Long reading sessions.** With the patched WebLLM, Qwen3 4B translated 74 pages in a row in one tab; before the patch it aborted after 28.
 - **The freeze on the first request.** On an Apple M5 Pro, with Metal's shader cache cleared, the playground tab's longest frame while the first three pages translated took 1,007 and 1,008 ms in two runs before the patch compiled every pipeline while loading, and 92 and 94 ms after. With the cache warm, it took 65 and 68 ms before and 21 and 19 ms after. Loading the model took 0.5 to 0.9 s longer with the cache cleared and 0.1 to 0.3 s longer with it warm. The [local translation benchmark](../apps/web/tests/README.md#measure-the-local-model) ran three rounds per build, alternating builds: the median round took 63.4 and 64.7 s before and 67.6 and 64.9 s after, the median page 7.7 s before and 7.7 and 8.0 s after, with the same time to first token and decoding speed.
 - **The reader in the playground.** In headless Chromium, with a stand-in for Chrome's translator, the in-page reader translated a published page in 23 s, model downloads included. Turning the switch off and on while two pages were translating left every page translated.
+- **Bubbles only in the playground.** In headless Chromium, with a stand-in for Chrome's translator, Rasetugari p. 39 kept its three texts outside bubbles as drawn and translated the other nine. With the setting off, the page translated again with all twelve. With the setting back on, the saved page drew the same pixels as the first run.
 - **Every playground case** translated end to end. A full page takes 12 to 31 seconds with Qwen3 4B: detection about 0.2 s, reading 2 to 6 s, translation 7 to 26 s, and text removal 2 to 7 s alongside the translation. The three-page strip took 45 s. Translation is the slow step.
+
+### Which text bubbles only keeps
+
+Issue #21 asked how often the detector labels narration boxes `text_free`, and whether the setting should keep them. The detector ran on the 46 Japanese playground pages in headless Chromium. Each page was then checked by eye, with the detector's boxes drawn over it.
+
+The detector kept 580 text boxes: 538 labeled `text_bubble` and 42 labeled `text_free`. The 42 `text_free` boxes hold this text:
+
+| Text                                                      | Boxes |
+| --------------------------------------------------------- | ----: |
+| Text in the scene: phone screens, messages, ads and signs |    23 |
+| Speech: shouts, asides, a laugh and a thought             |     6 |
+| Titles of the privacy manga                               |     4 |
+| No text: two photos, a blank sheet and surprise lines     |     4 |
+| Sound effects, もそ and ガー                              |     2 |
+| Footnotes                                                 |     2 |
+| A narration caption                                       |     1 |
+
+The pages hold 14 narration captions: 8 on Tencho Isoro pp. 11 and 20, 4 in the privacy manga and 2 on Pepper&Carrot. The detector labels 13 of them `text_bubble` and finds a bubble around each, so the setting keeps them without a rule of its own. The exception is the caption of Pepper&Carrot episode 4, dark text on a pale translucent box over a night sky, which the setting leaves untranslated. The flashback on Boureisougi pp. 17 and 18, told in ovals without tails, is labeled `text_bubble` throughout.
+
+The setting keeps a region when its text sits inside a detected bubble, whatever the text's label. The label and the bubble disagree on 5 of the 580 boxes. Four `text_free` boxes sit inside a bubble: the laugh on Balloon Dream p. 35, two titles, and the header of a web page on a phone. One `text_bubble` box sits outside every bubble: a line of speech in the privacy manga whose bubble the detector missed. Filtering by label would drop the laugh and keep that line. Filtering by bubble also lets a saved page answer both settings, because each saved region keeps whether it is inside a bubble but not the detector's label.
+
+Only 2 of the 580 boxes hold a sound effect. The detector misses the other drawn sound effects, such as ズゥウウン on Balloon Dream p. 8. On these pages, the setting mostly leaves screens, signs and speech outside bubbles as drawn.
 
 ### What to measure first for page latency
 

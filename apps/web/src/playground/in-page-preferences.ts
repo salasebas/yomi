@@ -10,7 +10,8 @@ const Preferences = z.object({
 		.catch(() => (navigator.language.startsWith('es') ? 'es' : 'en')),
 	translator: z.enum(TRANSLATORS).catch(() => ('Translator' in globalThis ? 'chrome' : 'local')),
 	autoTranslate: z.boolean().catch(false),
-	hoverButtons: z.boolean().catch(true)
+	hoverButtons: z.boolean().catch(true),
+	bubblesOnly: z.boolean().catch(false)
 });
 
 export type Preferences = z.infer<typeof Preferences>;

@@ -27,6 +27,8 @@ export const TranslateJob = z.object({
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
 	localModel: z.string(),
+	/** Translate only the text inside speech bubbles. */
+	bubblesOnly: z.boolean(),
 	/** Ignore the cached result and translate again. */
 	force: z.boolean()
 });

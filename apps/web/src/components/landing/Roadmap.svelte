@@ -31,7 +31,12 @@
 			title: 'Settings and a model manager',
 			detail: 'Downloads that resume, and one place to clear them.'
 		},
-		{ issue: 13, title: 'Faster pages', detail: 'Text read 9 times faster, with a cached decoder.' }
+		{
+			issue: 13,
+			title: 'Faster pages',
+			detail: 'Text read 9 times faster, with a cached decoder.'
+		},
+		{ issue: 21, title: 'Leave sound effects', detail: 'A setting translates the bubbles only.' }
 	];
 
 	const next: readonly Entry[] = [
@@ -79,7 +84,6 @@
 			detail: 'Your names and terms, honorifics and tone.'
 		},
 		{ issue: 20, title: 'Selectable Japanese', detail: 'So Yomitan and 10ten work on manga.' },
-		{ issue: 21, title: 'Leave sound effects', detail: 'Translate the bubbles only.' },
 		{ issue: 22, title: 'Lettering settings', detail: 'Font, size, case and outline.' },
 		{ issue: 23, title: 'Download translated pages', detail: 'One image or a ZIP of the chapter.' },
 		{

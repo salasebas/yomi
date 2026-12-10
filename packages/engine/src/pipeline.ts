@@ -146,15 +146,23 @@ export interface ReadPage {
 	readonly regions: readonly (TextRegion & { readonly source: string })[];
 }
 
-/** Steps 1 to 3: finds the text regions and reads them in reading order. */
-export async function readPage(
-	image: PixelSource,
-	models: PipelineModels,
-	onEvent: PipelineListener
-): Promise<ReadPage> {
+/**
+ * Steps 1 to 3: finds the text regions and reads them in reading order. With `bubblesOnly`, it
+ * keeps only the regions inside a speech bubble, so sound effects and other text outside bubbles
+ * stay as drawn.
+ */
+export async function readPage(input: {
+	image: PixelSource;
+	models: PipelineModels;
+	onEvent: PipelineListener;
+	bubblesOnly: boolean;
+}): Promise<ReadPage> {
+	const { image, models, onEvent, bubblesOnly } = input;
 	const detector = await models.getDetector(onEvent);
 	onEvent({ kind: 'stage', stage: 'detect' });
-	const regions = buildRegions(await timed('detect', () => detector.detect(image)));
+	const regions = buildRegions(await timed('detect', () => detector.detect(image))).filter(
+		(region) => !bubblesOnly || region.kind === 'bubble'
+	);
 	const ocr = await models.getOcr(onEvent);
 	onEvent({ kind: 'stage', stage: 'read' });
 	const texts = await timed('read', () =>
@@ -213,10 +221,12 @@ export async function translateImage(input: {
 	translate: PageTranslate;
 	onEvent: PipelineListener;
 	onBubble: (bubble: TranslatedBubble) => void;
+	/** Translate only the text inside speech bubbles. */
+	bubblesOnly: boolean;
 }): Promise<{ page: TranslatedPage; patches: Patch[] }> {
-	const { image, models, onEvent, onBubble } = input;
+	const { image, models, onEvent, onBubble, bubblesOnly } = input;
 	await models.startPageDownloads();
-	const read = await readPage(image, models, onEvent);
+	const read = await readPage({ image, models, onEvent, bubblesOnly });
 	onEvent({ kind: 'stage', stage: 'translate' });
 	const translated = new Map<number, string>();
 	const cleaned = new Map<number, readonly Patch[]>();
