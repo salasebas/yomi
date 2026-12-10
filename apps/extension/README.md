@@ -37,12 +37,25 @@ bun run playwright install chromium
 bun run playwright test tests/popup.spec.ts --output=.output/test-results
 ```
 
+## Capture the store images
+
+The Chrome Web Store screenshots and the small promo tile in `store-assets/` come from the built extension. Capture them again when the buttons over images, the settings, or the promo tile change. The run needs WebGPU, so it runs only on a machine with a GPU, not in CI.
+
+1. Build the extension and start the web dev server on port 4321, as in [Build and load it](#build-and-load-it) and [Try it](#try-it).
+2. From `apps/extension`, run the capture:
+
+   ```sh
+   bun run store-assets
+   ```
+
+The run keeps its Chromium profile in `node_modules/.cache/store-assets-profile`. The first run downloads Qwen3 4B, 2.3 GB, and the other models. Each run clears the saved translations first, so the screenshots show what the current engine produces. Set `PORT` when the dev server listens on another port. Look at each image before you commit it: the local model can word a bubble differently from one run to the next.
+
 ## Release a version
 
 release-please reads the Conventional Commit titles merged into `main` and keeps a release pull request open. That pull request sets the next version in `package.json` and `apps/extension/package.json` and adds the changes to `CHANGELOG.md`. Before 1.0.0, `feat` and `fix` raise the patch version and a breaking change raises the minor version.
 
 1. Merge the release pull request. The `Release` workflow tags `v<version>`, publishes a GitHub release and attaches `yomi-chrome.zip` to it. The website's download button links to that file in the latest release.
-2. Upload that zip in the Chrome Web Store dashboard. [docs/store-listing.md](../../docs/store-listing.md) has the listing text.
+2. Upload that zip in the Chrome Web Store dashboard. [docs/store-listing.md](../../docs/store-listing.md) has the listing text and the images to upload.
 
 `bun run --filter @yomi/extension zip` builds the same zip locally. Only `wxt dev` puts the manifest `key` in the extension, because the Chrome Web Store rejects a new item whose manifest has one.
 
