@@ -26,6 +26,8 @@ The model card of `ogkalu/aot-inpainting` says MIT, but the weights are the chec
 | Comic Neue Bold                                                                                                     | Lettering the translations                           | OFL-1.1, text in `apps/extension/public/fonts/comic-neue-OFL.txt` |
 | Inter Variable                                                                                                      | Interface text                                       | OFL-1.1                                                           |
 | Svelte, bits-ui, zod                                                                                                | Interface and validation                             | MIT                                                               |
+| unzipit 2.1                                                                                                         | Reading ZIP and CBZ archives on the files page       | MIT                                                               |
+| PDF.js 6.5, with its worker and image decoders                                                                      | Reading PDFs on the files page                       | Apache-2.0; the decoders' licenses ship in `pdfjs-dist/wasm`      |
 | idb, Lucide icons                                                                                                   | IndexedDB access, icons                              | ISC                                                               |
 
 ## Test pages

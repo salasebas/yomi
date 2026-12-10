@@ -25,20 +25,22 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 >
 > Turn on "Translate this site as I scroll" for the sites you read, and pages translate as they come into view. Translations are saved, so a page you read again appears at once.
 >
+> Read a file opens a folder of images, a CBZ or ZIP archive, or a PDF from your computer, as a long strip or one or two pages at a time. Yomi translates the next pages before you reach them, and the file is never uploaded.
+>
 > Yomi translates into English and Spanish. It reads Japanese only for now.
 >
 > The example page in the screenshots is Tojime no Siora, page 4, from the OpenMantra dataset by Mantra Inc. and the original authors, under CC BY-NC 4.0.
 
 ## Privacy practices
 
-**Single purpose:** Translate the text in manga images on web pages, on the user's device.
+**Single purpose:** Translate the text in manga images on web pages and in files the user opens, on the user's device.
 
 **Permission justifications:**
 
 | Permission               | Why Yomi needs it                                                                                                                                                               |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Host access to all sites | Manga is read on many sites, and their images come from CDNs on other domains. Yomi fetches the image a reader asks to translate, which a page script cannot do across origins. |
-| `storage`                | Saves the reader's settings: target language, translator and the sites to translate as they scroll.                                                                             |
+| `storage`                | Saves the reader's settings: target language, translator and the sites to translate as they scroll, and the last page read of each file opened on the files page.               |
 | `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB) and saved translations from being evicted.                                                                                           |
 | `offscreen`              | Runs the models in an offscreen document, because the service worker stops after 30 seconds idle.                                                                               |
 | `contextMenus`           | Adds Translate image and Show original to the menu that opens when the reader right-clicks an image.                                                                            |

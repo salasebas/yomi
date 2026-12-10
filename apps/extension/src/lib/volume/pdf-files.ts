@@ -1,0 +1,6 @@
+/** Where the extension serves PDF.js's worker, relative to its root. */
+export const PDF_WORKER = 'pdfjs/pdf.worker.min.mjs';
+/** Where the extension serves PDF.js's image decoders, relative to its root. */
+export const PDF_WASM_DIR = 'pdfjs/wasm';
+/** The decoders PDF.js loads from `PDF_WASM_DIR`: JPEG 2000, JBIG2 and color profiles. */
+export const PDF_WASM_FILES = ['openjpeg.wasm', 'jbig2.wasm', 'qcms_bg.wasm'] as const;

@@ -5,6 +5,14 @@ import { z } from 'zod';
 
 const DEFAULT_LOCAL_MODEL = LOCAL_MODELS[0]?.id ?? '';
 
+/** How the files page lays out a volume: one long column, or one or two pages at a time. */
+export const READING_LAYOUTS = ['strip', 'single', 'double'] as const;
+export type ReadingLayout = (typeof READING_LAYOUTS)[number];
+
+/** The way the files page turns pages: right to left for manga, left to right for comics. */
+export const READING_DIRECTIONS = ['rtl', 'ltr'] as const;
+export type ReadingDirection = (typeof READING_DIRECTIONS)[number];
+
 export const Settings = z.object({
 	enabled: z.boolean().catch(true),
 	targetLanguage: z
@@ -15,6 +23,8 @@ export const Settings = z.object({
 	/** Hostnames where images translate as they scroll into view. */
 	autoTranslateSites: z.array(z.string()).catch([]),
 	hoverButtons: z.boolean().catch(true),
+	readingLayout: z.enum(READING_LAYOUTS).catch('single'),
+	readingDirection: z.enum(READING_DIRECTIONS).catch('rtl'),
 	onboarded: z.boolean().catch(false)
 });
 
@@ -48,11 +58,16 @@ export function isAutoTranslated(settings: Settings, hostname: string): boolean 
 
 /** What the reader on `hostname` works with. */
 export function readerSettings(settings: Settings, hostname: string): ReaderSettings {
+	return { ...volumeReaderSettings(settings), autoTranslate: isAutoTranslated(settings, hostname) };
+}
+
+/** What the reader of the files page works with. It translates ahead of the reader itself, not on scroll. */
+export function volumeReaderSettings(settings: Settings): ReaderSettings {
 	return {
 		targetLanguage: settings.targetLanguage,
 		translator: settings.translator,
 		localModel: settings.localModel,
-		autoTranslate: isAutoTranslated(settings, hostname),
+		autoTranslate: false,
 		hoverButtons: settings.hoverButtons
 	};
 }
