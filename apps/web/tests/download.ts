@@ -22,6 +22,9 @@ const session = startInPageReader(
 first.src = '/samples/ja/openmantra-tojime_no_siora-004.jpg';
 second.src = '/samples/ja/openmantra-balloon_dream-009.jpg';
 await Promise.all([first.decode(), second.decode()]);
-downloadAll.addEventListener('click', () => void session.reader.downloadAll());
+downloadAll.addEventListener('click', () => {
+	const image = session.reader.images.find((candidate) => candidate.element === first);
+	if (image) void session.reader.downloadAll(image);
+});
 downloadAll.disabled = false;
 output.textContent = 'Ready';

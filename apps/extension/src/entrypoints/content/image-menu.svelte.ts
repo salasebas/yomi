@@ -21,7 +21,7 @@ export function connectImageMenu(reader: Reader): () => void {
 				reader.downloadElement(target);
 				return;
 			case 'download-all':
-				void reader.downloadAll();
+				reader.downloadAllFrom(target);
 				return;
 			default: {
 				const _exhaustive: never = click.data.item;
@@ -42,8 +42,7 @@ export function connectImageMenu(reader: Reader): () => void {
 				translated: image?.status.kind === 'done',
 				showsOriginal: image?.showOriginal ?? false,
 				downloading: image?.download.kind === 'saving',
-				canDownloadAll:
-					!reader.savingAll && reader.images.some((known) => known.status.kind === 'done')
+				savingAll: reader.savingAll
 			};
 			const key = JSON.stringify(state);
 			if (key === sent) return;

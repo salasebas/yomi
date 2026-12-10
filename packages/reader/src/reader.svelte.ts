@@ -15,6 +15,10 @@ import { isMangaPage, PageImage, type DecodedPatch, type Drawing } from './page-
 /** Jobs a tab keeps in flight while translating a site automatically. */
 const AUTO_CONCURRENCY = 2;
 
+function messageOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
 function documentOrder(a: Element, b: Element): number {
 	return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 }
@@ -188,53 +192,68 @@ export class Reader {
 		if (image && !image.isStale) void this.download(image);
 	}
 
-	/** Saves the translated image at its full resolution, drawn as the overlay draws it. */
-	async download(image: PageImage): Promise<void> {
-		if (image.download.kind === 'saving') return;
-		const blob = await this.compose(image);
-		if (blob) saveFile(blob, translatedFileName(image.url));
+	downloadAllFrom(element: HTMLImageElement): void {
+		const image = this.known.get(element);
+		if (image && !image.isStale) void this.downloadAll(image);
 	}
 
-	/** Saves every translated image of the page, in reading order, as one ZIP. */
-	async downloadAll(): Promise<void> {
-		const translated = this.images
-			.filter((image) => image.status.kind === 'done' && !image.isStale)
-			.sort((a, b) => documentOrder(a.element, b.element));
-		if (this.savingAll || translated.length === 0) return;
+	/** Saves the translated image at its full resolution, drawn as the overlay draws it. */
+	download(image: PageImage): Promise<void> {
+		return this.saveShowingOn(image, async () =>
+			saveFile(await this.compose(image), translatedFileName(image.url))
+		);
+	}
+
+	/**
+	 * Saves every translated image of the page, in reading order, as one ZIP. `origin`, the
+	 * translated image the user asked from, shows the progress and any failure.
+	 */
+	async downloadAll(origin: PageImage): Promise<void> {
+		if (this.savingAll || origin.status.kind !== 'done') return;
 		this.savingAll = true;
 		try {
-			const files: PageFile[] = [];
-			for (const [index, image] of translated.entries()) {
-				const blob = await this.compose(image);
-				if (!blob) return;
-				files.push({ name: archiveEntryName(index, translated.length, image.url), blob });
-			}
-			saveFile(await zipFiles(files), archiveName(document.title, location.hostname));
+			await this.saveShowingOn(origin, async () => {
+				const translated = this.images
+					.filter((image) => image.status.kind === 'done' && !image.isStale)
+					.sort((a, b) => documentOrder(a.element, b.element));
+				const files: PageFile[] = [];
+				for (const [index, image] of translated.entries()) {
+					try {
+						files.push({
+							name: archiveEntryName(index, translated.length, image.url),
+							blob: await this.compose(image)
+						});
+					} catch (error) {
+						throw new Error(`Page ${index + 1} could not be drawn: ${messageOf(error)}`);
+					}
+				}
+				saveFile(await zipFiles(files), archiveName(document.title, location.hostname));
+			});
 		} finally {
 			this.savingAll = false;
 		}
 	}
 
-	/** Composes the image where jobs run; a failure shows on the image and returns `undefined`. */
-	private async compose(image: PageImage): Promise<Blob | undefined> {
-		const status = image.status;
-		if (status.kind !== 'done') return undefined;
+	private async saveShowingOn(image: PageImage, save: () => Promise<void>): Promise<void> {
+		if (image.download.kind === 'saving') return;
 		image.download = { kind: 'saving' };
 		try {
-			const blob = await this.host.compose({
-				imageUrl: await transferableUrl(image.url),
-				page: status.page,
-				patches: status.encodedPatches
-			});
+			await save();
 			image.download = { kind: 'idle' };
-			return blob;
 		} catch (error) {
-			image.download = {
-				kind: 'failed',
-				message: error instanceof Error ? error.message : String(error)
-			};
-			return undefined;
+			image.download = { kind: 'failed', message: messageOf(error) };
 		}
+	}
+
+	/** Draws the image where jobs run, which can read its pixels. */
+	private async compose(image: PageImage): Promise<Blob> {
+		const status = image.status;
+		if (status.kind !== 'done') throw new Error('The image is no longer translated.');
+		return this.host.compose({
+			imageUrl: await transferableUrl(image.url),
+			page: status.page,
+			patches: status.encodedPatches
+		});
 	}
 
 	private imageFor(element: HTMLImageElement): PageImage {

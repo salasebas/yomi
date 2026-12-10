@@ -30,8 +30,8 @@ export const ImageMenuState = z.object({
 	translated: z.boolean(),
 	showsOriginal: z.boolean(),
 	downloading: z.boolean(),
-	/** The page has a translated image to put in a ZIP, and no ZIP is being saved. */
-	canDownloadAll: z.boolean()
+	/** The tab is saving its translated images into one ZIP. */
+	savingAll: z.boolean()
 });
 export type ImageMenuState = z.infer<typeof ImageMenuState>;
 

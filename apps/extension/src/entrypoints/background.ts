@@ -57,7 +57,7 @@ function createImageMenu(): void {
 	});
 }
 
-/** Shows the menu while Yomi is enabled; a tab reveals the other items once it has a translated image. */
+/** Shows the menu while Yomi is enabled; a tab reveals the other items on a translated image. */
 async function showImageMenu(enabled: boolean): Promise<void> {
 	await Promise.all([
 		browser.contextMenus.update('translate' satisfies ImageMenuItem, { visible: enabled }),
@@ -72,7 +72,7 @@ async function updateImageMenu({
 	translated,
 	showsOriginal,
 	downloading,
-	canDownloadAll
+	savingAll
 }: ImageMenuState) {
 	await Promise.all([
 		browser.contextMenus.update('translate' satisfies ImageMenuItem, {
@@ -88,7 +88,8 @@ async function updateImageMenu({
 			enabled: !downloading
 		}),
 		browser.contextMenus.update('download-all' satisfies ImageMenuItem, {
-			visible: canDownloadAll
+			visible: translated,
+			enabled: !savingAll
 		})
 	]);
 }
