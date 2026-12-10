@@ -1,3 +1,4 @@
+import { LetteringPreferences } from '@yomi/reader/lettering';
 import { startInPageReader } from '../src/playground/in-page';
 
 const button = document.querySelector('button');
@@ -10,7 +11,8 @@ const settings = {
 	translator: 'chrome',
 	localModel: '',
 	autoTranslate: false,
-	hoverButtons: true
+	hoverButtons: true,
+	lettering: LetteringPreferences.parse({})
 } as const;
 const session = startInPageReader(settings, () => {});
 

@@ -1,5 +1,6 @@
 import { TARGET_LANGUAGES } from '@yomi/engine';
 import { TRANSLATORS } from '@yomi/reader/job';
+import { LetteringPreferences } from '@yomi/reader/lettering';
 import { z } from 'zod';
 
 const KEY = 'yomi-playground:in-page-settings';
@@ -10,7 +11,8 @@ const Preferences = z.object({
 		.catch(() => (navigator.language.startsWith('es') ? 'es' : 'en')),
 	translator: z.enum(TRANSLATORS).catch(() => ('Translator' in globalThis ? 'chrome' : 'local')),
 	autoTranslate: z.boolean().catch(false),
-	hoverButtons: z.boolean().catch(true)
+	hoverButtons: z.boolean().catch(true),
+	lettering: LetteringPreferences.catch(() => LetteringPreferences.parse({}))
 });
 
 export type Preferences = z.infer<typeof Preferences>;

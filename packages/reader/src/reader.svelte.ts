@@ -1,6 +1,7 @@
 import type { PageRegion } from '@yomi/engine';
 import { base64ToBytes } from './base64';
 import type { ReaderHost, ReaderSettings } from './host';
+import type { FontUrl } from './lettering';
 import type { EncodedBubble, EncodedPatch, JobProgress } from './job';
 import { isMangaPage, PageImage, type DecodedPatch, type Drawing } from './page-image.svelte';
 
@@ -76,7 +77,7 @@ export class Reader {
 		this.settings = $state(settings);
 	}
 
-	get fontUrl(): string {
+	get fontUrl(): FontUrl {
 		return this.host.fontUrl;
 	}
 

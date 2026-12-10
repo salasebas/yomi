@@ -9,6 +9,7 @@ import type {
 	TranslationEvent,
 	TranslationRequest
 } from './translation-messages';
+import { letteringFontUrl } from './lettering-fonts';
 
 async function replyToChromeRequest(request: ChromeRequest, port: MessagePort): Promise<void> {
 	let reply: ChromeReply<ChromeResult[ChromeRequest['kind']]>;
@@ -26,7 +27,7 @@ async function replyToChromeRequest(request: ChromeRequest, port: MessagePort): 
 }
 
 class InPageHost implements ReaderHost {
-	readonly fontUrl = '/fonts/comic-neue-bold.woff2';
+	readonly fontUrl = letteringFontUrl;
 	private readonly jobs = new Map<string, (update: JobUpdate) => void>();
 	private worker?: Worker;
 
