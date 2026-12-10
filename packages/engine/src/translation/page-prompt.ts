@@ -130,7 +130,6 @@ export class PageAnswerStream {
 	/** The answer before its JSON starts, which holds Qwen3's empty `<think></think>` block. */
 	private head = '';
 	private inJson = false;
-	private failed = false;
 
 	constructor(texts: readonly string[], onTranslation: TranslationListener) {
 		this.parser.onValue = ({ key, value }) => {
@@ -140,13 +139,12 @@ export class PageAnswerStream {
 			const translation = value.trim();
 			if (translation && !isRunaway(translation, source)) onTranslation(index, translation);
 		};
-		this.parser.onError = () => {
-			this.failed = true;
-		};
+		// JSONParser throws from `write` unless `onError` is set. After an error or the end of the
+		// JSON, it reports no more values.
+		this.parser.onError = () => {};
 	}
 
 	write(delta: string): void {
-		if (this.failed || this.parser.isEnded) return;
 		let json = delta;
 		if (!this.inJson) {
 			this.head += delta;

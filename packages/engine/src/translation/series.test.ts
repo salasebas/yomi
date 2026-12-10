@@ -128,11 +128,16 @@ describe('parsePageAnswer', () => {
 		}
 	});
 
-	test('a streamed answer that is not JSON reports nothing', () => {
+	test('a streamed answer reports nothing from where it stops being JSON', () => {
 		const reported: number[] = [];
-		const stream = new PageAnswerStream(['あっ'], (index) => reported.push(index));
-		for (const chunk of ['Sure! ', '{"translations": {"1": "Ah"}}']) stream.write(chunk);
+		const prose = new PageAnswerStream(['あっ'], (index) => reported.push(index));
+		for (const chunk of ['Sure! ', '{"translations": {"1": "Ah"}}']) prose.write(chunk);
 		expect(reported).toEqual([]);
+
+		const broken = new PageAnswerStream(['あっ', 'おっ'], (index) => reported.push(index));
+		for (const chunk of ['{"translations": {"1": "Ah", ', ']] ', '"2": "Oh"}}'])
+			broken.write(chunk);
+		expect(reported).toEqual([0]);
 	});
 
 	test('the prompt numbers the texts, its schema requires each one and asks for the summary only on refresh', () => {
