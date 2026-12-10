@@ -70,7 +70,12 @@ async function readSamples(): Promise<void> {
 		performance.clearMeasures('yomi:read');
 		const response = await fetch(sample.src);
 		if (!response.ok) throw new Error(`${sample.src} returned HTTP ${response.status}`);
-		const result = await readPage(await createImageBitmap(await response.blob()), models, () => {});
+		const result = await readPage({
+			image: await createImageBitmap(await response.blob()),
+			models,
+			onEvent: () => {},
+			bubblesOnly: false
+		});
 		const [measure, ...extra] = performance.getEntriesByName('yomi:read', 'measure');
 		if (!measure || extra.length > 0) throw new Error(`Expected one yomi:read for ${sample.id}`);
 		const pageReadMs = measure.duration;

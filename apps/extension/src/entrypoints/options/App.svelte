@@ -57,6 +57,22 @@
 						}
 					/>
 				</Field.Field>
+
+				<Field.Field orientation="horizontal">
+					<Field.Content>
+						<Field.Label for="yomi-bubbles-only">Translate bubbles only</Field.Label>
+						<Field.Description>
+							Sound effects, signs and other text outside speech bubbles stay as drawn.
+						</Field.Description>
+					</Field.Content>
+					<Switch
+						id="yomi-bubbles-only"
+						bind:checked={
+							() => settings.current.bubblesOnly,
+							(bubblesOnly) => void settings.update({ bubblesOnly })
+						}
+					/>
+				</Field.Field>
 			</Field.Group>
 		</Card.Content>
 	</Card.Root>

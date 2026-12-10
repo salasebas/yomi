@@ -8,10 +8,15 @@ export interface CachedPage extends TranslatedPage {
 	readonly imageUrl: string;
 	readonly target: TargetLanguage;
 	readonly savedAt: number;
+	/** The page holds only the regions inside speech bubbles. */
+	readonly bubblesOnly: boolean;
 }
 
+/** Pages saved before the bubbles-only setting existed hold every region and have no `bubblesOnly`. */
+type StoredPage = Omit<CachedPage, 'bubblesOnly'> & { readonly bubblesOnly?: boolean };
+
 interface YomiDatabase extends DBSchema {
-	pages: { key: [string, TargetLanguage]; value: CachedPage };
+	pages: { key: [string, TargetLanguage]; value: StoredPage };
 	series: { key: string; value: SeriesContext };
 }
 
@@ -38,11 +43,27 @@ function open(): Promise<IDBPDatabase<YomiDatabase>> {
 	return opening;
 }
 
+/**
+ * The saved page of `imageUrl` in `target` with the regions a job asks for. A page saved with
+ * every region also answers a bubbles-only job, without the regions outside bubbles; a page saved
+ * with bubbles only cannot answer a job that wants every region.
+ */
 export async function getCachedPage(
 	imageUrl: string,
-	target: TargetLanguage
+	target: TargetLanguage,
+	bubblesOnly: boolean
 ): Promise<CachedPage | undefined> {
-	return (await open()).get('pages', [imageUrl, target]);
+	const stored = await (await open()).get('pages', [imageUrl, target]);
+	if (!stored) return undefined;
+	const storedBubblesOnly = stored.bubblesOnly ?? false;
+	if (storedBubblesOnly && !bubblesOnly) return undefined;
+	return {
+		...stored,
+		bubblesOnly,
+		regions: bubblesOnly
+			? stored.regions.filter((region) => region.kind === 'bubble')
+			: stored.regions
+	};
 }
 
 export async function putCachedPage(page: CachedPage): Promise<void> {
