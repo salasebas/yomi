@@ -57,7 +57,7 @@ test(`the visible page translates first with the ${translator} translator`, asyn
 	// run, so the run starts only after the network goes quiet.
 	await page.goto(`${benchmarkPage}?${query}`, { waitUntil: 'networkidle' });
 	const status = page.locator('header').getByRole('status');
-	await expect(status).toHaveText('Ready');
+	await expect(status).toHaveText('Ready', { timeout: 60_000 });
 	await page.getByRole('button', { name: 'Prepare models' }).click();
 	await expect(status).toHaveText(/^(Models prepared|Failed: )/, { timeout: 60 * 60_000 });
 	expect(await status.textContent()).toBe('Models prepared. Reload to measure.');
