@@ -6,7 +6,7 @@ import Layout from '../layouts/Layout.astro';
 	<main class="mx-auto flex max-w-prose flex-col gap-6 px-4 py-10">
 		<header class="flex flex-col gap-2">
 			<h1 class="text-3xl font-semibold tracking-tight">Privacy</h1>
-			<p class="text-muted-foreground">Yomi — Manga Translator collects nothing about you or what you read.</p>
+			<p class="text-muted-foreground">Yomi — Manga Translator keeps what it saves on your device and shares nothing about you or what you read.</p>
 		</header>
 
 		<section class="flex flex-col gap-2">
@@ -33,11 +33,18 @@ import Layout from '../layouts/Layout.astro';
 		<section class="flex flex-col gap-2">
 			<h2 class="text-xl font-semibold tracking-tight">What Yomi keeps</h2>
 			<p>
-				Your settings, the downloaded models and your saved translations (the text and where it sits on the page, never
-				the image) stay in your browser's storage for the extension. There is no account, no analytics and no server.
+				Your settings, the downloaded models and your saved translations stay in your browser's storage for the extension
+				and never leave your device. A saved translation holds the text, where it sits on the image, the image's address (or
+				a fingerprint of an image without one), the address and title of the page, and when it was saved. It never holds the
+				image. When you translate with the local model, Yomi also keeps the story so far of each series, so names stay the
+				same: a short summary, a list of names, the text of the last two pages and the address of the last page. Yomi saves
+				nothing from an incognito window, but a site you turn on for translating as you scroll is remembered in every
+				window. There is no account, no analytics and no server.
 			</p>
 			<p>
-				To delete them, open Yomi's settings and use Models and storage, or remove the extension.
+				To delete translations and the story so far of each series after a day, a week or a month, use Auto-delete
+				translations in Yomi's settings. To delete them yourself, delete a page from History, clear everything under Models
+				and storage, or remove the extension.
 			</p>
 		</section>
 	</main>

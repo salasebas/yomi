@@ -1,28 +1,73 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { z } from 'zod';
 import type { TranslatedPage } from '../pipeline';
 import type { TargetLanguage } from '../translation/languages';
-import type { SeriesContext } from '../translation/series';
+import { locateSeries, type SeriesContext } from '../translation/series';
+import { sha256Hex } from './model-store';
 
 /** A translated page: boxes, source text and translations, never the image itself. */
 export interface CachedPage extends TranslatedPage {
-	readonly imageUrl: string;
+	/** From `imageKey`. */
+	readonly imageKey: string;
 	readonly target: TargetLanguage;
+	/** The page the image was translated on. */
+	readonly pageUrl: string;
+	/** That page's title when the image was translated. */
+	readonly pageTitle: string;
 	readonly savedAt: number;
 }
 
+/** A series context and when it was last saved, so it expires like the pages it came from. */
+export interface SavedSeries extends SeriesContext {
+	readonly savedAt: number;
+}
+
+/** How long a translated page or series context stays saved. */
+export const RESULT_LIFETIMES = ['day', 'week', 'month', 'forever'] as const;
+export type ResultLifetime = (typeof RESULT_LIFETIMES)[number];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LIFETIME_MS: Record<Exclude<ResultLifetime, 'forever'>, number> = {
+	day: DAY_MS,
+	week: 7 * DAY_MS,
+	month: 30 * DAY_MS
+};
+
+/** Translations saved in a row on one page, such as a chapter read from start to end. */
+export interface HistoryEntry {
+	readonly pageUrl: string;
+	readonly pageTitle: string;
+	/** When the oldest of these translations was saved. */
+	readonly firstSavedAt: number;
+	/** When the newest of these translations was saved. */
+	readonly savedAt: number;
+	/** How many different images were translated. */
+	readonly images: number;
+}
+
+/** What `forgetHistoryEntry` deleted, to put back with `restoreHistoryEntry`. */
+export interface ForgottenEntry {
+	readonly pages: readonly CachedPage[];
+	readonly series: SavedSeries | undefined;
+}
+
 interface YomiDatabase extends DBSchema {
-	pages: { key: [string, TargetLanguage]; value: CachedPage };
-	series: { key: string; value: SeriesContext };
+	pages: { key: [string, TargetLanguage]; value: CachedPage; indexes: { savedAt: number } };
+	series: { key: string; value: SavedSeries; indexes: { savedAt: number } };
 }
 
 let database: Promise<IDBPDatabase<YomiDatabase>> | undefined;
 
 function open(): Promise<IDBPDatabase<YomiDatabase>> {
 	if (database) return database;
-	const opening = openDB<YomiDatabase>('yomi', 1, {
+	const opening = openDB<YomiDatabase>('yomi', 3, {
 		upgrade(db) {
-			db.createObjectStore('pages', { keyPath: ['imageUrl', 'target'] });
-			db.createObjectStore('series', { keyPath: 'series' });
+			for (const name of db.objectStoreNames) db.deleteObjectStore(name);
+			db.createObjectStore('pages', { keyPath: ['imageKey', 'target'] }).createIndex(
+				'savedAt',
+				'savedAt'
+			);
+			db.createObjectStore('series', { keyPath: 'series' }).createIndex('savedAt', 'savedAt');
 		},
 		// An open connection blocks another extension page from upgrading or deleting the
 		// database until it closes; close it and reopen on the next call.
@@ -38,11 +83,20 @@ function open(): Promise<IDBPDatabase<YomiDatabase>> {
 	return opening;
 }
 
+/**
+ * The key a translated image is saved under: its URL, or for a `data:` URL, which holds the image
+ * itself, `sha256:` and the hash of that URL.
+ */
+export async function imageKey(imageUrl: string): Promise<string> {
+	if (!imageUrl.startsWith('data:')) return imageUrl;
+	return `sha256:${await sha256Hex(new TextEncoder().encode(imageUrl))}`;
+}
+
 export async function getCachedPage(
-	imageUrl: string,
+	imageKey: string,
 	target: TargetLanguage
 ): Promise<CachedPage | undefined> {
-	return (await open()).get('pages', [imageUrl, target]);
+	return (await open()).get('pages', [imageKey, target]);
 }
 
 export async function putCachedPage(page: CachedPage): Promise<void> {
@@ -57,11 +111,93 @@ export async function clearCachedPages(): Promise<void> {
 	await (await open()).clear('pages');
 }
 
-export async function getSeriesContext(series: string): Promise<SeriesContext | undefined> {
+/** Deletes the pages and series contexts saved longer than `lifetime` before `now`. */
+export async function forgetExpired(lifetime: ResultLifetime, now: number): Promise<void> {
+	if (lifetime === 'forever') return;
+	const transaction = (await open()).transaction(['pages', 'series'], 'readwrite');
+	const expired = IDBKeyRange.upperBound(now - LIFETIME_MS[lifetime]);
+	const pages = transaction.objectStore('pages').index('savedAt');
+	for await (const cursor of pages.iterate(expired)) await cursor.delete();
+	const series = transaction.objectStore('series').index('savedAt');
+	for await (const cursor of series.iterate(expired)) await cursor.delete();
+	await transaction.done;
+}
+
+/**
+ * The newest `limit` history entries, newest first, and whether older ones exist. An entry ends
+ * where a translation from another page comes between two from the same page.
+ */
+export async function readHistory(
+	limit: number
+): Promise<{ entries: HistoryEntry[]; more: boolean }> {
+	const runs: { newest: CachedPage; firstSavedAt: number; images: Set<string> }[] = [];
+	const finish = (more: boolean) => ({
+		entries: runs.map(({ newest, firstSavedAt, images }) => ({
+			pageUrl: newest.pageUrl,
+			pageTitle: newest.pageTitle,
+			firstSavedAt,
+			savedAt: newest.savedAt,
+			images: images.size
+		})),
+		more
+	});
+	const pages = (await open()).transaction('pages').store.index('savedAt');
+	for await (const { value: page } of pages.iterate(null, 'prev')) {
+		const current = runs.at(-1);
+		if (current?.newest.pageUrl === page.pageUrl) {
+			current.images.add(page.imageKey);
+			current.firstSavedAt = page.savedAt;
+			continue;
+		}
+		if (runs.length === limit) return finish(true);
+		runs.push({ newest: page, firstSavedAt: page.savedAt, images: new Set([page.imageKey]) });
+	}
+	return finish(false);
+}
+
+/** Deletes the translations of one history entry and the context of its page's series. */
+export async function forgetHistoryEntry(entry: HistoryEntry): Promise<ForgottenEntry> {
+	const transaction = (await open()).transaction(['pages', 'series'], 'readwrite');
+	const pages: CachedPage[] = [];
+	const span = IDBKeyRange.bound(entry.firstSavedAt, entry.savedAt);
+	for await (const cursor of transaction.objectStore('pages').index('savedAt').iterate(span)) {
+		if (cursor.value.pageUrl !== entry.pageUrl) continue;
+		pages.push(cursor.value);
+		await cursor.delete();
+	}
+	const seriesStore = transaction.objectStore('series');
+	const seriesKey = locateSeries(entry.pageUrl).series;
+	const series = await seriesStore.get(seriesKey);
+	await seriesStore.delete(seriesKey);
+	await transaction.done;
+	return { pages, series };
+}
+
+export async function restoreHistoryEntry({ pages, series }: ForgottenEntry): Promise<void> {
+	const transaction = (await open()).transaction(['pages', 'series'], 'readwrite');
+	const writes: Promise<unknown>[] = pages.map((page) =>
+		transaction.objectStore('pages').put(page)
+	);
+	if (series) writes.push(transaction.objectStore('series').put(series));
+	await Promise.all([...writes, transaction.done]);
+}
+
+const ChromiumEstimate = z.object({ usageDetails: z.object({ indexedDB: z.number() }) });
+
+/**
+ * The bytes IndexedDB takes in this origin. Only Chromium reports it, in the non-standard
+ * `usageDetails` of the storage estimate; other browsers return undefined.
+ */
+export async function indexedDbBytes(): Promise<number | undefined> {
+	const estimate = ChromiumEstimate.safeParse(await navigator.storage.estimate());
+	return estimate.success ? estimate.data.usageDetails.indexedDB : undefined;
+}
+
+export async function getSeriesContext(series: string): Promise<SavedSeries | undefined> {
 	return (await open()).get('series', series);
 }
 
-export async function putSeriesContext(context: SeriesContext): Promise<void> {
+export async function putSeriesContext(context: SavedSeries): Promise<void> {
 	await (await open()).put('series', context);
 }
 

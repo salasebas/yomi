@@ -9,6 +9,7 @@ const settings = {
 	targetLanguage: 'es',
 	translator: 'chrome',
 	localModel: '',
+	resultLifetime: 'forever',
 	autoTranslate: false,
 	hoverButtons: true
 } as const;

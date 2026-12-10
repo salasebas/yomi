@@ -25,6 +25,8 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 >
 > Turn on "Translate this site as I scroll" for the sites you read, and pages translate as they come into view. Translations are saved, so a page you read again appears at once.
 >
+> Yomi's settings list the pages you translated, with links back to them, and delete one page or all of them. Translations can also delete themselves after a day, a week or a month. Pages in incognito windows are not saved.
+>
 > Yomi translates into English and Spanish. It reads Japanese only for now.
 >
 > The example page in the screenshots is Tojime no Siora, page 4, from the OpenMantra dataset by Mantra Inc. and the original authors, under CC BY-NC 4.0.
@@ -45,7 +47,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 **Remote code:** No. Every script and WASM file is in the package, including ONNX Runtime and the WebLLM model library. Only model weights download at runtime, and each is checked against a pinned SHA-256.
 
-**Data usage:** Yomi collects no user data. Check none of the data types. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
+**Data usage:** Check **Web history** and **Website content**. Yomi keeps both only on the device, and the Chrome Web Store asks to disclose data even when it never leaves it. Web history: History lists the address and title of each page the reader translated images on, and when. Website content: a saved translation holds the text read from the image, and the local model keeps the story so far of each series. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions. [User data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) · [Limited use](https://developer.chrome.com/docs/webstore/program-policies/limited-use)
 
 **Privacy policy URL:** https://yomi.sebastiansala.dev/privacy, built from `apps/web/src/pages/privacy.astro`.
 

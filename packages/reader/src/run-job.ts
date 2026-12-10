@@ -5,8 +5,10 @@ import {
 	detectExecutionProvider,
 	downloadedBytes,
 	findLocalModel,
+	forgetExpired,
 	getCachedPage,
 	getSeriesContext,
+	imageKey,
 	locateSeries,
 	LocalTranslator,
 	modelSize,
@@ -48,6 +50,13 @@ export function toJobError(error: unknown): JobError {
 
 type Report = (report: JobReport) => void;
 type ReportProgress = (progress: JobProgress) => void;
+
+export interface RunOptions {
+	/** Drops the job if it aborts before its turn. */
+	readonly signal?: AbortSignal;
+	/** The job comes from an incognito tab, so it saves neither its result nor the series context. */
+	readonly incognito: boolean;
+}
 
 export interface JobRunnerOptions {
 	/** The document that can call Chrome's Window-only Translator API. */
@@ -121,10 +130,10 @@ export class JobRunner {
 	constructor(private readonly options: JobRunnerOptions) {}
 
 	/** Queues a job; if `signal` aborts before its turn, it rejects without running. */
-	run(job: TranslateJob, report: Report, signal?: AbortSignal): Promise<JobResult> {
+	run(job: TranslateJob, report: Report, { signal, incognito }: RunOptions): Promise<JobResult> {
 		const turn = this.queue.then(() => {
 			signal?.throwIfAborted();
-			return this.runNow(job, report);
+			return this.runNow(job, report, incognito);
 		});
 		this.queue = turn.catch(() => undefined);
 		return turn;
@@ -134,9 +143,11 @@ export class JobRunner {
 	 * Steps 0 to 5 for one image, or, for a cached page, only the text removal under its boxes. Each
 	 * bubble the pipeline finishes early is reported before the result.
 	 */
-	private async runNow(job: TranslateJob, report: Report): Promise<JobResult> {
+	private async runNow(job: TranslateJob, report: Report, incognito: boolean): Promise<JobResult> {
 		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
-		const cached = job.force ? undefined : await getCachedPage(job.imageUrl, job.targetLanguage);
+		await forgetExpired(job.resultLifetime, Date.now());
+		const key = await imageKey(job.imageUrl);
+		const cached = job.force ? undefined : await getCachedPage(key, job.targetLanguage);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
@@ -150,7 +161,7 @@ export class JobRunner {
 				return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: true };
 			});
 		}
-		const translate = await this.prepareTranslator(job, reportProgress);
+		const translate = await this.prepareTranslator(job, reportProgress, incognito);
 		return withImage(job.imageUrl, async (image) => {
 			const encode = cachedPatchEncoder();
 			let bubblesSent = Promise.resolve();
@@ -174,12 +185,16 @@ export class JobRunner {
 					);
 				}
 			});
-			await putCachedPage({
-				...page,
-				imageUrl: job.imageUrl,
-				target: job.targetLanguage,
-				savedAt: Date.now()
-			});
+			if (!incognito) {
+				await putCachedPage({
+					...page,
+					imageKey: key,
+					target: job.targetLanguage,
+					pageUrl: job.pageUrl,
+					pageTitle: job.pageTitle,
+					savedAt: Date.now()
+				});
+			}
 			const encoded = await Promise.all(patches.map(encode));
 			await bubblesSent;
 			return { page, patches: encoded, fromCache: false };
@@ -189,7 +204,8 @@ export class JobRunner {
 	/** Checks that the chosen translator can run before any model works on the image. */
 	private async prepareTranslator(
 		job: TranslateJob,
-		report: ReportProgress
+		report: ReportProgress,
+		incognito: boolean
 	): Promise<PageTranslate> {
 		if (job.translator === 'chrome') {
 			const chrome = this.options.chromeTranslator;
@@ -243,7 +259,12 @@ export class JobRunner {
 				source,
 				translation: answer.translations[index] ?? ''
 			}));
-			await putSeriesContext(recordPage(context, lines, answer.refresh));
+			if (!incognito) {
+				await putSeriesContext({
+					...recordPage(context, lines, answer.refresh),
+					savedAt: Date.now()
+				});
+			}
 			return answer.translations;
 		};
 	}

@@ -119,14 +119,17 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 				{
 					imageUrl: imageUrl.href,
 					pageUrl: pageUrl.href,
+					pageTitle: document.title,
 					targetLanguage,
 					translator,
 					localModel: model.id,
+					resultLifetime: 'forever',
 					force: true
 				},
 				(report) => {
 					if (report.kind === 'bubble') firstBubbleMs ??= milliseconds(performance.now() - start);
-				}
+				},
+				{ incognito: false }
 			);
 			const totalMs = milliseconds(performance.now() - start);
 			if (result.fromCache || result.page.regions.length === 0)

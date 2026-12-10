@@ -2,19 +2,25 @@
 	import * as Card from '@yomi/svelte-ui/components/card';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
+	import { Toaster } from '@yomi/svelte-ui/components/sonner';
 	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { ModeWatcher } from 'mode-watcher';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
 	import type { ModelDownloads } from '@yomi/reader';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
+	import HistoryCard from './HistoryCard.svelte';
+	import { SavedTranslations } from './saved-translations.svelte';
 	import SitesCard from './SitesCard.svelte';
 	import StorageCard from './StorageCard.svelte';
 	import Welcome from './Welcome.svelte';
 
 	let { settings, downloads }: { settings: SettingsState; downloads: ModelDownloads } = $props();
+
+	const saved = new SavedTranslations();
 </script>
 
 <ModeWatcher synchronousModeChanges />
+<Toaster />
 
 <main class="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-10">
 	<header class="flex items-start justify-between gap-4">
@@ -44,10 +50,7 @@
 				<Field.Field orientation="horizontal">
 					<Field.Content>
 						<Field.Label for="yomi-hover-buttons">Show buttons on hover</Field.Label>
-						<Field.Description>
-							Translate and Original over the image under the pointer. Right-clicking an image
-							offers the same actions.
-						</Field.Description>
+						<Field.Description>You can also right-click an image.</Field.Description>
 					</Field.Content>
 					<Switch
 						id="yomi-hover-buttons"
@@ -62,5 +65,6 @@
 	</Card.Root>
 
 	<SitesCard {settings} />
-	<StorageCard {downloads} />
+	<HistoryCard {settings} {saved} />
+	<StorageCard {downloads} {saved} />
 </main>

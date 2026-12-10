@@ -44,6 +44,7 @@ function sender<T>(port: Port) {
 
 function servePage(port: Port): void {
 	const channel = sender<PageResponse>(port);
+	const incognito = port.sender?.tab?.incognito === true;
 	const jobs = new Map<string, AbortController>();
 	port.onDisconnect.addListener(() => {
 		for (const controller of jobs.values()) controller.abort();
@@ -60,7 +61,10 @@ function servePage(port: Port): void {
 		jobs.set(jobId, controller);
 		channel.send({ kind: 'progress', jobId, progress: { kind: 'queued' } });
 		runner
-			.run(job, (report) => channel.send({ ...report, jobId }), controller.signal)
+			.run(job, (report) => channel.send({ ...report, jobId }), {
+				signal: controller.signal,
+				incognito
+			})
 			.then(
 				(result) => channel.send({ kind: 'done', jobId, result }),
 				(error: unknown) => {

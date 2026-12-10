@@ -58,7 +58,7 @@ self.onmessage = ({ data }: MessageEvent<TranslationRequest>) => {
 		}
 	};
 	void runner
-		.run(job, report, controller.signal)
+		.run(job, report, { signal: controller.signal, incognito: false })
 		.then(
 			(result) => report({ kind: 'done', result }),
 			(error: unknown) => {

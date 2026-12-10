@@ -239,9 +239,11 @@ export class Reader {
 			{
 				imageUrl: url,
 				pageUrl: location.href,
+				pageTitle: document.title,
 				targetLanguage: this.settings.targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
+				resultLifetime: this.settings.resultLifetime,
 				force
 			},
 			(update) => {

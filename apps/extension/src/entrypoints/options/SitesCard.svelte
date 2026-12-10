@@ -17,8 +17,7 @@
 <Card.Root>
 	<Card.Header>
 		<Card.Title>Sites translated as you scroll</Card.Title>
-		<Card.Description>Turn a site on from Yomi's toolbar button while you read it.</Card.Description
-		>
+		<Card.Description>Turn one on from Yomi's toolbar button.</Card.Description>
 	</Card.Header>
 	<Card.Content>
 		{#if settings.current.autoTranslateSites.length === 0}

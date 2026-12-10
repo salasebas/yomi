@@ -31,11 +31,22 @@ export {
 	clearCachedPages,
 	clearSeriesContexts,
 	countCachedPages,
+	forgetExpired,
+	forgetHistoryEntry,
 	getCachedPage,
 	getSeriesContext,
+	imageKey,
+	indexedDbBytes,
 	putCachedPage,
 	putSeriesContext,
-	type CachedPage
+	readHistory,
+	restoreHistoryEntry,
+	RESULT_LIFETIMES,
+	type CachedPage,
+	type ForgottenEntry,
+	type HistoryEntry,
+	type ResultLifetime,
+	type SavedSeries
 } from './storage/database';
 export {
 	deleteModel,
