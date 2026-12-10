@@ -1,8 +1,22 @@
 import type { PageRegion } from '@yomi/engine';
 import { base64ToBytes } from './base64';
 import type { ReaderHost, ReaderSettings } from './host';
-import type { EncodedBubble, EncodedPatch, JobProgress, TranslatorKind } from './job';
-import { isMangaPage, PageImage, type DecodedPatch, type Drawing } from './page-image.svelte';
+import type {
+	ChapterProgress,
+	ChapterResult,
+	EncodedBubble,
+	EncodedPatch,
+	JobError,
+	JobProgress,
+	TranslatorKind
+} from './job';
+import {
+	imageUrl,
+	isMangaPage,
+	PageImage,
+	type DecodedPatch,
+	type Drawing
+} from './page-image.svelte';
 
 /** Jobs a tab keeps in flight while translating a site automatically. */
 const AUTO_CONCURRENCY = 2;
@@ -38,10 +52,18 @@ function imageAt(x: number, y: number): HTMLImageElement | undefined {
 	return undefined;
 }
 
+export type ChapterStatus =
+	| { readonly kind: 'idle' }
+	| { readonly kind: 'working'; readonly jobId: string; readonly progress: ChapterProgress }
+	| { readonly kind: 'done'; readonly result: ChapterResult }
+	| { readonly kind: 'failed'; readonly error: JobError };
+
 /** Finds the page's manga images, translates them through its host, and tracks each one. */
 export class Reader {
 	/** Images with a translation, a job or an error, in the order they were started. */
 	images = $state<PageImage[]>([]);
+	/** The preparation of this page's chapter, from `prepareChapter` until the reader closes it. */
+	chapter = $state<ChapterStatus>({ kind: 'idle' });
 	hovered = $state<PageImage | undefined>();
 	settings: ReaderSettings;
 
@@ -297,6 +319,66 @@ export class Reader {
 				}
 			}
 		);
+	}
+
+	/**
+	 * Has the local model read the manga pages loaded on this page, in document order, and take
+	 * notes on the chapter that every later translation of it uses.
+	 */
+	async prepareChapter(): Promise<void> {
+		if (!this.running || this.chapter.kind === 'working') return;
+		const jobId = crypto.randomUUID();
+		this.chapter = { kind: 'working', jobId, progress: { kind: 'queued' } };
+		const isCurrent = () =>
+			this.running && this.chapter.kind === 'working' && this.chapter.jobId === jobId;
+		const urls = [...new Set([...document.images].filter(isMangaPage).map(imageUrl))];
+		if (urls.length === 0) {
+			this.chapter = {
+				kind: 'failed',
+				error: {
+					code: 'image-unreadable',
+					message:
+						'Yomi found no manga pages here. Scroll through the chapter so its pages load, then try again.'
+				}
+			};
+			return;
+		}
+		const imageUrls = await Promise.all(urls.map((url) => transferableUrl(url).catch(() => url)));
+		if (!isCurrent()) return;
+		this.host.prepareChapter(
+			jobId,
+			{
+				pageUrl: location.href,
+				imageUrls,
+				bubblesOnly: this.settings.bubblesOnly,
+				targetLanguage: this.settings.targetLanguage,
+				localModel: this.settings.localModel
+			},
+			(update) => {
+				if (!isCurrent()) return;
+				switch (update.kind) {
+					case 'progress':
+						this.chapter = { kind: 'working', jobId, progress: update.progress };
+						return;
+					case 'done':
+						this.chapter = { kind: 'done', result: update.result };
+						return;
+					case 'failed':
+						this.chapter = { kind: 'failed', error: update.error };
+						return;
+					default: {
+						const _exhaustive: never = update;
+						return _exhaustive;
+					}
+				}
+			}
+		);
+	}
+
+	/** Stops a chapter preparation that is running, or hides how the last one ended. */
+	closeChapter(): void {
+		if (this.chapter.kind === 'working') this.host.cancel(this.chapter.jobId);
+		this.chapter = { kind: 'idle' };
 	}
 
 	private startAutoTranslate(): void {

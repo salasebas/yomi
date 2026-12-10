@@ -1,6 +1,13 @@
 import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
 import { Reader, ReaderLayer, type ReaderHost, type ReaderSettings } from '@yomi/reader';
-import { isFinal, type JobUpdate, type TranslateJob, type TranslatorKind } from '@yomi/reader/job';
+import {
+	isFinal,
+	type ChapterJob,
+	type ChapterUpdate,
+	type JobUpdate,
+	type TranslateJob,
+	type TranslatorKind
+} from '@yomi/reader/job';
 import { mount, unmount } from 'svelte';
 import { PLAYGROUND_TRANSLATORS } from './in-page-preferences';
 import type {
@@ -30,6 +37,7 @@ class InPageHost implements ReaderHost {
 	readonly fontUrl = '/fonts/comic-neue-bold.woff2';
 	readonly translators = PLAYGROUND_TRANSLATORS;
 	private readonly jobs = new Map<string, (update: JobUpdate) => void>();
+	private readonly chapters = new Map<string, (update: ChapterUpdate) => void>();
 	private worker?: Worker;
 
 	constructor(
@@ -40,16 +48,17 @@ class InPageHost implements ReaderHost {
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void {
 		this.jobs.set(jobId, listener);
 		listener({ kind: 'progress', progress: { kind: 'queued' } });
-		try {
-			const worker = (this.worker ??= this.startWorker());
-			worker.postMessage({ kind: 'run', jobId, job } satisfies TranslationRequest);
-		} catch (error) {
-			this.failJobs(error instanceof Error ? error.message : String(error));
-		}
+		this.post({ kind: 'run', jobId, job });
+	}
+
+	prepareChapter(jobId: string, job: ChapterJob, listener: (update: ChapterUpdate) => void): void {
+		this.chapters.set(jobId, listener);
+		listener({ kind: 'progress', progress: { kind: 'queued' } });
+		this.post({ kind: 'prepare-chapter', jobId, job });
 	}
 
 	cancel(jobId: string): void {
-		if (this.jobs.delete(jobId)) {
+		if (this.jobs.delete(jobId) || this.chapters.delete(jobId)) {
 			this.worker?.postMessage({ kind: 'cancel', jobId } satisfies TranslationRequest);
 		}
 	}
@@ -58,6 +67,16 @@ class InPageHost implements ReaderHost {
 		this.worker?.terminate();
 		this.worker = undefined;
 		this.jobs.clear();
+		this.chapters.clear();
+	}
+
+	private post(request: TranslationRequest): void {
+		try {
+			const worker = (this.worker ??= this.startWorker());
+			worker.postMessage(request);
+		} catch (error) {
+			this.failJobs(error instanceof Error ? error.message : String(error));
+		}
 	}
 
 	private startWorker(): Worker {
@@ -71,6 +90,12 @@ class InPageHost implements ReaderHost {
 				listener?.(data.update);
 				return;
 			}
+			if (data.kind === 'chapter') {
+				const listener = this.chapters.get(data.jobId);
+				if (isFinal(data.update)) this.chapters.delete(data.jobId);
+				listener?.(data.update);
+				return;
+			}
 			const port = ports[0];
 			if (port) void replyToChromeRequest(data, port);
 		};
@@ -81,7 +106,7 @@ class InPageHost implements ReaderHost {
 	}
 
 	private failJobs(message: string): void {
-		const listeners = [...this.jobs.values()];
+		const listeners = [...this.jobs.values(), ...this.chapters.values()];
 		this.stop();
 		for (const listener of listeners)
 			listener({ kind: 'failed', error: { code: 'failed', message } });

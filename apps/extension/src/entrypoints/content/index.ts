@@ -1,5 +1,6 @@
 import { Reader } from '@yomi/reader';
 import { mount, unmount } from 'svelte';
+import { PrepareChapter } from '@/lib/messages';
 import { loadSettings, readerSettings, watchSettings, type Settings } from '@/lib/settings';
 import App from './App.svelte';
 import { OffscreenConnection } from './connection';
@@ -26,9 +27,14 @@ export default defineContentScript({
 				const app = mount(App, { target: container, props: { reader } });
 				const stop = reader.start();
 				const disconnectMenu = connectImageMenu(reader);
+				const onMessage = (message: unknown) => {
+					if (PrepareChapter.safeParse(message).success) void reader.prepareChapter();
+				};
+				browser.runtime.onMessage.addListener(onMessage);
 				return {
 					reader,
 					dispose() {
+						browser.runtime.onMessage.removeListener(onMessage);
 						disconnectMenu();
 						stop();
 						connection.disconnect();

@@ -10,6 +10,7 @@
 	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
 	import { TRANSLATOR_NAMES, type TranslatorKind } from '@yomi/reader/job';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
+	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as Select from '@yomi/svelte-ui/components/select';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
@@ -168,6 +169,24 @@
 			</Field.Content>
 			<Switch id="in-page-auto" bind:checked={autoTranslate} />
 		</Field.Field>
+
+		{#if translator === 'local'}
+			<Field.Field orientation="horizontal">
+				<Field.Content>
+					<Field.Label for="in-page-prepare">Prepare this chapter</Field.Label>
+					<Field.Description>
+						Reads the loaded pages first, so names and terms stay the same.
+					</Field.Description>
+				</Field.Content>
+				<Button
+					id="in-page-prepare"
+					size="sm"
+					variant="secondary"
+					disabled={!session || session.reader.chapter.kind === 'working'}
+					onclick={() => session?.reader.prepareChapter()}>Prepare</Button
+				>
+			</Field.Field>
+		{/if}
 
 		<Field.Field orientation="horizontal">
 			<Field.Content>

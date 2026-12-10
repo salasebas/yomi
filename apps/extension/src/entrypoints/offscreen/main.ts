@@ -8,6 +8,7 @@ import {
 	watchDownloads,
 	type ModelLibrary
 } from '@yomi/engine';
+import type { ChapterUpdate } from '@yomi/reader/job';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Browser } from 'wxt/browser';
@@ -57,9 +58,27 @@ function servePage(port: Port): void {
 			jobs.get(request.data.jobId)?.abort();
 			return;
 		}
-		const { jobId, job } = request.data;
+		const { jobId } = request.data;
 		const controller = new AbortController();
 		jobs.set(jobId, controller);
+		if (request.data.kind === 'prepare-chapter') {
+			const { job } = request.data;
+			const send = (update: ChapterUpdate) => channel.send({ kind: 'chapter', jobId, update });
+			send({ kind: 'progress', progress: { kind: 'queued' } });
+			runner
+				.prepareChapter(job, (progress) => send({ kind: 'progress', progress }), controller.signal)
+				.then(
+					(result) => send({ kind: 'done', result }),
+					(error: unknown) => {
+						if (controller.signal.aborted) return;
+						console.error('Yomi chapter preparation failed', { pageUrl: job.pageUrl, error });
+						send({ kind: 'failed', error: toJobError(error) });
+					}
+				)
+				.finally(() => jobs.delete(jobId));
+			return;
+		}
+		const { job } = request.data;
 		channel.send({ kind: 'progress', jobId, progress: { kind: 'queued' } });
 		runner
 			.run(job, (report) => channel.send({ ...report, jobId }), controller.signal)

@@ -29,11 +29,14 @@ export {
 export { drawLayout, layoutPage } from './rendering/draw';
 export {
 	clearCachedPages,
+	clearChapterContexts,
 	clearSeriesContexts,
 	countCachedPages,
 	getCachedPage,
+	getChapterContext,
 	getSeriesContext,
 	putCachedPage,
+	putChapterContext,
 	putSeriesContext,
 	type CachedPage
 } from './storage/database';
@@ -87,6 +90,7 @@ export {
 	type TranslationListener
 } from './translation/page-prompt';
 export { modelLibraryPath, type ModelLibrary } from './translation/model-libraries';
+export type { ChapterContext, ChapterNotes, Character } from './translation/chapter';
 export {
 	contextFor,
 	locateSeries,

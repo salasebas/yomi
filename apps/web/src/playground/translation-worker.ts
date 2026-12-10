@@ -6,7 +6,7 @@ import {
 	useOnnxRuntimeFiles,
 	type ModelLibrary
 } from '@yomi/engine';
-import type { JobUpdate } from '@yomi/reader/job';
+import type { ChapterUpdate, JobUpdate } from '@yomi/reader/job';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
@@ -56,9 +56,30 @@ self.onmessage = ({ data }: MessageEvent<TranslationRequest>) => {
 		jobs.get(data.jobId)?.abort();
 		return;
 	}
-	const { jobId, job } = data;
+	const { jobId } = data;
 	const controller = new AbortController();
 	jobs.set(jobId, controller);
+	if (data.kind === 'prepare-chapter') {
+		const { job } = data;
+		const report = (update: ChapterUpdate) => {
+			if (!controller.signal.aborted) {
+				self.postMessage({ kind: 'chapter', jobId, update } satisfies TranslationEvent);
+			}
+		};
+		void runner
+			.prepareChapter(job, (progress) => report({ kind: 'progress', progress }), controller.signal)
+			.then(
+				(result) => report({ kind: 'done', result }),
+				(error: unknown) => {
+					if (controller.signal.aborted) return;
+					console.error('Yomi chapter preparation failed', { pageUrl: job.pageUrl, error });
+					report({ kind: 'failed', error: toJobError(error) });
+				}
+			)
+			.finally(() => jobs.delete(jobId));
+		return;
+	}
+	const { job } = data;
 	const report = (update: JobUpdate) => {
 		if (!controller.signal.aborted) {
 			self.postMessage({ kind: 'job', jobId, update } satisfies TranslationEvent);

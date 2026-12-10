@@ -1,5 +1,5 @@
 import type { TargetLanguage } from '@yomi/engine';
-import type { JobUpdate, TranslateJob, TranslatorKind } from './job';
+import type { ChapterJob, ChapterUpdate, JobUpdate, TranslateJob, TranslatorKind } from './job';
 
 /** The settings a reader works with, for the page it runs on. */
 export interface ReaderSettings {
@@ -20,7 +20,9 @@ export interface ReaderHost {
 	readonly fontUrl: string;
 	/** Starts a job; `listener` gets its updates until `done` or `failed`. */
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void;
-	/** Drops queued work, cancels any provider request and stops reporting updates for the job. */
+	/** Starts preparing a chapter; `listener` gets its updates until `done` or `failed`. */
+	prepareChapter(jobId: string, job: ChapterJob, listener: (update: ChapterUpdate) => void): void;
+	/** Drops queued work, cancels chapter preparation or a provider request and stops reporting updates for the job. */
 	cancel(jobId: string): void;
 	/** The translators this app offers. */
 	readonly translators: readonly TranslatorKind[];

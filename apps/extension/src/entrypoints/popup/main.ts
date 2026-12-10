@@ -13,4 +13,16 @@ const [settings, [tab]] = await Promise.all([
 	browser.tabs.query({ active: true, currentWindow: true })
 ]);
 
-mount(App, { target: document.body, props: { settings, downloads, site: siteOf(tab?.url) } });
+const site = siteOf(tab?.url);
+mount(App, {
+	target: document.body,
+	props: {
+		settings,
+		downloads,
+		site,
+		tab:
+			site !== undefined && tab?.id !== undefined && tab.url
+				? { id: tab.id, url: tab.url }
+				: undefined
+	}
+});

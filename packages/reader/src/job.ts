@@ -21,9 +21,11 @@ export function isTranslatorKind(value: unknown): value is TranslatorKind {
 	return TRANSLATORS.some((kind) => kind === value);
 }
 
+const ImageUrl = z.url({ protocol: /^(https?|data|blob)$/ });
+
 /** One image to translate. */
 export const TranslateJob = z.object({
-	imageUrl: z.url({ protocol: /^(https?|data|blob)$/ }),
+	imageUrl: ImageUrl,
 	pageUrl: z.url(),
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
@@ -89,6 +91,38 @@ export type JobUpdate =
 	| { readonly kind: 'done'; readonly result: JobResult }
 	| { readonly kind: 'failed'; readonly error: JobError };
 
-export function isFinal(update: JobUpdate): boolean {
+/** The manga pages of a chapter to read with the local model before translating it. */
+export const ChapterJob = z.object({
+	pageUrl: z.url(),
+	/** The chapter's pages in reading order. */
+	imageUrls: z.array(ImageUrl).min(1),
+	bubblesOnly: z.boolean(),
+	targetLanguage: z.enum(TARGET_LANGUAGES),
+	localModel: z.string()
+});
+
+export type ChapterJob = z.infer<typeof ChapterJob>;
+
+export type ChapterProgress =
+	| { readonly kind: 'queued' }
+	| { readonly kind: 'download'; readonly progress: DownloadProgress }
+	/** `done` pages of `total` read with OCR. */
+	| { readonly kind: 'read'; readonly done: number; readonly total: number }
+	| { readonly kind: 'load-translator' }
+	/** `done` requests of `total` in which the local model takes notes on the pages. */
+	| { readonly kind: 'take-notes'; readonly done: number; readonly total: number };
+
+export interface ChapterResult {
+	readonly pageCount: number;
+	/** The pages Yomi could read; the others failed to load. */
+	readonly pagesRead: number;
+}
+
+export type ChapterUpdate =
+	| { readonly kind: 'progress'; readonly progress: ChapterProgress }
+	| { readonly kind: 'done'; readonly result: ChapterResult }
+	| { readonly kind: 'failed'; readonly error: JobError };
+
+export function isFinal(update: JobUpdate | ChapterUpdate): boolean {
 	return update.kind === 'done' || update.kind === 'failed';
 }

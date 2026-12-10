@@ -67,7 +67,7 @@ release-please reads the Conventional Commit titles merged into `main` and keeps
 | `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button and draws the translation.                 |
 | `src/entrypoints/background.ts` | The service worker: creates the offscreen document, opens the settings and owns the right-click menu. |
 | `src/entrypoints/offscreen/`    | The offscreen document: fetches images and runs every model, one image at a time.                     |
-| `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, and per-site auto-translation.                     |
+| `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, per-site auto-translation and chapter preparation. |
 | `src/entrypoints/options/`      | Settings: onboarding, translator, sites, models and saved translations.                               |
 | `src/lib/`                      | Settings, messages between contexts, and components the popup and settings share.                     |
 | `modules/model-libraries.ts`    | Build step that downloads, verifies and bundles each WebLLM model library.                            |

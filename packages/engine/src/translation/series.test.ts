@@ -142,12 +142,19 @@ describe('parsePageAnswer', () => {
 
 	test('the prompt numbers the texts, its schema requires each one and asks for the summary only on refresh', () => {
 		const context = emptyContext(locateSeries('https://r.example/s/1'));
-		const prompt = buildPagePrompt({ texts: ['あ', 'い'], target: 'es', context, refresh: false });
+		const prompt = buildPagePrompt({
+			texts: ['あ', 'い'],
+			target: 'es',
+			context,
+			chapter: undefined,
+			refresh: false
+		});
 		expect(prompt.user).toContain('1. あ\n2. い');
 		expect(JSON.parse(prompt.schema).properties.translations.required).toEqual(['1', '2']);
 		expect(prompt.schema).not.toContain('summary');
 		expect(
-			buildPagePrompt({ texts: ['あ'], target: 'es', context, refresh: true }).schema
+			buildPagePrompt({ texts: ['あ'], target: 'es', context, chapter: undefined, refresh: true })
+				.schema
 		).toContain('summary');
 	});
 });

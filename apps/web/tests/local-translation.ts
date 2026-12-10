@@ -7,6 +7,7 @@ import {
 	modelLibraryPath,
 	recordPage,
 	TranslationFormatError,
+	type ChapterNotes,
 	type LocalModelReply,
 	type SeriesContext
 } from '@yomi/engine';
@@ -19,6 +20,12 @@ const series = [
 	['tojime_no_siora/004', 'tojime_no_siora/006', 'tojime_no_siora/007']
 ] as const satisfies readonly (readonly (keyof typeof reference)[])[];
 const warmUpPage = 'tojime_no_siora/010' satisfies keyof typeof reference;
+/** Names and recurring terms of each series, from OpenMantra's text, to compare how each run translates them. */
+const recurringTerms: Record<string, readonly string[]> = {
+	balloon_dream: ['相川', '園山みずき', '部長', '風船'],
+	tencho_isoro: ['店長'],
+	tojime_no_siora: ['トルティヤー', 'ビル', 'レーネ', '閉じ眼']
+};
 const target = 'es';
 
 function requireValue<T>(value: T | null | undefined, name: string): T {
@@ -29,7 +36,10 @@ function requireValue<T>(value: T | null | undefined, name: string): T {
 const run = requireValue(document.querySelector<HTMLButtonElement>('#run'), 'run button');
 const status = requireValue(document.querySelector('[role="status"]'), 'status');
 const output = requireValue(document.querySelector('pre'), 'output');
-const rounds = Number(new URLSearchParams(location.search).get('rounds') ?? '1');
+const query = new URLSearchParams(location.search);
+const rounds = Number(query.get('rounds') ?? '1');
+/** `prepared` reads each series' pages before translating them, as a prepared chapter does. */
+const chapters = query.get('chapters') === 'prepared' ? 'prepared' : 'rolling';
 const model = requireValue(
 	LOCAL_MODELS.find(({ name }) => name === 'Qwen3 4B'),
 	'Qwen3 4B'
@@ -76,6 +86,30 @@ function requests(): unknown[] {
 
 let failedPages = 0;
 const pagesWithoutRefresh: { ms: number; firstTranslationMs: number }[] = [];
+const preparations: { series: string; ms: number; notes: ChapterNotes }[] = [];
+/** Each translation of a text that holds a recurring term, by term. */
+const termTranslations = new Map<string, { page: string; ja: string; translation: string }[]>();
+
+async function prepareChapter(
+	translator: LocalTranslator,
+	pages: readonly (keyof typeof reference)[]
+): Promise<ChapterNotes | undefined> {
+	if (chapters === 'rolling') return undefined;
+	replies = [];
+	const start = performance.now();
+	const notes = await translator.readChapter({
+		pages: pages.map((page) => reference[page].map(({ ja }) => ja)),
+		target,
+		signal: new AbortController().signal,
+		onBatch: () => {}
+	});
+	preparations.push({
+		series: pages[0]?.split('/')[0] ?? '',
+		ms: rounded(performance.now() - start),
+		notes
+	});
+	return notes;
+}
 
 async function translateSeries(
 	translator: LocalTranslator,
@@ -84,6 +118,8 @@ async function translateSeries(
 ): Promise<unknown[]> {
 	const location = locateSeries(`https://benchmark.test/${round}/${pages[0]?.split('/')[0]}/1`);
 	let context: SeriesContext = contextFor(undefined, location);
+	const chapter = await prepareChapter(translator, pages);
+	const terms = recurringTerms[pages[0]?.split('/')[0] ?? ''] ?? [];
 	const rows = [];
 	for (const page of pages) {
 		const lines = reference[page];
@@ -96,6 +132,7 @@ async function translateSeries(
 				texts,
 				target,
 				context,
+				chapter,
 				onTranslation: () => (firstTranslationMs ??= rounded(performance.now() - start))
 			})
 			.catch((error: unknown) => {
@@ -117,6 +154,13 @@ async function translateSeries(
 		}
 		if (firstTranslationMs === undefined) throw new Error(`No translation of ${page} streamed`);
 		if (!answer.refresh) pagesWithoutRefresh.push({ ms, firstTranslationMs });
+		for (const [index, ja] of texts.entries()) {
+			for (const term of terms.filter((candidate) => ja.includes(candidate))) {
+				const translations = termTranslations.get(term) ?? [];
+				translations.push({ page, ja, translation: answer.translations[index] ?? '' });
+				termTranslations.set(term, translations);
+			}
+		}
 		context = recordPage(
 			context,
 			texts.map((source, index) => ({ source, translation: answer.translations[index] ?? '' })),
@@ -159,6 +203,7 @@ async function benchmark(): Promise<void> {
 				texts: reference[warmUpPage].map(({ ja }) => ja),
 				target,
 				context: contextFor(undefined, locateSeries('https://benchmark.test/warm-up/1')),
+				chapter: undefined,
 				onTranslation: () => {}
 			})
 			.catch((error: unknown) => {
@@ -174,7 +219,7 @@ async function benchmark(): Promise<void> {
 			}
 			results.push({ ms: rounded(performance.now() - start), pages });
 			output.textContent = JSON.stringify(
-				{ model: model.id, userAgent: navigator.userAgent, results },
+				{ model: model.id, userAgent: navigator.userAgent, chapters, results },
 				null,
 				2
 			);
@@ -184,6 +229,7 @@ async function benchmark(): Promise<void> {
 			{
 				model: model.id,
 				userAgent: navigator.userAgent,
+				chapters,
 				failedPages,
 				synchronousPipelines,
 				medianRoundMs: median(roundMs),
@@ -195,6 +241,8 @@ async function benchmark(): Promise<void> {
 					)
 				},
 				roundMs,
+				preparations,
+				termTranslations: Object.fromEntries(termTranslations),
 				results
 			},
 			null,

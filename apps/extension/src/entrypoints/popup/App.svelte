@@ -8,12 +8,20 @@
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
 	import type { ModelDownloads } from '@yomi/reader';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
+	import ChapterField from './ChapterField.svelte';
 
 	let {
 		settings,
 		downloads,
-		site
-	}: { settings: SettingsState; downloads: ModelDownloads; site: string | undefined } = $props();
+		site,
+		tab
+	}: {
+		settings: SettingsState;
+		downloads: ModelDownloads;
+		site: string | undefined;
+		/** The active tab, when it shows a web page. */
+		tab: { id: number; url: string } | undefined;
+	} = $props();
 
 	const autoTranslate = $derived(
 		site !== undefined && settings.current.autoTranslateSites.includes(site)
@@ -91,5 +99,9 @@
 				bind:checked={() => autoTranslate, setAutoTranslate}
 			/>
 		</Field.Field>
+
+		{#if tab && settings.current.enabled && settings.current.translator === 'local'}
+			<ChapterField {settings} {tab} />
+		{/if}
 	</Field.Group>
 </main>

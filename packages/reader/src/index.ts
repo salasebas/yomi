@@ -4,4 +4,4 @@ export { default as ReaderLayer } from './components/ReaderLayer.svelte';
 export type { ModelDownloads } from './downloads';
 export { percent } from './format';
 export type { ReaderHost, ReaderSettings } from './host';
-export { Reader } from './reader.svelte';
+export { Reader, type ChapterStatus } from './reader.svelte';

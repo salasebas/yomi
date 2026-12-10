@@ -17,8 +17,9 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress. Right-clicking any image offers the same actions: **Translate image**, then **Translate again** and **Show original** once it is translated.
 4. The translation appears in a layer over the image. With the local model, each bubble appears as soon as the model has translated it, while the model writes the rest of the page. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
-6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-7. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, and lists the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
+6. With the local model, the popup's **Prepare this chapter** has the model read the manga pages loaded in the tab before translating them. A panel in the corner of the tab shows the page being read, and **Cancel** stops it. See [Prepared chapters](#prepared-chapters).
+7. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
+8. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, and lists the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
 
 ## Pipeline
 
@@ -30,7 +31,7 @@ One image goes through these steps in order. Steps 4 and 5 are independent and r
 | 1. Detect    | bitmap → text and bubble boxes                 | RT-DETR detector at 640 × 640. An image longer than twice its width, such as a webtoon strip, is split into overlapping tiles. A text the detector reports twice, as `text_bubble` and as `text_free` or as a box inside a larger one, keeps one box: the larger one when it holds the other, otherwise the higher score. |
 | 2. Mask      | text boxes → text pixel mask                   | Inside each text box, the minority side of Otsu's threshold: dark strokes on a light bubble, light strokes on a dark one. The mask grows to cover anti-aliasing.                                                                                                                                                          |
 | 3. Read      | text box crops → source text, in reading order | manga-ocr. One encoder run reads up to 16 crops. Manga reads right to left, then top to bottom.                                                                                                                                                                                                                           |
-| 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages. It streams its answer, one text after another.                                                                                                              |
+| 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages, or the notes of a [prepared chapter](#prepared-chapters). It streams its answer, one text after another.                                                    |
 | 5. Remove    | mask → cleaned patches                         | A text mask picks the letters among the strokes of step 2. Letters on a plain band take its colors; the rest goes to AOT-GAN. See below.                                                                                                                                                                                  |
 | 6. Render    | patches + translations → overlay               | A canvas in the overlay. A text is drawn once it is translated and its region is cleaned. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size.                                                                                                      |
 
@@ -51,7 +52,7 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 | Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.      |
 | Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
 | Offscreen document | Steps 0 to 5: fetching, every model, the Translator API and the API key translator. No lifetime limit.         |
-| Popup              | The target language, the translator and the switch for the current site.                                       |
+| Popup              | The target language, the translator, the switch for the current site and preparing the current chapter.        |
 | Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
 
 Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and then fetches only the missing ones, six at a time.
@@ -145,13 +146,19 @@ The patch also compiles every WebGPU pipeline of the model while the model loads
 
 Both LLM translators share the series context. It comes from the page URL: the series is the host and the path up to the first segment with a digit, and the chapter is the whole path. Reading the next chapter keeps the last two pages; jumping elsewhere keeps only the summary and the glossary. Every four pages, the request also asks the model to refresh the summary and the glossary. Per-site rules were not needed for the readers tested, and a site whose URLs break this rule can get one later.
 
+#### Prepared chapters
+
+The reader can have the local model read a chapter before translating it, from the extension's popup or the playground's panel. The tab sends the offscreen document the URLs of its manga pages, in document order: the images Yomi would offer to translate, so a page the site has not loaded yet is left out. `JobRunner` reads each page with OCR, or takes the source text of its saved translation, and counts a page whose image fails to load. The local model then reads the texts in order, about 800 characters per request, and rewrites its notes after each request: a summary of the chapter, its characters with their name, gender and way of speaking, and a glossary. A request holds the notes so far, so it fits the 4,096-token context window however long the chapter is.
+
+The notes are saved per chapter and target language, apart from the series context. While they exist, every page of the chapter gets them in place of the series summary and glossary, and the request does not refresh those. A return visit reuses them, and reading a later chapter never changes them. The previous pages still come from the series context, and each translated page still updates it. Cancelling stops the running request and saves nothing. The panel reports how many pages the notes cover. The glossary the reader writes ([#19](https://github.com/salasebas/yomi/issues/19)) does not reach the notes yet, and an open local volume ([#24](https://github.com/salasebas/yomi/issues/24)) cannot be prepared yet. [Prepared chapters against the reading flow](#prepared-chapters-against-the-reading-flow) has the measurements.
+
 ## Storage
 
-| Store                  | Holds                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights and model libraries in the caches WebLLM reads.                                 |
-| IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts.                               |
-| `chrome.storage.local` | Settings, and the API key translator's provider, model and key under their own key, which content scripts never read. Never `storage.sync`. |
+| Store                  | Holds                                                                                                                                        |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights and model libraries in the caches WebLLM reads.                                  |
+| IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), series contexts and the notes of prepared chapters. |
+| `chrome.storage.local` | Settings, and the API key translator's provider, model and key under their own key, which content scripts never read. Never `storage.sync`.  |
 
 The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. When the offscreen document or the playground worker starts, it deletes every file in the model caches that no model of the running version lists for WebGPU, WASM or the local LLM, such as the weights a newer version replaced or a model file pinned to an older commit. It reads only the caches that current models use, so a change that drops the last model of a cache, such as the last local LLM, must delete that cache itself. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 
@@ -345,6 +352,22 @@ The [translation benchmark](../apps/web/tests/README.md#measure-translation-late
 | Balloon Dream 009                  | Warm  |       13.94 |         13.05 |                 2.84 |
 | Tencho Isoro 020 (JPEG quality 12) | Warm  |       10.36 |         10.77 |                 2.02 |
 | Tojime 009–011 (strip)             | Warm  |       19.07 |         18.90 |                 6.20 |
+
+#### Prepared chapters against the reading flow
+
+Issue #32 lets the local model read a chapter before translating it; see [Prepared chapters](#prepared-chapters). The [local translation benchmark](../apps/web/tests/README.md#measure-the-local-model) ran three rounds of the reading flow and then three rounds with `CHAPTERS=prepared`, where the model reads each series' three pages before translating them. Each run used headless Chromium 159 with WebGPU on the Apple M5 Pro, which other work shared, so whole rounds varied from 79 to 145 s. Each figure below is a median over the three rounds: nine chapters and their first pages, and eighteen other pages. Times are in seconds.
+
+| Measure                                    | Reading flow | Prepared chapter |
+| ------------------------------------------ | -----------: | ---------------: |
+| Reading the three pages before translating |              |             13.6 |
+| First page of a chapter, whole page        |         18.6 |              8.5 |
+| First page of a chapter, first translation |         2.01 |             1.85 |
+| Other pages, whole page                    |         10.2 |              9.7 |
+| Other pages, first translation             |         2.96 |             2.16 |
+
+On the first page of a chapter, the reading flow asks the model to write the summary and the glossary after the translations, so the bubbles appear as soon as before and the page ends later. A prepared chapter writes its notes before the first page, which then takes half as long, and no later page writes them. The other pages differ by less than the noise between rounds.
+
+`termTranslations` in the report lists how each run translated the series' names and recurring terms. In the reading flow, 相川 became Satsuki in one round, Shougo in another and "sensei" in the third, and レーネ became René twice and Ren once. With prepared chapters, every round wrote Kanai-san, René and Toritaya. The names are no more correct: 相川 is Aikawa, and the notes take each name from the same model's reading. The notes also got the genders and roles wrong, calling Aikawa, a student, a teacher, and in one round 園山みずき, a girl, came out as "jefe". Recurring terms fared no better: カエルのぼうし, a frog hat, became a squirrel hat in the notes, and both flows mistranslated 閉じ眼, "closed eyes". In the first run, Qwen3 4B listed lines of dialogue as characters and terms the pages did not hold, so the notes now keep only names and terms of at most 12 characters that appear in the pages. A larger model or the reader's own glossary (#19) is what fixes a wrong name; preparing only keeps it the same.
 
 #### Text removal
 

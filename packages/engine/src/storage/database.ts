@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { TranslatedPage } from '../pipeline';
+import type { ChapterContext } from '../translation/chapter';
 import type { TargetLanguage } from '../translation/languages';
 import type { SeriesContext } from '../translation/series';
 
@@ -18,16 +19,20 @@ type StoredPage = Omit<CachedPage, 'bubblesOnly'> & { readonly bubblesOnly?: boo
 interface YomiDatabase extends DBSchema {
 	pages: { key: [string, TargetLanguage]; value: StoredPage };
 	series: { key: string; value: SeriesContext };
+	chapters: { key: [string, TargetLanguage]; value: ChapterContext };
 }
 
 let database: Promise<IDBPDatabase<YomiDatabase>> | undefined;
 
 function open(): Promise<IDBPDatabase<YomiDatabase>> {
 	if (database) return database;
-	const opening = openDB<YomiDatabase>('yomi', 1, {
-		upgrade(db) {
-			db.createObjectStore('pages', { keyPath: ['imageUrl', 'target'] });
-			db.createObjectStore('series', { keyPath: 'series' });
+	const opening = openDB<YomiDatabase>('yomi', 2, {
+		upgrade(db, oldVersion) {
+			if (oldVersion < 1) {
+				db.createObjectStore('pages', { keyPath: ['imageUrl', 'target'] });
+				db.createObjectStore('series', { keyPath: 'series' });
+			}
+			if (oldVersion < 2) db.createObjectStore('chapters', { keyPath: ['chapter', 'target'] });
 		},
 		// An open connection blocks another extension page from upgrading or deleting the
 		// database until it closes; close it and reopen on the next call.
@@ -88,4 +93,19 @@ export async function putSeriesContext(context: SeriesContext): Promise<void> {
 
 export async function clearSeriesContexts(): Promise<void> {
 	await (await open()).clear('series');
+}
+
+export async function getChapterContext(
+	chapter: string,
+	target: TargetLanguage
+): Promise<ChapterContext | undefined> {
+	return (await open()).get('chapters', [chapter, target]);
+}
+
+export async function putChapterContext(context: ChapterContext): Promise<void> {
+	await (await open()).put('chapters', context);
+}
+
+export async function clearChapterContexts(): Promise<void> {
+	await (await open()).clear('chapters');
 }

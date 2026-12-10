@@ -2,6 +2,8 @@ import type { ReaderHost } from '@yomi/reader';
 import {
 	isFinal,
 	TRANSLATORS,
+	type ChapterJob,
+	type ChapterUpdate,
 	type JobUpdate,
 	type TranslateJob,
 	type TranslatorKind
@@ -17,6 +19,8 @@ import {
 import { saveSettings } from '@/lib/settings';
 
 type Listener = (update: JobUpdate) => void;
+type ChapterListener = (update: ChapterUpdate) => void;
+type Failure = Extract<JobUpdate | ChapterUpdate, { kind: 'failed' }>;
 
 /** Runs the tab's jobs in the offscreen document, over a port opened on the first job and reopened after a restart. */
 export class OffscreenConnection implements ReaderHost {
@@ -24,17 +28,31 @@ export class OffscreenConnection implements ReaderHost {
 	readonly translators = TRANSLATORS;
 	private port?: Promise<Browser.runtime.Port>;
 	private readonly listeners = new Map<string, Listener>();
+	private readonly chapterListeners = new Map<string, ChapterListener>();
 
 	translate(jobId: string, job: TranslateJob, listener: Listener): void {
 		this.listeners.set(jobId, listener);
+		this.send(jobId, { kind: 'translate', jobId, job }, this.listeners, listener);
+	}
+
+	prepareChapter(jobId: string, job: ChapterJob, listener: ChapterListener): void {
+		this.chapterListeners.set(jobId, listener);
+		this.send(jobId, { kind: 'prepare-chapter', jobId, job }, this.chapterListeners, listener);
+	}
+
+	/** Posts `request` once the port is open, unless its job was cancelled meanwhile. */
+	private send(
+		jobId: string,
+		request: PageRequest,
+		listeners: Map<string, (failure: Failure) => void>,
+		listener: (failure: Failure) => void
+	): void {
 		this.connect().then(
 			(port) => {
-				if (this.listeners.has(jobId)) {
-					port.postMessage({ kind: 'translate', jobId, job } satisfies PageRequest);
-				}
+				if (listeners.has(jobId)) port.postMessage(request);
 			},
 			(error: unknown) => {
-				if (this.listeners.delete(jobId)) {
+				if (listeners.delete(jobId)) {
 					listener({ kind: 'failed', error: { code: 'failed', message: String(error) } });
 				}
 			}
@@ -43,6 +61,7 @@ export class OffscreenConnection implements ReaderHost {
 
 	disconnect(): void {
 		this.listeners.clear();
+		this.chapterListeners.clear();
 		void this.port?.then(
 			(port) => port.disconnect(),
 			() => {}
@@ -51,6 +70,7 @@ export class OffscreenConnection implements ReaderHost {
 
 	cancel(jobId: string): void {
 		this.listeners.delete(jobId);
+		this.chapterListeners.delete(jobId);
 		void this.port?.then((port) =>
 			port.postMessage({ kind: 'cancel', jobId } satisfies PageRequest)
 		);
@@ -69,18 +89,25 @@ export class OffscreenConnection implements ReaderHost {
 			await ensureOffscreen();
 			const port = browser.runtime.connect({ name: PAGE_PORT });
 			port.onMessage.addListener((response: PageResponse) => {
+				if (response.kind === 'chapter') {
+					this.chapterListeners.get(response.jobId)?.(response.update);
+					if (isFinal(response.update)) this.chapterListeners.delete(response.jobId);
+					return;
+				}
 				this.listeners.get(response.jobId)?.(response);
 				if (isFinal(response)) this.listeners.delete(response.jobId);
 			});
 			port.onDisconnect.addListener(() => {
 				this.port = undefined;
-				for (const listener of this.listeners.values()) {
-					listener({
-						kind: 'failed',
-						error: { code: 'failed', message: 'Yomi restarted. Try again.' }
-					});
+				const failure: Failure = {
+					kind: 'failed',
+					error: { code: 'failed', message: 'Yomi restarted. Try again.' }
+				};
+				for (const listener of [...this.listeners.values(), ...this.chapterListeners.values()]) {
+					listener(failure);
 				}
 				this.listeners.clear();
+				this.chapterListeners.clear();
 			});
 			return port;
 		})();

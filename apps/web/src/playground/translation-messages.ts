@@ -1,8 +1,9 @@
 import type { ChromeTranslatorAvailability, TargetLanguage } from '@yomi/engine';
-import type { JobUpdate, TranslateJob } from '@yomi/reader/job';
+import type { ChapterJob, ChapterUpdate, JobUpdate, TranslateJob } from '@yomi/reader/job';
 
 export type TranslationRequest =
 	| { readonly kind: 'run'; readonly jobId: string; readonly job: TranslateJob }
+	| { readonly kind: 'prepare-chapter'; readonly jobId: string; readonly job: ChapterJob }
 	| { readonly kind: 'cancel'; readonly jobId: string };
 
 export type ChromeRequest =
@@ -24,4 +25,5 @@ export type ChromeReply<Value> =
 
 export type TranslationEvent =
 	| { readonly kind: 'job'; readonly jobId: string; readonly update: JobUpdate }
+	| { readonly kind: 'chapter'; readonly jobId: string; readonly update: ChapterUpdate }
 	| ChromeRequest;

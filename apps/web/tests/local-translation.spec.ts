@@ -26,6 +26,7 @@ test('the local model translates the benchmark pages', async ({ page }, testInfo
 	test.setTimeout(90 * 60_000);
 	const query = new URLSearchParams();
 	if (process.env.ROUNDS) query.set('rounds', process.env.ROUNDS);
+	if (process.env.CHAPTERS) query.set('chapters', process.env.CHAPTERS);
 	// Vite can reload the page once right after it loads, when the sources changed since the last
 	// run, so the run starts only after the network goes quiet.
 	await page.goto(`${benchmarkPage}?${query}`, { waitUntil: 'networkidle' });

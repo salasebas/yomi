@@ -2,7 +2,7 @@ import { chromium, expect, test as base } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const extension = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
-const playground = 'http://localhost:4321/playground';
+const playground = `http://localhost:${process.env.PORT ?? 4321}/playground`;
 
 const test = base.extend<{ extensionOrigin: string; translatorApi: boolean }>({
 	translatorApi: [true, { option: true }],
@@ -267,4 +267,27 @@ test('editing a model in another settings page preserves a cleared key', async (
 		.toEqual({
 			apiConnection: { provider: 'openai', model: 'updated', apiKey: '' }
 		});
+});
+
+test('the tab shows how preparing its chapter in the offscreen document ended', async ({
+	context,
+	extensionOrigin
+}) => {
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+
+	const popup = await context.newPage();
+	await popup.goto(`${extensionOrigin}/popup.html`);
+	await popup.evaluate(async (url) => {
+		const [tab] = await chrome.tabs.query({ url });
+		if (tab?.id === undefined) throw new Error(`No tab shows ${url}`);
+		await chrome.tabs.sendMessage(tab.id, { type: 'prepare-chapter' }, { frameId: 0 });
+	}, playground);
+
+	const panel = page.locator('yomi-reader').locator('[data-yomi-chapter]');
+	await expect(panel.getByText('Could not prepare the chapter')).toBeVisible();
+	await expect(panel.getByRole('button', { name: 'Settings' })).toBeVisible();
+	await panel.getByRole('button', { name: 'Close' }).click();
+	await expect(panel).toHaveCount(0);
 });

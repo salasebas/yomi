@@ -1,5 +1,6 @@
 import { JSONParser } from '@streamparser/json';
 import { z } from 'zod';
+import { notesBlock, type ChapterNotes } from './chapter';
 import { LANGUAGE_NAMES, type TargetLanguage } from './languages';
 import { GlossaryEntry, needsRefresh, type SeriesContext } from './series';
 
@@ -53,15 +54,25 @@ export class TranslationFormatError extends Error {
 	}
 }
 
-function contextBlock(context: SeriesContext): string {
+/**
+ * The context of the page: the chapter's notes when the reader prepared the chapter, otherwise
+ * the series summary and glossary, and the last pages either way.
+ */
+function contextBlock(context: SeriesContext, chapter: ChapterNotes | undefined): string {
 	const parts: string[] = [];
-	if (context.summary) parts.push(`Story so far: ${context.summary}`);
-	if (context.glossary.length > 0) {
+	if (chapter) {
 		parts.push(
-			`Glossary (always translate these the same way):\n${context.glossary
-				.map((entry) => `- ${entry.source} → ${entry.target}`)
-				.join('\n')}`
+			`This chapter, from notes taken before translating it. Use these names, genders and terms on every page:\n${notesBlock(chapter)}`
 		);
+	} else {
+		if (context.summary) parts.push(`Story so far: ${context.summary}`);
+		if (context.glossary.length > 0) {
+			parts.push(
+				`Glossary (always translate these the same way):\n${context.glossary
+					.map((entry) => `- ${entry.source} → ${entry.target}`)
+					.join('\n')}`
+			);
+		}
 	}
 	if (context.recentPages.length > 0) {
 		parts.push(
@@ -77,13 +88,14 @@ function contextBlock(context: SeriesContext): string {
 const CONTEXT_TOKENS = 1024;
 
 /**
- * One request per page: the numbered texts in reading order, the series context, and a JSON
- * schema for the answer. `refresh` also asks for a new summary and glossary.
+ * One request per page: the numbered texts in reading order, the series context or the chapter's
+ * notes, and a JSON schema for the answer. `refresh` also asks for a new summary and glossary.
  */
 export function buildPagePrompt(input: {
 	texts: readonly string[];
 	target: TargetLanguage;
 	context: SeriesContext;
+	chapter: ChapterNotes | undefined;
 	refresh: boolean;
 }): PagePrompt {
 	const language = LANGUAGE_NAMES[input.target];
@@ -93,7 +105,7 @@ export function buildPagePrompt(input: {
 			`spoken ${language} that fits a speech bubble. Keep the tone of each character, sound ` +
 			'effects as sound effects, and names consistent with the glossary. Answer with JSON only: ' +
 			'`translations` maps the number of every text to its translation.',
-		contextBlock(input.context)
+		contextBlock(input.context, input.chapter)
 	]
 		.filter(Boolean)
 		.join('\n\n');
@@ -120,6 +132,10 @@ export function buildPagePrompt(input: {
 
 /** Qwen3 opens its answer with an empty `<think></think>` block even when thinking is off. */
 const LEADING_REASONING = /^\s*<think>[\s\S]*?<\/think>/;
+
+export function stripReasoning(answer: string): string {
+	return answer.replace(LEADING_REASONING, '');
+}
 
 /**
  * Spanish and English run up to about four characters per Japanese one; a translation far past
@@ -161,7 +177,7 @@ export class PageAnswerStream {
 		let json = delta;
 		if (!this.inJson) {
 			this.head += delta;
-			json = this.head.replace(LEADING_REASONING, '').trimStart();
+			json = stripReasoning(this.head).trimStart();
 			if (!json.startsWith('{')) return;
 			this.inJson = true;
 		}
@@ -178,7 +194,7 @@ export function parsePageAnswer(
 	const count = texts.length;
 	let json: unknown;
 	try {
-		json = JSON.parse(raw.replace(LEADING_REASONING, ''));
+		json = JSON.parse(stripReasoning(raw));
 	} catch {
 		throw new TranslationFormatError('The model did not answer with JSON');
 	}
@@ -218,6 +234,7 @@ export interface PageRequest {
 	readonly texts: readonly string[];
 	readonly target: TargetLanguage;
 	readonly context: SeriesContext;
+	readonly chapter?: ChapterNotes | undefined;
 	/**
 	 * Gets each translation as soon as the model has written it; when the answer fails its check,
 	 * the retry reports every text again.
@@ -243,8 +260,8 @@ export async function answerPage(
 		attempt: number;
 	}) => Promise<{ answer: string; finishReason: string | null | undefined }>
 ): Promise<PageAnswer> {
-	const refresh = needsRefresh(request.context);
-	const prompt = buildPagePrompt({ ...request, refresh });
+	const refresh = !request.chapter && needsRefresh(request.context);
+	const prompt = buildPagePrompt({ ...request, chapter: request.chapter, refresh });
 	let lastError: unknown;
 	for (let attempt = 0; attempt < 2; attempt++) {
 		const stream = new PageAnswerStream(request.texts, request.onTranslation);

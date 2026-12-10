@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		clearCachedPages,
+		clearChapterContexts,
 		clearSeriesContexts,
 		countCachedPages,
 		detectExecutionProvider,
@@ -30,7 +31,7 @@
 	void refresh();
 
 	async function clear(): Promise<void> {
-		await Promise.all([clearCachedPages(), clearSeriesContexts()]);
+		await Promise.all([clearCachedPages(), clearSeriesContexts(), clearChapterContexts()]);
 		await refresh();
 	}
 </script>
@@ -54,7 +55,7 @@
 					<Item.Description>
 						{pages === undefined
 							? 'Counting…'
-							: `${pages} ${pages === 1 ? 'page' : 'pages'}, with the story so far of each series`}
+							: `${pages} ${pages === 1 ? 'page' : 'pages'}, with the story so far of each series and the notes of prepared chapters`}
 					</Item.Description>
 				</Item.Content>
 				<Item.Actions>
@@ -69,8 +70,8 @@
 								<AlertDialog.Title>Clear saved translations?</AlertDialog.Title>
 								<AlertDialog.Description>
 									Yomi forgets {pages}
-									{pages === 1 ? 'page' : 'pages'} and the story so far of each series. Pages translate
-									again when you open them.
+									{pages === 1 ? 'page' : 'pages'}, the story so far of each series and the notes of
+									prepared chapters. Pages translate again when you open them.
 								</AlertDialog.Description>
 							</AlertDialog.Header>
 							<AlertDialog.Footer>

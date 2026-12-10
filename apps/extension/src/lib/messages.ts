@@ -1,5 +1,5 @@
 import { ApiConnection, type DownloadEvent, type ModelDownload } from '@yomi/engine';
-import { TranslateJob, type JobUpdate } from '@yomi/reader/job';
+import { ChapterJob, TranslateJob, type ChapterUpdate, type JobUpdate } from '@yomi/reader/job';
 import { z } from 'zod';
 
 /** Port from a content script to the offscreen document, one per tab. */
@@ -32,15 +32,22 @@ export const ImageMenuState = z.object({
 });
 export type ImageMenuState = z.infer<typeof ImageMenuState>;
 
+/** From the popup to the tab: prepare the chapter the tab shows. */
+export const PrepareChapter = z.object({ type: z.literal('prepare-chapter') });
+export type PrepareChapter = z.infer<typeof PrepareChapter>;
+
 export const PageRequest = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('translate'), jobId: z.string(), job: TranslateJob }),
+	z.object({ kind: z.literal('prepare-chapter'), jobId: z.string(), job: ChapterJob }),
 	z.object({ kind: z.literal('cancel'), jobId: z.string() })
 ]);
 
 export type PageRequest = z.infer<typeof PageRequest>;
 
 /** A job's update, addressed to the job it belongs to. */
-export type PageResponse = JobUpdate & { readonly jobId: string };
+export type PageResponse =
+	| (JobUpdate & { readonly jobId: string })
+	| { readonly kind: 'chapter'; readonly jobId: string; readonly update: ChapterUpdate };
 
 export const ModelsRequest = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('download'), modelId: z.string() })

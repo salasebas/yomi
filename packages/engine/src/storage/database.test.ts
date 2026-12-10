@@ -2,7 +2,13 @@ import 'fake-indexeddb/auto';
 import { beforeEach, expect, test } from 'bun:test';
 import { openDB } from 'idb';
 import type { PageRegion } from '../pipeline';
-import { countCachedPages, getCachedPage, putCachedPage } from './database';
+import {
+	countCachedPages,
+	getChapterContext,
+	putChapterContext,
+	getCachedPage,
+	putCachedPage
+} from './database';
 
 function deleteDatabase(): Promise<void> {
 	return new Promise((resolve, reject) => {
@@ -40,7 +46,7 @@ test('lets another context delete the database while a connection is open', asyn
 
 test('a page saved before the bubbles-only setting answers a bubbles-only job without its free text', async () => {
 	await countCachedPages();
-	const db = await openDB('yomi', 1);
+	const db = await openDB('yomi');
 	await db.put('pages', page);
 	db.close();
 	expect((await getCachedPage(page.imageUrl, 'en', true))?.regions).toEqual([speech]);
@@ -51,4 +57,38 @@ test('a page saved with bubbles only does not answer a job that wants every text
 	await putCachedPage({ ...page, regions: [speech], bubblesOnly: true });
 	expect(await getCachedPage(page.imageUrl, 'en', false)).toBeUndefined();
 	expect((await getCachedPage(page.imageUrl, 'en', true))?.regions).toEqual([speech]);
+});
+
+test('keeps the saved translations when the chapter contexts arrive', async () => {
+	const page = {
+		imageUrl: 'https://example.com/2.jpg',
+		target: 'es',
+		savedAt: 1,
+		width: 10,
+		height: 10,
+		regions: []
+	} as const;
+	const version1 = await openDB('yomi', 1, {
+		upgrade(db) {
+			db.createObjectStore('pages', { keyPath: ['imageUrl', 'target'] });
+			db.createObjectStore('series', { keyPath: 'series' });
+		}
+	});
+	await version1.put('pages', page);
+	version1.close();
+
+	expect(await getCachedPage(page.imageUrl, 'es', false)).toEqual({ ...page, bubblesOnly: false });
+	const chapter = {
+		chapter: 'r.example/s/chapter-3',
+		target: 'es',
+		summary: '',
+		characters: [],
+		glossary: [],
+		pageCount: 2,
+		pagesRead: 1,
+		preparedAt: 1
+	} as const;
+	await putChapterContext(chapter);
+	expect(await getChapterContext(chapter.chapter, 'es')).toEqual(chapter);
+	expect(await getChapterContext(chapter.chapter, 'en')).toBeUndefined();
 });

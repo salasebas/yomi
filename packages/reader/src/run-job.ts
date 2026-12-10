@@ -9,6 +9,7 @@ import {
 	downloadedBytes,
 	findLocalModel,
 	getCachedPage,
+	getChapterContext,
 	getSeriesContext,
 	locateSeries,
 	LocalTranslator,
@@ -16,7 +17,9 @@ import {
 	modelSize,
 	PipelineModels,
 	putCachedPage,
+	putChapterContext,
 	putSeriesContext,
+	readPage,
 	recordPage,
 	translateImage,
 	translateWithChrome,
@@ -25,10 +28,14 @@ import {
 	type ModelLibrary,
 	type PageTranslate,
 	type PageTranslator,
-	type Patch
+	type Patch,
+	type ProgressListener
 } from '@yomi/engine';
 import { bytesToBase64 } from './base64';
 import type {
+	ChapterJob,
+	ChapterProgress,
+	ChapterResult,
 	EncodedPatch,
 	JobError,
 	JobErrorCode,
@@ -139,12 +146,97 @@ export class JobRunner {
 
 	/** Queues a job; if `signal` aborts before its turn, it rejects without running. */
 	run(job: TranslateJob, report: Report, signal?: AbortSignal): Promise<JobResult> {
+		return this.enqueue(() => this.runNow(job, report, signal), signal);
+	}
+
+	/**
+	 * Queues the preparation of a chapter: reads its pages with OCR, in order, and saves the notes
+	 * the local model takes on them, which every later translation of the chapter uses. A page that
+	 * fails to load is left out. Aborting `signal` stops the preparation and saves nothing.
+	 */
+	prepareChapter(
+		job: ChapterJob,
+		report: (progress: ChapterProgress) => void,
+		signal: AbortSignal
+	): Promise<ChapterResult> {
+		return this.enqueue(() => this.prepareChapterNow(job, report, signal), signal);
+	}
+
+	private enqueue<T>(work: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
 		const turn = this.queue.then(() => {
 			signal?.throwIfAborted();
-			return this.runNow(job, report, signal);
+			return work();
 		});
 		this.queue = turn.catch(() => undefined);
 		return turn;
+	}
+
+	private async prepareChapterNow(
+		job: ChapterJob,
+		report: (progress: ChapterProgress) => void,
+		signal: AbortSignal
+	): Promise<ChapterResult> {
+		const { model, libraryUrl } = await this.checkLocalModel(job.localModel);
+		const onDownload: ProgressListener = (progress) => report({ kind: 'download', progress });
+		const total = job.imageUrls.length;
+		const pages: (readonly string[])[] = [];
+		let pagesRead = 0;
+		for (const [index, imageUrl] of job.imageUrls.entries()) {
+			signal.throwIfAborted();
+			report({ kind: 'read', done: index, total });
+			const texts = await this.pageTexts(imageUrl, job, onDownload).catch((error: unknown) => {
+				if (error instanceof JobFailure && error.code === 'image-unreadable') return undefined;
+				throw error;
+			});
+			if (texts) pagesRead += 1;
+			pages.push(texts ?? []);
+		}
+		if (pagesRead === 0) {
+			throw new JobFailure('image-unreadable', 'Yomi could not load any page of this chapter.');
+		}
+		if (pages.every((texts) => texts.length === 0)) {
+			throw new JobFailure('failed', 'Yomi found no text on the pages of this chapter.');
+		}
+		signal.throwIfAborted();
+		report({ kind: 'load-translator' });
+		const translator = await this.localTranslator(model, libraryUrl, onDownload);
+		const notes = await translator.readChapter({
+			pages,
+			target: job.targetLanguage,
+			signal,
+			onBatch: (done, batches) => report({ kind: 'take-notes', done, total: batches })
+		});
+		await putChapterContext({
+			...notes,
+			chapter: locateSeries(job.pageUrl).chapter,
+			target: job.targetLanguage,
+			pageCount: total,
+			pagesRead,
+			preparedAt: Date.now()
+		});
+		return { pageCount: total, pagesRead };
+	}
+
+	/** The texts of a page in reading order, from its saved translation when there is one. */
+	private async pageTexts(
+		imageUrl: string,
+		job: ChapterJob,
+		onDownload: ProgressListener
+	): Promise<string[]> {
+		const cached = await getCachedPage(imageUrl, job.targetLanguage, job.bubblesOnly);
+		if (cached) return cached.regions.map((region) => region.source);
+		await this.models.startPageDownloads();
+		const page = await withImage(imageUrl, (image) =>
+			readPage({
+				image,
+				models: this.models,
+				bubblesOnly: job.bubblesOnly,
+				onEvent: (event) => {
+					if (event.kind === 'download') onDownload(event.progress);
+				}
+			})
+		);
+		return page.regions.map((region) => region.source);
 	}
 
 	/**
@@ -255,9 +347,18 @@ export class JobRunner {
 		job: TranslateJob,
 		report: ReportProgress
 	): Promise<PageTranslator> {
-		const model = findLocalModel(job.localModel);
-		if (!model)
-			throw new JobFailure('local-model-missing', `Unknown local model ${job.localModel}.`);
+		const { model, libraryUrl } = await this.checkLocalModel(job.localModel);
+		report({ kind: 'stage', stage: 'load-translator' });
+		return this.localTranslator(model, libraryUrl, (progress) =>
+			report({ kind: 'download', progress })
+		);
+	}
+	/** Checks that the local model can run here and is downloaded, before any model works. */
+	private async checkLocalModel(
+		modelId: string
+	): Promise<{ model: LocalModel; libraryUrl: string }> {
+		const model = findLocalModel(modelId);
+		if (!model) throw new JobFailure('local-model-missing', `Unknown local model ${modelId}.`);
 		const libraryUrl = this.options.modelLibraryUrl?.(model.library);
 		if (!libraryUrl)
 			throw new JobFailure('local-model-missing', 'The local model runs only in the extension.');
@@ -272,8 +373,7 @@ export class JobRunner {
 				`Download ${model.name} in Yomi's settings first.`
 			);
 		}
-		report({ kind: 'stage', stage: 'load-translator' });
-		return this.localTranslator(model, libraryUrl, report);
+		return { model, libraryUrl };
 	}
 
 	private async prepareApiTranslator(signal?: AbortSignal): Promise<PageTranslator> {
@@ -300,6 +400,10 @@ export class JobRunner {
 				texts,
 				target: job.targetLanguage,
 				context,
+				chapter:
+					job.translator === 'local'
+						? await getChapterContext(location.chapter, job.targetLanguage)
+						: undefined,
 				onTranslation
 			});
 			const lines = texts.map((source, index) => ({
@@ -314,14 +418,12 @@ export class JobRunner {
 	private localTranslator(
 		model: LocalModel,
 		libraryUrl: string,
-		report: ReportProgress
+		onProgress: ProgressListener
 	): Promise<LocalTranslator> {
 		if (this.local?.modelId !== model.id) {
 			const previous = this.local?.translator;
 			void previous?.then((translator) => translator.unload()).catch(() => undefined);
-			const translator = LocalTranslator.load(model, libraryUrl, {
-				onProgress: (progress) => report({ kind: 'download', progress })
-			});
+			const translator = LocalTranslator.load(model, libraryUrl, { onProgress });
 			this.local = { modelId: model.id, translator };
 			translator.catch(() => {
 				if (this.local?.translator === translator) this.local = undefined;
