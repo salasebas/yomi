@@ -1,0 +1,75 @@
+---
+import '../styles/global.css';
+import mark from '../assets/logo-mark.svg?raw';
+import { DEMO } from '../landing/demo';
+---
+
+<html lang="en" class="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="robots" content="noindex" />
+		<title>Yomi promo tile</title>
+	</head>
+	<body>
+		<main
+			class="relative isolate grid h-70 w-110 grid-cols-[1fr_auto] items-center gap-4 overflow-clip bg-primary ps-9 pe-4 font-sans text-primary-foreground antialiased"
+		>
+			<div aria-hidden="true" class="absolute inset-0 -z-10 screentone"></div>
+			<div class="flex flex-col gap-3">
+				<span aria-hidden="true" class="size-14 *:size-full">
+					<Fragment set:html={mark} />
+				</span>
+				<h1 class="text-6xl font-semibold tracking-tight">Yomi</h1>
+			</div>
+			<div class="grid w-48 place-items-center">
+				<figure class="tile-card tile-original">
+					<img src={DEMO.original} alt="" />
+				</figure>
+				<figure class="tile-card tile-translated">
+					<img src={DEMO.translated.en} alt="" />
+				</figure>
+			</div>
+		</main>
+	</body>
+</html>
+
+<style define:vars={{ pageWidth: DEMO.width, pageHeight: DEMO.height }}>
+	/* The page's top-left bubble, in page pixels. */
+	.tile-card {
+		--crop-x: 12;
+		--crop-y: 8;
+		--crop-width: 196;
+		--crop-height: 276;
+		grid-area: 1 / 1;
+		position: relative;
+		inline-size: 7rem;
+		aspect-ratio: var(--crop-width) / var(--crop-height);
+		overflow: clip;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-2xl);
+		background: white;
+		box-shadow: var(--shadow-2xl);
+	}
+
+	.tile-card img {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		inline-size: calc(100% * var(--pageWidth) / var(--crop-width));
+		max-inline-size: none;
+		translate: calc(-100% * var(--crop-x) / var(--pageWidth))
+			calc(-100% * var(--crop-y) / var(--pageHeight));
+	}
+
+	.tile-original {
+		rotate: -8deg;
+		translate: -2.5rem -0.5rem;
+	}
+
+	.tile-translated {
+		rotate: 5deg;
+		translate: 2rem 0.5rem;
+		outline: 2px solid var(--primary-foreground);
+		outline-offset: 3px;
+	}
+</style>

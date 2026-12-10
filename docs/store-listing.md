@@ -47,10 +47,19 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 **Data usage:** Yomi collects no user data. Check none of the data types. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
 
-**Privacy policy URL:** https://yomi.sebastiansala.dev/privacy, built from `apps/web/src/pages/privacy.astro`.
+**Privacy policy URL:** https://yomi.sebastiansala.dev/privacy, built from `apps/web/src/pages/privacy.astro`. Vercel deploys the website from `main`.
 
-## Assets to prepare
+## Images
 
-- Icon at 128 × 128 (in `apps/extension/public/icon/128.png`).
-- At least one screenshot at 1280 × 800: a page before and after translation, taken from the landing page's demo.
-- A small promo tile at 440 × 280.
+Upload these files in this order. They are 24-bit PNGs with no transparency.
+
+| File                                                        | Size       | Shows                                                            |
+| ----------------------------------------------------------- | ---------- | ---------------------------------------------------------------- |
+| `apps/extension/public/icon/128.png`                        | 128 × 128  | The store icon.                                                  |
+| `apps/extension/store-assets/screenshot-1-translate.png`    | 1280 × 800 | A Japanese page with the **Translate** button under the pointer. |
+| `apps/extension/store-assets/screenshot-2-side-by-side.png` | 1280 × 800 | The original page next to the same page translated into English. |
+| `apps/extension/store-assets/screenshot-3-settings.png`     | 1280 × 800 | The settings, with the local model downloaded.                   |
+| `apps/extension/store-assets/screenshot-4-spanish.png`      | 1280 × 800 | The page translated into Spanish, with the **Original** button.  |
+| `apps/extension/store-assets/promo-tile-small.png`          | 440 × 280  | The small promo tile.                                            |
+
+The screenshots come from the built extension in Chromium, with Qwen3 4B translating on the device. The promo tile is `apps/web/src/store/PromoTile.astro`, which the website serves only in development. To capture them again after an interface change, follow [Capture the store images](../apps/extension/README.md#capture-the-store-images).
