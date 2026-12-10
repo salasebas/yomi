@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Page scheduling benchmark</title>
+		<style>
+			body {
+				margin: 0;
+				font-family: system-ui, sans-serif;
+			}
+			header {
+				position: fixed;
+				inset: 0 0 auto auto;
+				z-index: 1;
+				width: 320px;
+				max-height: 100vh;
+				overflow: auto;
+				background: white;
+				border-left: 1px solid #ccc;
+				padding: 8px;
+			}
+			main img {
+				display: block;
+				width: 640px;
+				margin: 0 0 24px 16px;
+			}
+			[data-yomi-in-page] {
+				position: absolute;
+				inset: 0 auto auto 0;
+			}
+		</style>
+	</head>
+	<body>
+		<header>
+			<h1>Page scheduling</h1>
+			<button id="prepare" disabled>Prepare models</button>
+			<button id="run" disabled>Measure</button>
+			<p role="status">Loading</p>
+			<pre></pre>
+		</header>
+		<main></main>
+		<script type="module" src="/tests/page-scheduling.ts"></script>
+	</body>
+</html>
