@@ -5,7 +5,8 @@
 	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { ModeWatcher } from 'mode-watcher';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
-	import type { ModelDownloads } from '@yomi/reader';
+	import { LetteringFields, type ModelDownloads } from '@yomi/reader';
+	import { letteringFontUrl } from '@/lib/lettering-fonts';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import SitesCard from './SitesCard.svelte';
 	import StorageCard from './StorageCard.svelte';
@@ -58,6 +59,21 @@
 					/>
 				</Field.Field>
 			</Field.Group>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title>Lettering</Card.Title>
+			<Card.Description>How translations are written over the page.</Card.Description>
+		</Card.Header>
+		<Card.Content>
+			<LetteringFields
+				lettering={settings.current.lettering}
+				language={settings.current.targetLanguage}
+				fontUrl={letteringFontUrl}
+				onchange={(lettering) => void settings.update({ lettering })}
+			/>
 		</Card.Content>
 	</Card.Root>
 

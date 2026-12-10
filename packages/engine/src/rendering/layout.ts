@@ -37,8 +37,9 @@ export function textArea(region: TextRegion): Box {
 	return intersection(union(scaleAround(region.bubble, BUBBLE_INTERIOR), texts), region.bubble);
 }
 
-export function fontRange(page: Size): { min: number; max: number } {
-	return { min: Math.max(6, page.width / 110), max: Math.max(12, page.width / 30) };
+/** The font sizes a page's translations are set in, in image pixels. `floor` raises the smallest. */
+export function fontRange(page: Size, floor: number): { min: number; max: number } {
+	return { min: Math.max(6, page.width / 110, floor), max: Math.max(12, page.width / 30) };
 }
 
 /** Splits a word that is wider than a line between characters, ending each piece with `hyphen`. */

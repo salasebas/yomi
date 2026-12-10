@@ -26,7 +26,7 @@ export {
 	type TranslatedBubble,
 	type TranslatedPage
 } from './pipeline';
-export { drawLayout, layoutPage } from './rendering/draw';
+export { drawLayout, layoutPage, type LetteringStyle } from './rendering/draw';
 export {
 	clearCachedPages,
 	clearSeriesContexts,

@@ -1,6 +1,12 @@
 <script lang="ts">
-	import { drawLayout, layoutPage, type TranslatedPage } from '@yomi/engine';
-	import { LETTERING_FONT, loadLetteringFont } from '../font';
+	import { drawLayout, layoutPage, type TargetLanguage, type TranslatedPage } from '@yomi/engine';
+	import {
+		fontOf,
+		letteringStyle,
+		loadLetteringFont,
+		type FontUrl,
+		type LetteringPreferences
+	} from '../lettering';
 	import type { DecodedPatch } from '../page-image.svelte';
 
 	/** The backing store never grows past this many pixels per side. */
@@ -11,22 +17,27 @@
 		patches,
 		width,
 		height,
-		fontUrl
+		fontUrl,
+		lettering,
+		language
 	}: {
 		page: TranslatedPage;
 		patches: readonly DecodedPatch[];
 		width: number;
 		height: number;
-		fontUrl: string;
+		fontUrl: FontUrl;
+		lettering: LetteringPreferences;
+		language: TargetLanguage;
 	} = $props();
 
 	let latestDraw = 0;
 
 	/** Svelte draws again when a prop read before the first `await` changes, so all of them are read there. */
 	async function draw(canvas: HTMLCanvasElement) {
-		const scene = { page, patches, width, height };
+		const scene = { page, patches, width, height, lettering, language };
 		const id = ++latestDraw;
-		await loadLetteringFont(fontUrl);
+		const font = fontOf(scene.lettering, scene.language);
+		await loadLetteringFont(font, fontUrl(font));
 		if (id !== latestDraw) return;
 		const ratio = Math.min(
 			window.devicePixelRatio || 1,
@@ -45,8 +56,9 @@
 			0
 		);
 		for (const patch of scene.patches) context.drawImage(patch.bitmap, patch.box.x1, patch.box.y1);
-		for (const { region, layout } of layoutPage(context, scene.page, LETTERING_FONT)) {
-			drawLayout(context, region, layout, LETTERING_FONT);
+		const style = letteringStyle(scene.lettering, scene.language, scene.width / scene.page.width);
+		for (const { region, layout } of layoutPage(context, scene.page, style)) {
+			drawLayout(context, region, layout, style);
 		}
 	}
 </script>

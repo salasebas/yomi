@@ -1,6 +1,7 @@
 import { LOCAL_MODELS, TARGET_LANGUAGES } from '@yomi/engine';
 import type { ReaderSettings } from '@yomi/reader';
 import { TRANSLATORS } from '@yomi/reader/job';
+import { LetteringPreferences } from '@yomi/reader/lettering';
 import { z } from 'zod';
 
 const DEFAULT_LOCAL_MODEL = LOCAL_MODELS[0]?.id ?? '';
@@ -15,6 +16,7 @@ export const Settings = z.object({
 	/** Hostnames where images translate as they scroll into view. */
 	autoTranslateSites: z.array(z.string()).catch([]),
 	hoverButtons: z.boolean().catch(true),
+	lettering: LetteringPreferences.catch(() => LetteringPreferences.parse({})),
 	onboarded: z.boolean().catch(false)
 });
 
@@ -53,7 +55,8 @@ export function readerSettings(settings: Settings, hostname: string): ReaderSett
 		translator: settings.translator,
 		localModel: settings.localModel,
 		autoTranslate: isAutoTranslated(settings, hostname),
-		hoverButtons: settings.hoverButtons
+		hoverButtons: settings.hoverButtons,
+		lettering: settings.lettering
 	};
 }
 

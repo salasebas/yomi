@@ -29,8 +29,6 @@ export default defineConfig({
 		},
 		cross_origin_embedder_policy: { value: 'require-corp' },
 		cross_origin_opener_policy: { value: 'same-origin' },
-		web_accessible_resources: [
-			{ resources: ['fonts/comic-neue-bold.woff2'], matches: ['<all_urls>'] }
-		]
+		web_accessible_resources: [{ resources: ['fonts/*.woff2'], matches: ['<all_urls>'] }]
 	})
 });

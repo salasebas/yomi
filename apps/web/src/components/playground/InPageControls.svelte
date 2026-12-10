@@ -7,7 +7,7 @@
 		LOCAL_MODELS,
 		TARGET_LANGUAGES
 	} from '@yomi/engine';
-	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
+	import { ChromeLanguagePack, LetteringFields, ModelRow, type ReaderSettings } from '@yomi/reader';
 	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import * as Field from '@yomi/svelte-ui/components/field';
@@ -17,6 +17,7 @@
 	import { startInPageReader, type InPageSession } from '../../playground/in-page';
 	import { inPageDownloads } from '../../playground/in-page-downloads';
 	import { loadPreferences, savePreferences } from '../../playground/in-page-preferences';
+	import { letteringFontUrl } from '../../playground/lettering-fonts';
 
 	let { onShowSettings }: { onShowSettings: () => void } = $props();
 
@@ -26,6 +27,7 @@
 	let translator = $state(initial.translator);
 	let autoTranslate = $state(initial.autoTranslate);
 	let hoverButtons = $state(initial.hoverButtons);
+	let lettering = $state(initial.lettering);
 	let session = $state.raw<InPageSession>();
 	let extensionActive = $state(false);
 	let webGpu = $state<boolean | undefined>();
@@ -36,7 +38,8 @@
 		translator,
 		localModel: localModel?.id ?? '',
 		autoTranslate,
-		hoverButtons
+		hoverButtons,
+		lettering
 	});
 
 	onMount(() => {
@@ -66,7 +69,7 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({ targetLanguage, translator, autoTranslate, hoverButtons });
+		savePreferences({ targetLanguage, translator, autoTranslate, hoverButtons, lettering });
 	});
 
 	function setTarget(value: string): void {
@@ -166,5 +169,17 @@
 			</Field.Content>
 			<Switch id="in-page-hover" bind:checked={hoverButtons} />
 		</Field.Field>
+
+		<Field.Separator />
+
+		<Field.Set>
+			<Field.Legend>Lettering</Field.Legend>
+			<LetteringFields
+				{lettering}
+				language={targetLanguage}
+				fontUrl={letteringFontUrl}
+				onchange={(next) => (lettering = next)}
+			/>
+		</Field.Set>
 	</Field.Group>
 {/if}
