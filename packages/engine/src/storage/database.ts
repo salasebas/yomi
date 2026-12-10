@@ -5,6 +5,7 @@ import type { SeriesContext } from '../translation/series';
 
 /** A translated page: boxes, source text and translations, never the image itself. */
 export interface CachedPage extends TranslatedPage {
+	/** The image's URL. A `data:` URL is saved as `sha256:` and its hex digest instead. */
 	readonly imageUrl: string;
 	readonly target: TargetLanguage;
 	readonly savedAt: number;
@@ -38,15 +39,25 @@ function open(): Promise<IDBPDatabase<YomiDatabase>> {
 	return opening;
 }
 
+/** A `data:` URL holds the whole image, megabytes for a page read from a file, so its digest keys it. */
+async function pageKey(imageUrl: string): Promise<string> {
+	if (!imageUrl.startsWith('data:')) return imageUrl;
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(imageUrl));
+	const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0'));
+	return `sha256:${hex.join('')}`;
+}
+
 export async function getCachedPage(
 	imageUrl: string,
 	target: TargetLanguage
 ): Promise<CachedPage | undefined> {
-	return (await open()).get('pages', [imageUrl, target]);
+	const key = await pageKey(imageUrl);
+	return (await open()).get('pages', [key, target]);
 }
 
 export async function putCachedPage(page: CachedPage): Promise<void> {
-	await (await open()).put('pages', page);
+	const imageUrl = await pageKey(page.imageUrl);
+	await (await open()).put('pages', { ...page, imageUrl });
 }
 
 export async function countCachedPages(): Promise<number> {

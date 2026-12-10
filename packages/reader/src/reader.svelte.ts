@@ -4,7 +4,7 @@ import type { ReaderHost, ReaderSettings } from './host';
 import type { EncodedBubble, EncodedPatch, JobProgress } from './job';
 import { isMangaPage, PageImage, type DecodedPatch, type Drawing } from './page-image.svelte';
 
-/** Jobs a tab keeps in flight while translating a site automatically. */
+/** Jobs a tab keeps in flight while it translates on its own, as the reader scrolls or reads ahead. */
 const AUTO_CONCURRENCY = 2;
 
 async function decodePatches(patches: readonly EncodedPatch[]): Promise<DecodedPatch[]> {
@@ -48,6 +48,10 @@ export class Reader {
 	private readonly known = new WeakMap<HTMLImageElement, PageImage>();
 	private readonly resizes = new ResizeObserver(() => this.scheduleMeasure());
 	private readonly visible = new Set<HTMLImageElement>();
+	/** Pages to translate in this order, ahead of the reader, as the app that shows them asked. */
+	private ahead: readonly HTMLImageElement[] = [];
+	/** Images whose job `translateAhead` started, which a later call cancels when it drops them. */
+	private readonly aheadJobs = new Set<PageImage>();
 	private readonly intersections = new IntersectionObserver(
 		(entries) => this.onIntersect(entries),
 		{
@@ -63,15 +67,20 @@ export class Reader {
 		}
 	});
 	private readonly onImageLoad = (event: Event) => {
-		if (event.target instanceof HTMLImageElement) this.pumpAutoTranslate();
+		if (event.target instanceof HTMLImageElement) this.pump();
 	};
 	private running = false;
 	private measuring = false;
 	private pointer?: { x: number; y: number };
 
+	/**
+	 * @param pageUrl The address of the page being read, which names its series and chapter for the
+	 *   local model.
+	 */
 	constructor(
 		private readonly host: ReaderHost,
-		settings: ReaderSettings
+		settings: ReaderSettings,
+		private readonly pageUrl: () => string
 	) {
 		this.settings = $state(settings);
 	}
@@ -152,9 +161,31 @@ export class Reader {
 		void this.translate(image, image.status.kind === 'done');
 	}
 
-	toggleOriginal(element: HTMLImageElement): void {
-		const image = this.known.get(element);
-		if (image?.status.kind === 'done') image.showOriginal = !image.showOriginal;
+	/** Shows the originals of the translated `elements` when any shows its translation, otherwise their translations. */
+	toggleOriginal(...elements: HTMLImageElement[]): void {
+		const translated = elements.flatMap((element) => {
+			const image = this.known.get(element);
+			return image?.status.kind === 'done' ? [image] : [];
+		});
+		const showOriginal = translated.some((image) => !image.showOriginal);
+		for (const image of translated) image.showOriginal = showOriginal;
+	}
+
+	/**
+	 * Translates `elements` in this order, a few at a time, whether or not they are on screen, and
+	 * cancels the jobs of a previous call that are not in the new list. An app that shows pages
+	 * itself, such as a volume reader, passes the pages shown and the next ones.
+	 */
+	translateAhead(elements: readonly HTMLImageElement[]): void {
+		this.ahead = elements;
+		for (const image of this.aheadJobs) {
+			if (elements.includes(image.element)) continue;
+			this.aheadJobs.delete(image);
+			if (image.status.kind !== 'working') continue;
+			this.host.cancel(image.status.jobId);
+			image.status = { kind: 'idle' };
+		}
+		this.pump();
 	}
 
 	private imageFor(element: HTMLImageElement): PageImage {
@@ -182,6 +213,7 @@ export class Reader {
 		if (stale.length > 0) {
 			for (const image of stale) {
 				if (image.status.kind === 'working') this.host.cancel(image.status.jobId);
+				this.aheadJobs.delete(image);
 				this.resizes.unobserve(image.element);
 			}
 			this.images = this.images.filter((image) => !stale.includes(image));
@@ -192,6 +224,7 @@ export class Reader {
 
 	async translate(image: PageImage, force = false): Promise<void> {
 		if (!this.running) return;
+		this.aheadJobs.delete(image);
 		if (!this.images.includes(image)) {
 			this.images = [...this.images, image];
 			this.resizes.observe(image.element);
@@ -238,7 +271,7 @@ export class Reader {
 			jobId,
 			{
 				imageUrl: url,
-				pageUrl: location.href,
+				pageUrl: this.pageUrl(),
 				targetLanguage: this.settings.targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
@@ -256,12 +289,12 @@ export class Reader {
 						return;
 					case 'failed':
 						image.status = { kind: 'failed', error: update.error };
-						this.pumpAutoTranslate();
+						this.pump();
 						return;
 					case 'done':
 						void decodePatches(update.result.patches).then((patches) => {
 							if (isCurrent()) image.status = { kind: 'done', page: update.result.page, patches };
-							this.pumpAutoTranslate();
+							this.pump();
 						});
 						return;
 					default: {
@@ -296,23 +329,28 @@ export class Reader {
 			if (entry.isIntersecting) this.visible.add(entry.target);
 			else this.visible.delete(entry.target);
 		}
-		this.pumpAutoTranslate();
+		this.pump();
 	}
 
-	/** Starts jobs for visible, untranslated pages in document order, a few at a time. */
-	private pumpAutoTranslate(): void {
-		if (!this.running || !this.autoTranslate) return;
+	/** Visible manga pages in document order while the site translates as it scrolls. */
+	private visiblePages(): HTMLImageElement[] {
+		if (!this.autoTranslate) return [];
+		return [...this.visible]
+			.filter((element) => isMangaPage(element))
+			.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+	}
+
+	/** Starts jobs for untranslated pages, visible ones first and then those to read ahead, a few at a time. */
+	private pump(): void {
+		if (!this.running) return;
 		let working = this.images.filter((image) => image.status.kind === 'working').length;
-		const candidates = [...this.visible].sort((a, b) =>
-			a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-		);
-		for (const element of candidates) {
+		for (const element of [...this.visiblePages(), ...this.ahead]) {
 			if (working >= AUTO_CONCURRENCY) return;
-			if (!isMangaPage(element)) continue;
 			const image = this.imageFor(element);
 			if (image.status.kind !== 'idle') continue;
 			working += 1;
 			void this.translate(image);
+			if (this.ahead.includes(element)) this.aheadJobs.add(image);
 		}
 	}
 }

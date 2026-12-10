@@ -26,9 +26,11 @@ bun run --filter @yomi/web dev
 
 Open `http://localhost:4321/playground`, hover over a page and press Translate. The first translation downloads the models: about 163 MB with WebGPU and 193 MB without. AOT-GAN adds 23 MB the first time a page has text over artwork, and the local model 2.3 GB.
 
-The popup's **Enable Yomi** switch pauses translation across all tabs. Turn it off to use the Playground's built-in reader, then turn it on to resume the extension.
+The popup's **Read a file** opens a page that reads a folder of images, a ZIP or CBZ archive, or a PDF from your device and translates it ahead of you.
 
-## Test the popup
+The popup's **Enable Yomi** switch pauses translation on every site. Turn it off to use the Playground's built-in reader, then turn it on to resume the extension.
+
+## Test the popup and the files page
 
 Start the web dev server on port 4321 and build the extension. From `apps/extension`, run these commands to check the global switch, the shared colors and the buttons over images with an isolated browser profile.
 
@@ -36,6 +38,8 @@ Start the web dev server on port 4321 and build the extension. From `apps/extens
 bun run playwright install chromium
 bun run playwright test tests/popup.spec.ts --output=.output/test-results
 ```
+
+`tests/files.spec.ts` opens a CBZ and a PDF on the files page and needs only the build: `bun run playwright test tests/files.spec.ts --output=.output/test-results`.
 
 ## Release a version
 
@@ -55,7 +59,10 @@ release-please reads the Conventional Commit titles merged into `main` and keeps
 | `src/entrypoints/offscreen/`    | The offscreen document: fetches images and runs every model, one image at a time.                     |
 | `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, and per-site auto-translation.                     |
 | `src/entrypoints/options/`      | Settings: onboarding, translator, sites, models and saved translations.                               |
+| `src/entrypoints/files/`        | The files page: opens a volume from the device and reads it with the shared reader.                   |
 | `src/lib/`                      | Settings, messages between contexts, and components the popup and settings share.                     |
+| `src/lib/volume/`               | Opening a folder, a ZIP or CBZ archive, or a PDF as a volume of pages.                                |
 | `modules/model-libraries.ts`    | Build step that downloads, verifies and bundles each WebLLM model library.                            |
+| `modules/pdfjs.ts`              | Build step that copies PDF.js's worker and image decoders into the extension.                         |
 
 Each pipeline stage records a User Timing measure (`yomi:detect`, `yomi:read`, `yomi:translate`, `yomi:clean`). To see them, open `chrome://extensions`, choose "Inspect views: offscreen.html" under Yomi, and record in the Performance panel.

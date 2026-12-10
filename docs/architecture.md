@@ -17,8 +17,9 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress. Right-clicking any image offers the same actions: **Translate image**, then **Translate again** and **Show original** once it is translated.
 4. The translation appears in a layer over the image. With the local model, each bubble appears as soon as the model has translated it, while the model writes the rest of the page. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
-6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-7. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images, and lists the sites that translate as you scroll, the downloaded models and the saved translations.
+6. The popup's **Enable Yomi** switch pauses Yomi on every site; the files page still translates. Turning it back on resumes the reader without changing its per-site settings.
+7. The popup's **Read a file** opens the files page, which reads a manga volume from the device: a folder of images, a ZIP or CBZ archive, or a PDF. See [The files page reads volumes from the device](#the-files-page-reads-volumes-from-the-device).
+8. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images, and lists the sites that translate as you scroll, the downloaded models and the saved translations.
 
 ## Pipeline
 
@@ -49,14 +50,33 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 | Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.      |
 | Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
 | Offscreen document | Steps 0 to 5: fetching, every model and the Translator API. It has no lifetime limit.                          |
-| Popup              | The target language, the translator and the switch for the current site.                                       |
+| Popup              | The target language, the translator, the switch for the current site and the button to the files page.         |
 | Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
+| Files page         | Opens a volume from the device, shows its pages and runs the reader on them.                                   |
 
 Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and then fetches only the missing ones, six at a time.
 
 The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
 
 The content script and the offscreen document get their code from `packages/reader`. Its `Reader` finds the manga images, shows the buttons and draws the overlay, and hands each job to a `ReaderHost`. In the extension, the host is the port to the offscreen document, where `JobRunner` runs steps 0 to 5. `JobRunner` runs one job at a time, and a page or document holds a single runner: ONNX Runtime has one WASM instance per page, and two runners would run models on it at the same time.
+
+### The files page reads volumes from the device
+
+The files page, `files.html`, opens a folder of images, a ZIP or CBZ archive, or a PDF that the user picks. The file never leaves the device: the page reads it in place, and its pages reach the offscreen document like a `blob:` image of a site, as `data:` URLs.
+
+| Source      | How it is read                                                                                                                                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Folder      | JPEG, PNG, WebP, AVIF, GIF and BMP files, in the order of their paths with numbers compared by value, so `2.jpg` comes before `10.jpg`.                                                                                             |
+| ZIP and CBZ | [unzipit](https://github.com/greggman/unzipit) 2.1 (MIT, 5 KB gzipped) reads the archive's directory and then each page as the reader reaches it, from the `File` itself, so a large volume is never loaded whole. Same order rule. |
+| PDF         | [PDF.js](https://mozilla.github.io/pdf.js/) 6.5 (Apache-2.0) renders each page as the reader reaches it, 2,048 pixels along its longer side. Its 134 KB gzipped module loads only when a PDF opens; its worker adds 380 KB.         |
+
+A file is recognized by its first bytes, not its name. RAR and CBR archives are not supported. Among ZIP libraries, unzipit was the smallest that reads from a `Blob` without loading it whole: zip.js does the same in 38 KB gzipped, and fflate and JSZip need the whole archive in memory.
+
+The page shows a volume as a long strip, one page or two pages side by side, right to left or left to right; the layout and the direction are settings. `Reader` from `packages/reader` translates and draws the pages, as on a site: the page passes it the pages shown and the next four through `translateAhead`, and the reader translates them in that order, two jobs at a time, and cancels the waiting jobs of pages the reader left behind. The key **O** shows the originals of the pages shown, and again their translations. The page remembers the last page read of each volume, keyed by its name, size and page count.
+
+The pages of a volume are translated as the address `file://v` followed by a digest of the volume's id; the letter keeps a host of digits from reading as an IP address. The local model names the series after the URL's host, so each volume has a series of its own: names such as `Chapter 12.cbz` do not tell one manga from another, and the file picker does not show the folder above the file. [#32](https://github.com/salasebas/yomi/issues/32) prepares the context of a volume.
+
+The files page translates whether or not **Enable Yomi** is on: that switch pauses Yomi on sites, and opening a file in Yomi asks for a translation.
 
 ### The playground runs the reader without the extension
 
@@ -146,7 +166,9 @@ The series context comes from the page URL: the series is the host and the path 
 | ---------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                       |
 | IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts. |
-| `chrome.storage.local` | Settings. Never `storage.sync`.                                                                               |
+| `chrome.storage.local` | Settings, and the last page read of up to 200 volumes. Never `storage.sync`.                                  |
+
+A `data:` URL holds the whole image, megabytes for a page of a local volume, so a result for one is saved under `sha256:` and the digest of the URL instead. The same page opened again finds its result.
 
 The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. When the offscreen document or the playground worker starts, it deletes every file in the model caches that no model of the running version lists for WebGPU, WASM or the local LLM, such as the weights a newer version replaced or a model file pinned to an older commit. It reads only the caches that current models use, so a change that drops the last model of a cache, such as the last local LLM, must delete that cache itself. WebLLM's cache of model libraries, `webllm/wasm`, holds no weights and stays as it is. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 
@@ -155,6 +177,7 @@ The `unlimitedStorage` permission exempts all of it from quota and eviction. A m
 - Chrome treats JavaScript and WASM fetched at runtime as remote code, which is forbidden; data is allowed. Only weights download at runtime.
 - The extension bundles ONNX Runtime's `ort-wasm-simd-threaded.asyncify.wasm` as an asset, the `yomi:onnx-runtime` WXT module in `apps/extension/modules` copies its `ort-wasm-simd-threaded.asyncify.mjs` under `onnx-runtime/`, and `useOnnxRuntimeFiles()` points ONNX Runtime at both. ONNX Runtime cannot find them itself: WXT defines `import.meta.url` as `self.location.href` in every entrypoint ([wxt#392](https://github.com/wxt-dev/wxt/issues/392)), which breaks the URL that ONNX Runtime builds for its threads. The `.mjs` cannot be a `?url` asset: in development that URL points at WXT's dev server, and ONNX Runtime imports a loader from another origin through a `blob:` URL, which the extension's CSP blocks.
 - WebLLM downloads each model's library WASM from GitHub unless told otherwise. The `yomi:model-libraries` WXT module in `apps/extension/modules` downloads each library listed in `packages/engine/src/translation/model-libraries.ts` at build time, checks its size and SHA-256, and adds it to the extension under `webllm/`. WebLLM then loads it from the extension with a subresource integrity check.
+- The `yomi:pdfjs` WXT module in `apps/extension/modules` copies PDF.js's worker and the WASM of its image decoders (JPEG 2000, JBIG2 and color profiles) under `pdfjs/`, so they load from the extension's origin in development too: a worker cannot start from WXT's dev server.
 - Extension pages need `'wasm-unsafe-eval'` in `script-src` to run WASM.
 - The `<all_urls>` host permission needs a justification in the Web Store listing: reading manga images from any site and their CDNs. `docs/store-listing.md` has the text.
 

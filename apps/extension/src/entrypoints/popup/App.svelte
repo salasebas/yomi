@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Field from '@yomi/svelte-ui/components/field';
@@ -92,4 +93,12 @@
 			/>
 		</Field.Field>
 	</Field.Group>
+
+	<Button
+		variant="secondary"
+		onclick={() => browser.tabs.create({ url: browser.runtime.getURL('/files.html') })}
+	>
+		<FolderOpenIcon />
+		Read a file
+	</Button>
 </main>

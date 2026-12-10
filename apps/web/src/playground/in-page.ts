@@ -94,7 +94,7 @@ export function startInPageReader(
 	openSettings: () => void
 ): InPageSession {
 	const host = new InPageHost(openSettings);
-	const reader = new Reader(host, settings);
+	const reader = new Reader(host, settings, () => location.href);
 	const target = document.createElement('div');
 	target.className = 'absolute inset-s-0 inset-bs-0 z-0';
 	target.dataset.yomiInPage = '';
