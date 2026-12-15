@@ -32,6 +32,7 @@ export {
 	clearChapterContexts,
 	clearSeriesContexts,
 	countCachedPages,
+	countPreparedChapters,
 	getCachedPage,
 	getChapterContext,
 	getSeriesContext,

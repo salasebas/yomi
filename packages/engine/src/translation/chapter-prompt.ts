@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Character, notesBlock, type ChapterLine, type ChapterNotes } from './chapter';
 import { LANGUAGE_NAMES, type TargetLanguage } from './languages';
-import { stripReasoning, TranslationFormatError, type PagePrompt } from './page-prompt';
+import { stripReasoning, TranslationFormatError, type ModelPrompt } from './page-prompt';
 import { GlossaryEntry } from './series';
 
 const ChapterOutput = z.object({
@@ -28,7 +28,7 @@ export function buildChapterPrompt(input: {
 	lines: readonly ChapterLine[];
 	notes: ChapterNotes;
 	target: TargetLanguage;
-}): PagePrompt {
+}): ModelPrompt {
 	const language = LANGUAGE_NAMES[input.target];
 	const system = [
 		`You read a chapter of Japanese manga before it is translated into ${language}, and keep ` +

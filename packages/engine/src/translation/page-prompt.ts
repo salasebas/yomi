@@ -25,21 +25,24 @@ function pageOutput(count: number, refresh: boolean, nonEmpty = true) {
 	return z.object(refresh ? { translations, ...context } : { translations });
 }
 
-export interface PagePrompt {
+export interface ModelPrompt {
 	readonly system: string;
 	readonly user: string;
 	/** JSON schema of the expected answer. */
 	readonly schema: string;
 	/**
-	 * The answer's shape without `minLength`, which OpenAI's strict structured outputs reject.
-	 * `parsePageAnswer` rejects an empty translation either way.
-	 */
-	readonly apiOutput: z.ZodType;
-	/**
 	 * A ceiling on the answer's length, about three times the longest answer measured, so a model
 	 * stuck repeating one character stops instead of generating until its context is full.
 	 */
 	readonly maxTokens: number;
+}
+
+export interface PagePrompt extends ModelPrompt {
+	/**
+	 * The answer's shape without `minLength`, which OpenAI's strict structured outputs reject.
+	 * `parsePageAnswer` rejects an empty translation either way.
+	 */
+	readonly apiOutput: z.ZodType;
 }
 
 export interface PageAnswer {

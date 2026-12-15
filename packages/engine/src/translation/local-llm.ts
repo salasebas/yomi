@@ -13,7 +13,7 @@ import type { TargetLanguage } from './languages';
 import {
 	answerPage,
 	TranslationFormatError,
-	type PagePrompt,
+	type ModelPrompt,
 	type PageAnswerStream,
 	type PageAnswer,
 	type PageRequest,
@@ -155,7 +155,7 @@ export class LocalTranslator implements PageTranslator {
 		return notes;
 	}
 
-	private async readBatch(prompt: PagePrompt, signal: AbortSignal): Promise<ChapterNotes> {
+	private async readBatch(prompt: ModelPrompt, signal: AbortSignal): Promise<ChapterNotes> {
 		const interrupt = () => void this.engine.interruptGenerate();
 		signal.addEventListener('abort', interrupt);
 		try {
@@ -173,12 +173,13 @@ export class LocalTranslator implements PageTranslator {
 			signal.removeEventListener('abort', interrupt);
 		}
 	}
+
 	private async generate({
 		prompt,
 		stream,
 		attempt
 	}: {
-		prompt: PagePrompt;
+		prompt: ModelPrompt;
 		stream?: PageAnswerStream;
 		attempt: number;
 	}) {

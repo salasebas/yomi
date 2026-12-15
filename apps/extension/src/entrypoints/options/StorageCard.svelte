@@ -4,6 +4,7 @@
 		clearChapterContexts,
 		clearSeriesContexts,
 		countCachedPages,
+		countPreparedChapters,
 		detectExecutionProvider,
 		LOCAL_MODELS,
 		pipelineModels,
@@ -17,6 +18,7 @@
 
 	let { downloads }: { downloads: ModelDownloads } = $props();
 
+	let chapters = $state(0);
 	let pages = $state<number | undefined>();
 	let models = $state<ModelDefinition[]>([]);
 
@@ -25,7 +27,7 @@
 	);
 
 	async function refresh(): Promise<void> {
-		pages = await countCachedPages();
+		[pages, chapters] = await Promise.all([countCachedPages(), countPreparedChapters()]);
 	}
 
 	void refresh();
@@ -55,12 +57,12 @@
 					<Item.Description>
 						{pages === undefined
 							? 'Counting…'
-							: `${pages} ${pages === 1 ? 'page' : 'pages'}, with the story so far of each series and the notes of prepared chapters`}
+							: `${pages} ${pages === 1 ? 'page' : 'pages'}, including series context, and ${chapters} prepared ${chapters === 1 ? 'chapter' : 'chapters'}`}
 					</Item.Description>
 				</Item.Content>
 				<Item.Actions>
 					<AlertDialog.Root>
-						<AlertDialog.Trigger disabled={!pages}>
+						<AlertDialog.Trigger disabled={!pages && !chapters}>
 							{#snippet child({ props })}
 								<Button {...props} variant="outline" size="sm">Clear</Button>
 							{/snippet}

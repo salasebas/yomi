@@ -106,6 +106,10 @@ export async function putChapterContext(context: ChapterContext): Promise<void> 
 	await (await open()).put('chapters', context);
 }
 
+export async function countPreparedChapters(): Promise<number> {
+	return (await open()).count('chapters');
+}
+
 export async function clearChapterContexts(): Promise<void> {
 	await (await open()).clear('chapters');
 }
