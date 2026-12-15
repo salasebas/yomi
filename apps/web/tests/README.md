@@ -36,7 +36,7 @@ The benchmark runs the shared pipeline in a window on the Astro dev server. WASM
 
 ## Measure page scheduling
 
-Run this benchmark after any change to how the reader queues jobs or how `JobRunner` runs them. It stacks six pages of one chapter in the playground reader, translates a warm-up page, and then measures how long the page on screen waits in two cases. In the scroll case, the site translates as the user scrolls, and the user jumps from page 1 to page 5 while page 1 translates. In the click case, the user clicks **Translate** on pages 1 and 2, jumps to page 5 and clicks it. The test fails unless page 5 finishes right after page 1 in every round.
+Run this benchmark after any change to how the reader queues jobs or how `JobRunner` runs them. It stacks six pages of one chapter in the playground reader, translates a warm-up page, and then measures how long the page on screen waits in two cases. In the scroll case, the site translates as the user scrolls, and the user jumps from page 1 to page 5 while page 1 translates. In the click case, the user clicks **Translate** on pages 1 and 2, jumps to page 5 and clicks it. The test fails unless every round finishes the pages in the order the reader should pick them: 1, 5, 6, 4 in the scroll case, so the page below goes before the page above, and 1, 5, 2 in the click case.
 
 From `apps/web`, run the Playwright test.
 

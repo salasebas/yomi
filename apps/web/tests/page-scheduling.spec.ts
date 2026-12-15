@@ -81,7 +81,14 @@ test(`the visible page translates first with the ${translator} translator`, asyn
 	});
 	expect(await status.textContent()).toBe('Complete');
 	const { results } = z
-		.object({ results: z.array(z.object({ finishedInOrder: z.array(z.number()) })) })
+		.object({
+			results: z.array(
+				z.object({ scenario: z.enum(['scroll', 'click']), finishedInOrder: z.array(z.number()) })
+			)
+		})
 		.parse(JSON.parse(report));
-	for (const { finishedInOrder } of results) expect(finishedInOrder.slice(0, 2)).toEqual([1, 5]);
+	const expectedOrder = { scroll: [1, 5, 6, 4], click: [1, 5, 2] };
+	for (const { scenario, finishedInOrder } of results) {
+		expect(finishedInOrder, scenario).toEqual(expectedOrder[scenario]);
+	}
 });

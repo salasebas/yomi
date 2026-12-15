@@ -41,16 +41,11 @@ function snapshot(image: PageImage): ComposeRequest {
 	return { imageUrl: image.url, page: status.page, patches: status.encodedPatches };
 }
 
-/** An image to translate, and whether to ignore its cached result. */
 interface Request {
 	readonly image: PageImage;
 	readonly force: boolean;
 }
 
-/**
- * How soon the user reaches an image: on screen first, then below the viewport, then above it, the
- * nearest first. Manga sites scroll down, so the page below is the one read next.
- */
 function readingDistance(element: HTMLImageElement): readonly [band: number, distance: number] {
 	const { top, bottom } = element.getBoundingClientRect();
 	if (bottom <= 0) return [2, -bottom];
@@ -93,13 +88,8 @@ export class Reader {
 	private readonly onImageLoad = (event: Event) => {
 		if (event.target instanceof HTMLImageElement) this.sendNext();
 	};
-	/** Images the user asked to translate that wait for their turn. */
 	private requests: Request[] = [];
-	/**
-	 * The job this reader has in its host. The reader sends one job at a time and picks the next one
-	 * when it ends, so a page that scrolled away never holds up the page on screen.
-	 */
-	private sent?: string;
+	private jobInHost?: string;
 	private running = false;
 	private measuring = false;
 	private pointer?: { x: number; y: number };
@@ -307,9 +297,9 @@ export class Reader {
 		const stale = this.images.filter((image) => image.isStale);
 		if (stale.length > 0) {
 			for (const image of stale) {
-				if (image.status.kind === 'working' && image.status.jobId === this.sent) {
-					this.host.cancel(this.sent);
-					this.sent = undefined;
+				if (image.status.kind === 'working' && image.status.jobId === this.jobInHost) {
+					this.host.cancel(this.jobInHost);
+					this.jobInHost = undefined;
 				}
 				this.resizes.unobserve(image.element);
 			}
@@ -329,7 +319,6 @@ export class Reader {
 		this.sendNext();
 	}
 
-	/** Shows `image` as waiting for a new job, and returns that job's id. */
 	private markWaiting(image: PageImage): string {
 		if (!this.images.includes(image)) {
 			this.images = [...this.images, image];
@@ -341,16 +330,14 @@ export class Reader {
 		return jobId;
 	}
 
-	/** Sends the request nearest the user's view, unless this reader's last job still runs. */
 	private sendNext(): void {
-		if (!this.running || this.sent) return;
+		if (!this.running || this.jobInHost) return;
 		const [next] = [...this.requests, ...this.untranslatedNearView()].sort(byReadingDistance);
 		if (!next) return;
 		this.requests = this.requests.filter((request) => request !== next);
 		void this.send(next);
 	}
 
-	/** On a site that translates as the user scrolls, the untranslated pages near the viewport. */
 	private untranslatedNearView(): Request[] {
 		if (!this.autoTranslate) return [];
 		return [...this.visible].flatMap((element) => {
@@ -362,7 +349,7 @@ export class Reader {
 
 	private async send({ image, force }: Request): Promise<void> {
 		const jobId = this.markWaiting(image);
-		this.sent = jobId;
+		this.jobInHost = jobId;
 		let progress: JobProgress = { kind: 'queued' };
 		let drawing: Drawing | undefined;
 		const showWorking = () => {
@@ -389,8 +376,8 @@ export class Reader {
 			showWorking();
 		};
 		const finish = () => {
-			if (this.sent !== jobId) return;
-			this.sent = undefined;
+			if (this.jobInHost !== jobId) return;
+			this.jobInHost = undefined;
 			this.sendNext();
 		};
 		let url: string;
@@ -404,7 +391,7 @@ export class Reader {
 			finish();
 			return;
 		}
-		if (this.sent !== jobId || !isCurrent()) {
+		if (this.jobInHost !== jobId || !isCurrent()) {
 			finish();
 			return;
 		}
