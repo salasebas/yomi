@@ -47,13 +47,13 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 
 ## Where each part runs
 
-| Context            | Does                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.                |
-| Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model.           |
-| Offscreen document | Steps 0 to 5: fetching, every model, the Translator API the API key translator and drawing downloads. No lifetime limit. |
-| Popup              | The target language, the translator and the switch for the current site.                                                 |
-| Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                               |
+| Context            | Does                                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.      |
+| Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
+| Offscreen document | Fetches images, runs models and translators, and draws downloads. No lifetime limit.                           |
+| Popup              | The target language, the translator and the switch for the current site.                                       |
+| Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
 
 Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and then fetches only the missing ones, six at a time.
 

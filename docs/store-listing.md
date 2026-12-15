@@ -14,7 +14,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 **Description:**
 
-> Yomi translates Japanese manga where you read it. Hover over a page and press Translate, or right-click it and pick Translate image: Yomi finds the speech bubbles, reads the Japanese, removes it and letters the translation over the page. Press Original to see the page as it was, or download it with the translation drawn in, one page or the whole chapter as a ZIP.
+> Yomi translates Japanese manga where you read it. Hover over a page and press Translate, or right-click it and pick Translate image: Yomi finds the speech bubbles, reads the Japanese, removes it and letters the translation over the page. Press Original to see the page as it was, or download it with the translation drawn in, one PNG or a ZIP of all translated images on the page.
 >
 > Yomi reads the page, removes the text and draws the translation in your browser, so images never leave your computer. There is no account and no server.
 >
