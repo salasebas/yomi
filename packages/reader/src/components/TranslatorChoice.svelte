@@ -36,7 +36,7 @@
 	</Alert.Root>
 	<div class="flex flex-wrap justify-end gap-1">
 		{#each choices as kind (kind)}
-			<Button size="sm" variant="secondary" onclick={() => onChoose(kind)}>
+			<Button size="sm" variant="secondary" onclick={(event) => event.isTrusted && onChoose(kind)}>
 				{TRANSLATOR_NAMES[kind]}
 			</Button>
 		{/each}

@@ -92,8 +92,9 @@
 			<Accordion.Trigger>Does it work offline?</Accordion.Trigger>
 			<Accordion.Content>
 				<p>
-					Once its models are downloaded, translating needs no connection. The site still has to
-					load its pages, of course.
+					Once the page and models are downloaded, Chrome’s translator and the local model work
+					offline. Ollama and LM Studio can also run offline on your computer. Gemini, OpenAI and
+					OpenRouter need an internet connection.
 				</p>
 			</Accordion.Content>
 		</Accordion.Item>

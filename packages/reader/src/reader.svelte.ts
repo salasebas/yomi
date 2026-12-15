@@ -88,9 +88,8 @@ export class Reader {
 		return this.host.translators;
 	}
 
-	/** Saves the translator the user picked for `image`, whose translator was missing, and shows its setup. */
-	chooseTranslator(image: PageImage, translator: TranslatorKind): void {
-		image.status = { kind: 'idle' };
+	/** Saves the translator the user picked and shows its setup. */
+	chooseTranslator(translator: TranslatorKind): void {
 		this.host.chooseTranslator(translator);
 	}
 
@@ -105,7 +104,19 @@ export class Reader {
 
 	updateSettings(settings: ReaderSettings): void {
 		const wasAuto = this.autoTranslate;
+		const translatorChanged = this.settings.translator !== settings.translator;
 		this.settings = settings;
+		if (translatorChanged) {
+			for (const image of this.images) {
+				if (
+					image.status.kind === 'failed' &&
+					image.status.error.code === 'chrome-translator-unsupported'
+				) {
+					image.status = { kind: 'idle' };
+				}
+			}
+			this.pumpAutoTranslate();
+		}
 		if (this.autoTranslate && !wasAuto) this.startAutoTranslate();
 		if (!this.autoTranslate && wasAuto) this.stopAutoTranslate();
 	}
@@ -265,7 +276,11 @@ export class Reader {
 						bubblesDrawn = bubblesDrawn.then(() => drawBubble(update.bubble));
 						return;
 					case 'failed':
-						image.status = { kind: 'failed', error: update.error };
+						image.status =
+							update.error.code === 'chrome-translator-unsupported' &&
+							this.settings.translator !== 'chrome'
+								? { kind: 'idle' }
+								: { kind: 'failed', error: update.error };
 						this.pumpAutoTranslate();
 						return;
 					case 'done':

@@ -141,7 +141,7 @@ export class JobRunner {
 	run(job: TranslateJob, report: Report, signal?: AbortSignal): Promise<JobResult> {
 		const turn = this.queue.then(() => {
 			signal?.throwIfAborted();
-			return this.runNow(job, report);
+			return this.runNow(job, report, signal);
 		});
 		this.queue = turn.catch(() => undefined);
 		return turn;
@@ -151,7 +151,11 @@ export class JobRunner {
 	 * Steps 0 to 5 for one image, or, for a cached page, only the text removal under its boxes. Each
 	 * bubble the pipeline finishes early is reported before the result.
 	 */
-	private async runNow(job: TranslateJob, report: Report): Promise<JobResult> {
+	private async runNow(
+		job: TranslateJob,
+		report: Report,
+		signal?: AbortSignal
+	): Promise<JobResult> {
 		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
 		const cached = job.force ? undefined : await getCachedPage(job.imageUrl, job.targetLanguage);
 		if (cached) {
@@ -167,7 +171,7 @@ export class JobRunner {
 				return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: true };
 			});
 		}
-		const translate = await this.prepareTranslator(job, reportProgress);
+		const translate = await this.prepareTranslator(job, reportProgress, signal);
 		return withImage(job.imageUrl, async (image) => {
 			const encode = cachedPatchEncoder();
 			let bubblesSent = Promise.resolve();
@@ -206,7 +210,8 @@ export class JobRunner {
 	/** Checks that the chosen translator can run before any model works on the image. */
 	private async prepareTranslator(
 		job: TranslateJob,
-		report: ReportProgress
+		report: ReportProgress,
+		signal?: AbortSignal
 	): Promise<PageTranslate> {
 		switch (job.translator) {
 			case 'chrome':
@@ -214,7 +219,7 @@ export class JobRunner {
 			case 'local':
 				return this.withSeriesContext(job, await this.prepareLocalTranslator(job, report));
 			case 'api':
-				return this.withSeriesContext(job, await this.prepareApiTranslator());
+				return this.withSeriesContext(job, await this.prepareApiTranslator(signal));
 			default: {
 				const _exhaustive: never = job.translator;
 				return _exhaustive;
@@ -267,7 +272,7 @@ export class JobRunner {
 		return this.localTranslator(model, libraryUrl, report);
 	}
 
-	private async prepareApiTranslator(): Promise<PageTranslator> {
+	private async prepareApiTranslator(signal?: AbortSignal): Promise<PageTranslator> {
 		const readConnection = this.options.apiConnection;
 		if (!readConnection)
 			throw new JobFailure('api-translator-setup', 'Your API key works only in the extension.');
@@ -279,7 +284,7 @@ export class JobRunner {
 				`Enter the ${missing} for ${API_PROVIDER_NAMES[connection.provider]} in Yomi's settings.`
 			);
 		}
-		return new ApiTranslator(connection);
+		return new ApiTranslator(connection, signal);
 	}
 
 	/** Translates each page with the series context, and records the page in it afterwards. */

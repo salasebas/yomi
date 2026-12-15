@@ -80,7 +80,7 @@
 					<Button
 						{size}
 						title={iconOnly ? 'Translate' : undefined}
-						onclick={() => reader.translate(image)}
+						onclick={(event) => event.isTrusted && reader.translate(image)}
 					>
 						<LanguagesIcon />
 						<span class={label}>Translate</span>
@@ -112,7 +112,7 @@
 							variant="secondary"
 							aria-label="Translate again"
 							title="Translate again"
-							onclick={() => reader.translate(image, true)}
+							onclick={(event) => event.isTrusted && reader.translate(image, true)}
 						>
 							<RotateCwIcon />
 						</Button>
@@ -121,7 +121,7 @@
 					<TranslatorChoice
 						translators={reader.translators}
 						reason={image.status.error.message}
-						onChoose={(translator) => reader.chooseTranslator(image, translator)}
+						onChoose={(translator) => reader.chooseTranslator(translator)}
 					/>
 				{:else}
 					<Alert.Root variant="destructive">
@@ -135,7 +135,7 @@
 								{size}
 								variant="secondary"
 								title={iconOnly ? 'Settings' : undefined}
-								onclick={() => reader.openSettings()}
+								onclick={(event) => event.isTrusted && reader.openSettings()}
 							>
 								<SettingsIcon />
 								<span class={label}>Settings</span>
@@ -145,7 +145,7 @@
 							{size}
 							variant="secondary"
 							title={iconOnly ? 'Try again' : undefined}
-							onclick={() => reader.translate(image)}
+							onclick={(event) => event.isTrusted && reader.translate(image)}
 						>
 							<RotateCwIcon />
 							<span class={label}>Try again</span>

@@ -83,9 +83,9 @@ afterEach(() => {
 	globalThis.fetch = realFetch;
 });
 
-async function translate(connection: ApiConnection) {
+async function translate(connection: ApiConnection, signal?: AbortSignal) {
 	const streamed: [number, string][] = [];
-	const answer = await new ApiTranslator(connection).translatePage({
+	const answer = await new ApiTranslator(connection, signal).translatePage({
 		texts: TEXTS,
 		target: 'en',
 		context: CONTEXT,
@@ -167,6 +167,28 @@ describe('ApiTranslator', () => {
 		expect(answer.translations).toEqual(['Hello', 'See you']);
 	});
 
+	test('cancelling a pending translation aborts the provider request', async () => {
+		const started = Promise.withResolvers<void>();
+		globalThis.fetch = Object.assign(
+			async (input: RequestInfo | URL, init?: RequestInit) => {
+				const { signal } = new Request(input, init);
+				started.resolve();
+				return new Promise<Response>((_, reject) => {
+					signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+				});
+			},
+			{ preconnect: realFetch.preconnect }
+		);
+		const controller = new AbortController();
+		const request = translate(
+			{ provider: 'gemini', model: 'test-model', apiKey: KEY },
+			controller.signal
+		);
+		await started.promise;
+		controller.abort();
+		await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+	});
+
 	test('reports a local server that does not answer as a problem the settings fix', async () => {
 		globalThis.fetch = Object.assign(
 			async () => {
@@ -206,7 +228,7 @@ describe('ApiTranslator', () => {
 
 	test('reports a rejected key as a problem the settings fix', async () => {
 		fakeProvider([
-			new Response(JSON.stringify({ error: { message: 'Incorrect API key provided' } }), {
+			new Response(JSON.stringify({ error: { message: `Incorrect API key provided: ${KEY}` } }), {
 				status: 401,
 				headers: { 'content-type': 'application/json' }
 			})
@@ -218,6 +240,7 @@ describe('ApiTranslator', () => {
 
 		expect(error).toBeInstanceOf(ApiTranslatorError);
 		expect(error).toMatchObject({ fixedInSettings: true });
-		expect(String(error)).toContain('Incorrect API key provided');
+		expect(String(error)).toContain('HTTP 401');
+		expect(String(error)).not.toContain(KEY);
 	});
 });

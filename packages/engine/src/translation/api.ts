@@ -66,7 +66,7 @@ function isUnreachable(error: unknown): boolean {
 	);
 }
 
-function translatorError(error: unknown, provider: ApiProvider): unknown {
+function translatorError(error: unknown, provider: ApiProvider): ApiTranslatorError {
 	const failure = RetryError.isInstance(error) ? error.lastError : error;
 	const name = API_PROVIDER_NAMES[provider];
 	if (isUnreachable(failure)) {
@@ -77,9 +77,19 @@ function translatorError(error: unknown, provider: ApiProvider): unknown {
 				)
 			: new ApiTranslatorError(`Could not reach ${name}. Check your connection.`, false);
 	}
-	if (!APICallError.isInstance(failure) || failure.statusCode === undefined) return error;
+	if (
+		failure instanceof DOMException &&
+		(failure.name === 'TimeoutError' || failure.name === 'AbortError')
+	) {
+		return new ApiTranslatorError(`${name} did not finish in time. Try again.`, false);
+	}
+	if (!APICallError.isInstance(failure) || failure.statusCode === undefined) {
+		return new ApiTranslatorError(`${name} could not complete the translation. Try again.`, false);
+	}
 	return new ApiTranslatorError(
-		`${name} answered HTTP ${failure.statusCode}: ${failure.message}`,
+		SETTINGS_STATUSES.has(failure.statusCode)
+			? `${name} rejected the request (HTTP ${failure.statusCode}). Check your translation settings.`
+			: `${name} answered HTTP ${failure.statusCode}. Try again later.`,
 		SETTINGS_STATUSES.has(failure.statusCode)
 	);
 }
@@ -93,7 +103,10 @@ export class ApiTranslator implements PageTranslator {
 	private readonly provider: ApiProvider;
 
 	/** `connection` must be complete: `missingApiSetting` returns `undefined` for it. */
-	constructor(connection: ApiConnection) {
+	constructor(
+		connection: ApiConnection,
+		private readonly signal?: AbortSignal
+	) {
 		this.model = languageModel(connection);
 		this.provider = connection.provider;
 	}
@@ -102,6 +115,8 @@ export class ApiTranslator implements PageTranslator {
 		return answerPage(request, async ({ prompt, stream }) => {
 			const result = streamText({
 				model: this.model,
+				abortSignal: this.signal,
+				timeout: { totalMs: 300_000, chunkMs: 60_000 },
 				instructions: prompt.system,
 				prompt: prompt.user,
 				output: Output.object({ schema: prompt.apiOutput }),
@@ -111,21 +126,22 @@ export class ApiTranslator implements PageTranslator {
 			});
 			let answer = '';
 			let finishReason: string | undefined;
-			try {
-				for await (const part of result.stream) {
-					if (part.type === 'text-delta') {
-						answer += part.text;
-						stream.write(part.text);
-					} else if (part.type === 'finish') {
-						finishReason = part.finishReason;
-					} else if (part.type === 'error') {
-						throw part.error;
-					}
+			for await (const part of result.stream) {
+				if (part.type === 'text-delta') {
+					answer += part.text;
+					stream.write(part.text);
+				} else if (part.type === 'finish') {
+					finishReason = part.finishReason;
+				} else if (part.type === 'abort') {
+					throw new DOMException('Translation interrupted', 'AbortError');
+				} else if (part.type === 'error') {
+					throw part.error;
 				}
-			} catch (error) {
-				throw translatorError(error, this.provider);
 			}
 			return { answer, finishReason };
+		}).catch((error: unknown) => {
+			this.signal?.throwIfAborted();
+			throw translatorError(error, this.provider);
 		});
 	}
 }

@@ -212,11 +212,15 @@ test.describe("in a browser without Chrome's translator", () => {
 		await page.goto(playground);
 		await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
 		const reader = page.locator('yomi-reader');
-		await page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
+		const first = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+		await first.hover();
 		await reader.getByRole('button', { name: 'Translate', exact: true }).click();
 		await expect(reader.getByText('Choose a translator')).toBeVisible();
 
-		await reader.getByRole('button', { name: 'Your API key' }).click();
+		await page.getByRole('img', { name: 'Tojime no Siora, p. 7', exact: true }).hover();
+		await reader.getByRole('button', { name: 'Translate', exact: true }).click();
+		await expect(reader.getByRole('button', { name: 'Your API key' })).toHaveCount(2);
+		await reader.getByRole('button', { name: 'Your API key' }).last().click();
 		await expect
 			.poll(() => context.pages().some((open) => open.url() === `${extensionOrigin}/options.html`))
 			.toBe(true);
@@ -226,12 +230,41 @@ test.describe("in a browser without Chrome's translator", () => {
 		if (!options) throw new Error('Settings did not open');
 		await options.getByLabel('API key').fill('test-key');
 		await options.getByLabel('Model').fill('test-model');
+		await first.hover();
+		await expect(reader.getByRole('button', { name: 'Translate', exact: true })).toBeVisible();
 		await expect(reader.getByText('Choose a translator')).toHaveCount(0);
 
-		const stored = await options.evaluate(() => chrome.storage.local.get(null));
-		expect(stored).toMatchObject({
-			settings: { translator: 'api' },
-			apiConnection: { provider: 'gemini', apiKey: 'test-key', model: 'test-model' }
-		});
+		await expect
+			.poll(() => options.evaluate(() => chrome.storage.local.get(null)))
+			.toMatchObject({
+				settings: { translator: 'api' },
+				apiConnection: { provider: 'gemini', apiKey: 'test-key', model: 'test-model' }
+			});
 	});
+});
+
+test('editing a model in another settings page preserves a cleared key', async ({
+	context,
+	extensionOrigin
+}) => {
+	const options = await context.newPage();
+	await options.goto(`${extensionOrigin}/options.html`);
+	await options.evaluate(() =>
+		chrome.storage.local.set({
+			settings: { translator: 'api' },
+			apiConnection: { provider: 'openai', model: 'initial', apiKey: 'test-key' }
+		})
+	);
+	const popup = await context.newPage();
+	await popup.goto(`${extensionOrigin}/popup.html`);
+	await expect(popup.getByLabel('API key', { exact: true })).toHaveValue('test-key');
+	await options.getByLabel('API key', { exact: true }).fill('');
+	await expect(popup.getByLabel('API key', { exact: true })).toHaveValue('');
+	await popup.getByLabel('Model', { exact: true }).fill('updated');
+	await expect(options.getByLabel('Model', { exact: true })).toHaveValue('updated');
+	await expect
+		.poll(() => options.evaluate(() => chrome.storage.local.get('apiConnection')))
+		.toEqual({
+			apiConnection: { provider: 'openai', model: 'updated', apiKey: '' }
+		});
 });

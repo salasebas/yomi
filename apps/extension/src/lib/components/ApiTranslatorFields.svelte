@@ -8,7 +8,8 @@
 	} from '@yomi/engine';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import { Input } from '@yomi/svelte-ui/components/input';
-	import { loadApiConnection, saveApiConnection } from '../api-connection';
+	import { onMount } from 'svelte';
+	import { watchApiConnection, updateApiConnection } from '../api-connection';
 	import PlatformSelect from './PlatformSelect.svelte';
 
 	const MODEL_EXAMPLES: Record<ApiProvider, string> = {
@@ -19,19 +20,42 @@
 		lmstudio: 'qwen/qwen3-8b'
 	};
 
-	let connection = $state<ApiConnection>();
+	type Edit = (stored: ApiConnection) => ApiConnection;
+	let stored = $state.raw<ApiConnection>();
+	let pending = $state.raw<Edit[]>([]);
+	let connection = $derived(stored && pending.reduce((value, edit) => edit(value), stored));
 	let saveError = $state(false);
-	void loadApiConnection().then((stored) => (connection = stored));
+	onMount(() => watchApiConnection((value) => (stored = value)));
 
-	function save(next: ApiConnection): void {
-		connection = next;
+	async function save(edit: Edit): Promise<void> {
+		pending = [...pending, edit];
 		saveError = false;
-		saveApiConnection(next).catch(() => (saveError = true));
+		try {
+			stored = await updateApiConnection(edit);
+		} catch {
+			saveError = true;
+		} finally {
+			pending = pending.filter((queued) => queued !== edit);
+		}
+	}
+
+	function setField(
+		provider: ApiProvider,
+		field: 'model' | 'apiKey' | 'baseUrl',
+		value: string
+	): void {
+		void save((current) =>
+			current.provider === provider && field in current ? { ...current, [field]: value } : current
+		);
 	}
 
 	function setProvider(value: string): void {
 		const provider = API_PROVIDERS.find((candidate) => candidate === value);
-		if (provider && provider !== connection?.provider) save(newApiConnection(provider));
+		if (provider && provider !== connection?.provider) {
+			void save((current) =>
+				current.provider === provider ? current : newApiConnection(provider)
+			);
+		}
 	}
 
 	const providerOptions = API_PROVIDERS.map((provider) => ({
@@ -65,7 +89,7 @@
 				autocomplete="off"
 				spellcheck={false}
 				value={current.apiKey}
-				oninput={(event) => save({ ...current, apiKey: event.currentTarget.value })}
+				oninput={(event) => setField(current.provider, 'apiKey', event.currentTarget.value)}
 			/>
 			<Field.Description>Stays on this device and goes only to {name}.</Field.Description>
 		</Field.Field>
@@ -79,7 +103,7 @@
 				autocomplete="off"
 				spellcheck={false}
 				value={current.baseUrl}
-				oninput={(event) => save({ ...current, baseUrl: event.currentTarget.value })}
+				oninput={(event) => setField(current.provider, 'baseUrl', event.currentTarget.value)}
 			/>
 			{#if current.provider === 'ollama'}
 				<Field.Description>
@@ -97,7 +121,8 @@
 			spellcheck={false}
 			placeholder={`${MODEL_EXAMPLES[connection.provider]}…`}
 			value={connection.model}
-			oninput={(event) => connection && save({ ...connection, model: event.currentTarget.value })}
+			oninput={(event) =>
+				connection && setField(connection.provider, 'model', event.currentTarget.value)}
 		/>
 		{#if saveError}
 			<Field.Error>Could not save. Try again.</Field.Error>
