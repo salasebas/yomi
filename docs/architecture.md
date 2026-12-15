@@ -17,7 +17,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress. Right-clicking any image offers the same actions: **Translate image**, then **Translate again** and **Show original** once it is translated.
 4. The translation appears in a layer over the image. With the local model, each bubble appears as soon as the model has translated it, while the model writes the rest of the page. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. **Download translation**, next to **Original**, saves the translated image as a PNG at the image's full resolution. Right-clicking a translated image offers it as **Download translated image**, and also **Download all translated images**: one ZIP with every translated image of the page, numbered in reading order. The image that was right-clicked shows the ZIP's progress, and which page failed if one could not be drawn. See [Downloads draw the overlay again](#downloads-draw-the-overlay-again).
-6. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
+6. The popup's **Translate this site as I scroll** switch translates each image of that site as it nears the viewport. The page on screen goes first, then the page below it.
 7. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
 8. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, and lists the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
 
@@ -67,7 +67,7 @@ A download needs the image's pixels, which the content script cannot read for th
 
 A ZIP holds the translated images of the page ordered as they appear in the document, the order a reader scrolls through them. Its entries are stored without compression, because PNG is already compressed, and each name starts with its place, padded so that any file list sorts them in reading order. The content script saves both files through a link with the `download` attribute, so the extension needs no `downloads` permission.
 
-The content script and the offscreen document get their code from `packages/reader`. Its `Reader` finds the manga images, shows the buttons and draws the overlay, and hands each job to a `ReaderHost`. In the extension, the host is the port to the offscreen document, where `JobRunner` runs steps 0 to 5. `JobRunner` runs one job at a time, and a page or document holds a single runner: ONNX Runtime has one WASM instance per page, and two runners would run models on it at the same time.
+The content script and the offscreen document get their code from `packages/reader`. Its `Reader` finds the manga images, shows the buttons and draws the overlay, and hands each job to a `ReaderHost`. In the extension, the host is the port to the offscreen document, where `JobRunner` runs steps 0 to 5. `JobRunner` runs one job at a time, and a page or document holds a single runner: ONNX Runtime has one WASM instance per page, and two runners would run models on it at the same time. The reader chooses the next page when the current job ends. See [Page scheduling](#page-scheduling).
 
 ### The playground runs the reader without the extension
 
@@ -560,12 +560,36 @@ Yomi now starts every model a page needs when the job starts, and downloads up t
 - **AOT-GAN stays on demand.** The text mask needed an inpainting model on 17 of the 46 Japanese playground pages, so downloading it at the start would add 23 MB to most first translations. MI-GAN, which AOT-GAN replaced, was 28 MB.
 - **Memory.** A file stays in memory until it is verified and stored. With every file a page needs at once, that is up to the whole 163 MB with WebGPU and 193 MB without, where one file at a time held at most 66 and 87 MB. A model fetches at most six files at once, so the local model's 77 files hold at most 354 MB, where one at a time held 194 MB.
 
+#### Page scheduling
+
+When a reader jumped from page 1 to page 5, the old queue translated pages 2 and 4 first. Page 2 already had a place in the queue. Page 4 was above the screen but still inside the observer's margin, and came first in document order.
+
+Each `Reader` now sends one job at a time. When it finishes, the reader checks which images are on screen, including clipping by scroll containers. It picks the topmost visible page, then the nearest page below, then the nearest above. A manual request stays queued with the URL of the chapter where the user clicked. Automatic translation only considers images in the observer's 50% vertical margin. Scrolling away does not interrupt a running job.
+
+`JobRunner` still serializes work across readers sharing one document. ONNX runs cannot interleave. Qwen requests and series context writes follow the order in which pages run.
+
+The [benchmark](../apps/web/tests/README.md#measure-page-scheduling) uses six pages of Tojime no Siora. With automatic translation on, the reader jumps to page 5 while page 1 runs. For the manual case, the reader requests pages 1 and 2, jumps to page 5 and requests it. The timer stops when the complete translation canvas aligns with page 5. The last column measures how much longer page 6 takes after page 5 in the scroll case.
+
+| Translator      | Queue         | Scroll to page 5 | Click page 5 | Page 5 to 6 |
+| --------------- | ------------- | ---------------: | -----------: | ----------: |
+| Chrome stand-in | Original      |           4.94 s |       3.70 s |      1.11 s |
+| Chrome stand-in | Visible first |           2.48 s |       2.50 s |      1.11 s |
+| Qwen3 4B        | Original      |          38.53 s |      30.39 s |      8.55 s |
+| Qwen3 4B        | Visible first |          19.58 s |      20.10 s |      8.34 s |
+
+Both translators finished pages 1, 2, 4, 5, 6 before the change and 1, 5, 6, 4 after it on scroll. Page 2 left the margin before its turn. Clicks changed from 1, 2, 5 to 1, 5, 2.
+
+The comparison used the reader from `b245fd6` and the updated reader in headless Chromium 159 on an Apple M5 Pro with WebGPU and single-threaded WASM. Chrome for Testing cannot download language packs. Its stand-in waits 148 ms for a session and 8 ms per bubble, based on the Chrome translation benchmark. The table reports medians of three rounds for the stand-in. Qwen ran once per version with fresh series context for each scenario. Treat its timings as individual observations.
+
+An earlier extension build with four WASM threads confirmed the same page order with the stand-in. The median wait on scroll fell from 3.13 to 1.38 s, and on click from 2.41 to 1.58 s. Each version ran six rounds per case. Five scroll samples already showed page 5 as complete before the jump, so the comparison excludes four original and one updated sample.
+
+We left speculative OCR out of this change. In the updated Qwen run, the time from job start to translation was 0.99 to 1.46 s per page. That bounds how much work could move into the previous translation. With the Chrome stand-in, text removal already uses ONNX during the short translation step. Reading ahead would also risk spending that work on a page the reader skips. Issue #51 still needs a separate experiment to measure the effect on latency and peak WASM and GPU memory before enabling overlap.
+
 #### What to optimize
 
 - **Text removal.** The strip's segmentation and its remaining AOT-GAN runs take most of `yomi:clean`. Without WebGPU, the segmentation takes most of the 51.6 s: the 28 pages with text that needed no inpainting took 21.0 s, a median of 0.72 s each. [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
 - **manga-ocr.** Without WebGPU, the int8 encoder on WASM takes most of the 122 s that 46 pages need. With WebGPU, the encoder output reaches `cross_kv` through CPU memory, and keeping it on the GPU would save a copy per batch. [ONNX Runtime Web I/O binding](https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html#keep-tensor-data-on-gpu-io-binding)
 - **Qwen3 4B.** Measure each change with the [local translation benchmark](../apps/web/tests/README.md#measure-the-local-model), and check that names stay consistent and every translation maps to its source bubble. WebLLM 0.2.89 keeps its KV cache only when a request extends the previous conversation exactly. [WebLLM request preparation](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1630-L1657) · [WebLLM completion metrics](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L1112-L1160)
-- **Page scheduling.** Measure click-to-overlay and time until the next page is ready. The reader already queues up to two images against a 50% vertical margin, and jobs wait in submission order. Give the visible job priority before trying a single slot that reads the next page during translation. Keep Qwen requests and series context writes in order. Compare the visible page's latency and peak WASM and GPU memory before keeping any overlap. [Chrome offscreen documents](https://developer.chrome.com/docs/extensions/reference/api/offscreen) · [ONNX Runtime Web performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html)
 - **Image work and rendering.** Trace image fetch and decode, mask creation, PNG encoding and decoding, and the font load and canvas draw in the reader. Moving image work to a worker also adds transfer overhead. Keep the time to the first bubble, which both benchmarks report, separate from the time to the full overlay. [Chrome Performance panel](https://developer.chrome.com/docs/devtools/performance/reference) · [Transferable objects](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects)
 
 Run one experiment at a time. Compare repeated runs on the same hardware and check output against the fixtures. For changes that increase concurrency, record peak ONNX and xgrammar WASM heap sizes and GPU memory in the extension. The JavaScript heap does not capture those allocations. The xgrammar limit described above is 2 GB. Compare GPU use against the unchanged run and check for device loss on lower-memory hardware.

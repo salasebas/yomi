@@ -11,7 +11,8 @@
 		"check": "astro check",
 		"test:ocr-quality": "playwright test ocr-quality",
 		"test:download": "playwright test tests/download.spec.ts",
-		"bench:local-translation": "playwright test local-translation"
+		"bench:local-translation": "playwright test local-translation",
+		"bench:page-scheduling": "playwright test page-scheduling"
 	},
 	"dependencies": {
 		"@astrojs/svelte": "^9.1.6",

@@ -34,6 +34,23 @@ Compare `ocrSha256` and `patchSha256` between runs to check the ordered OCR regi
 
 The benchmark runs the shared pipeline in a window on the Astro dev server. WASM runs on one thread there. Use the extension's offscreen document to confirm the results before keeping a change that depends on WASM threading, job scheduling, or worker transfers.
 
+## Measure page scheduling
+
+Run this benchmark after any change to how the reader queues jobs or how `JobRunner` runs them. It stacks six pages of one chapter in the playground reader, translates a warm-up page, and then measures how long the page on screen waits in two cases. In the scroll case, the site translates as the user scrolls, and the user jumps from page 1 to page 5 while page 1 translates. In the click case, the user clicks **Translate** on pages 1 and 2, jumps to page 5 and clicks it. The test fails unless every round finishes the pages in the order the reader should pick them: 1, 5, 6, 4 in the scroll case, so the page below goes before the page above, and 1, 5, 2 in the click case.
+
+From `apps/web`, run the Playwright test.
+
+```sh
+bunx playwright install chromium
+bun run bench:page-scheduling
+```
+
+Playwright starts Astro or uses the server on port 4321. If Astro starts in the background and Playwright exits early, run `bunx astro dev status` and set `PORT` to the running server’s port before retrying. By default, a stand-in for Chrome's translator takes the time Chrome's translator took in the translation benchmark, because Chrome for Testing cannot download a language pack. Set `TRANSLATOR=local` to measure with Qwen3 4B. That run needs WebGPU, and the first one downloads the model, about 2.3 GB, into a profile under `node_modules/.cache/page-scheduling-profile`. Set `ROUNDS` to change the number of rounds, three by default.
+
+The test saves its report as `page-scheduling-chrome.json` or `page-scheduling-local.json` under `node_modules/.cache/playwright-results`. Each Qwen scenario starts with empty series context in the benchmark profile. For each round, `visibleMs` measures the time from the jump or click until the complete translation canvas lines up with page 5, and `finishedInOrder` lists the pages in the order they finished. In the scroll case, `nextAfterVisibleMs` is the time from then until page 6 finishes. Each page also gives when its job was requested, started, reached translation and finished.
+
+The page runs the reader with the playground's worker, which is not cross-origin isolated, so WASM runs on one thread. Confirm a change in the extension's offscreen document before you keep it.
+
 ## Measure the local model
 
 Run this benchmark after any change to the local model's prompt, answer format, or series context. It translates the reference Japanese text of nine OpenMantra pages with Qwen3 4B, three pages for each of three series in reading order, so OCR does not change the input. The run needs WebGPU, so it runs only on a machine with a GPU, not in CI.

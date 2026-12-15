@@ -9,11 +9,12 @@ import {
 	type TranslatorKind
 } from '@yomi/reader/job';
 import type { Browser } from 'wxt/browser';
+import { z } from 'zod';
 import {
 	ensureOffscreen,
 	openSettings,
 	PAGE_PORT,
-	type PageRequest,
+	PageRequest,
 	type PageResponse
 } from '@/lib/messages';
 import { saveSettings } from '@/lib/settings';
@@ -37,19 +38,24 @@ export class OffscreenConnection implements ReaderHost {
 	private readonly compositions = new Map<string, Composition>();
 
 	translate(jobId: string, job: TranslateJob, listener: Listener): void {
+		const request = PageRequest.safeParse({ kind: 'translate', jobId, job });
+		if (!request.success) {
+			listener({
+				kind: 'failed',
+				error: { code: 'failed', message: z.prettifyError(request.error) }
+			});
+			return;
+		}
 		this.listeners.set(jobId, listener);
-		this.connect().then(
-			(port) => {
-				if (this.listeners.has(jobId)) {
-					port.postMessage({ kind: 'translate', jobId, job } satisfies PageRequest);
-				}
-			},
-			(error: unknown) => {
+		this.connect()
+			.then((port) => {
+				if (this.listeners.has(jobId)) port.postMessage(request.data);
+			})
+			.catch((error: unknown) => {
 				if (this.listeners.delete(jobId)) {
 					listener({ kind: 'failed', error: { code: 'failed', message: String(error) } });
 				}
-			}
-		);
+			});
 	}
 
 	async compose(request: ComposeRequest): Promise<Blob> {
