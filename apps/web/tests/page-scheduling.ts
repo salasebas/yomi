@@ -7,7 +7,6 @@ import {
 	pipelineModels
 } from '@yomi/engine';
 import type { ReaderSettings } from '@yomi/reader';
-import { isTranslatorKind } from '@yomi/reader/job';
 import { startInPageReader } from '../src/playground/in-page';
 
 /** Six pages of one chapter, stacked like a vertical reader. */
@@ -37,8 +36,10 @@ const output = requireValue(document.querySelector('pre'), 'output');
 const main = requireValue(document.querySelector('main'), 'main');
 const query = new URLSearchParams(location.search);
 const translator = query.get('translator') ?? 'chrome';
-if (!isTranslatorKind(translator)) throw new Error(`Unknown translator ${translator}`);
+if (translator !== 'chrome' && translator !== 'local')
+	throw new Error(`Unknown translator ${translator}`);
 const rounds = Number(query.get('rounds') ?? '3');
+if (!Number.isSafeInteger(rounds) || rounds < 1) throw new Error('Expected a positive round count');
 const localModel = requireValue(
 	LOCAL_MODELS.find(({ name }) => name === 'Qwen3 4B'),
 	'Qwen3 4B'
@@ -51,9 +52,14 @@ const settings: ReaderSettings = {
 	translator,
 	localModel: localModel.id,
 	autoTranslate: false,
+	bubblesOnly: false,
 	hoverButtons: false
 };
-const session = startInPageReader(settings, () => {});
+const session = startInPageReader(
+	settings,
+	() => {},
+	() => {}
+);
 const reader = session.reader;
 
 function rounded(value: number): number {

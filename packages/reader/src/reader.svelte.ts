@@ -1,7 +1,12 @@
 import type { PageRegion } from '@yomi/engine';
 import { decodePatches } from './drawing';
 import type { ReaderHost, ReaderSettings } from './host';
-import { isFinal, type ComposeRequest, type EncodedBubble, type JobProgress, type TranslatorKind } from './job';
+import {
+	type ComposeRequest,
+	type EncodedBubble,
+	type JobProgress,
+	type TranslatorKind
+} from './job';
 import {
 	archiveEntryName,
 	archiveName,
@@ -314,6 +319,7 @@ export class Reader {
 	/** Translates `image` once this reader's running job ends, before images farther from view. */
 	translate(image: PageImage, force = false): void {
 		if (!this.running) return;
+		if (image.status.kind === 'working') return;
 		this.markWaiting(image);
 		this.requests.push({ image, force });
 		this.sendNext();
@@ -332,6 +338,7 @@ export class Reader {
 
 	private sendNext(): void {
 		if (!this.running || this.jobInHost) return;
+		this.requests = this.requests.filter(({ image }) => !image.isStale);
 		const [next] = [...this.requests, ...this.untranslatedNearView()].sort(byReadingDistance);
 		if (!next) return;
 		this.requests = this.requests.filter((request) => request !== next);
@@ -348,7 +355,7 @@ export class Reader {
 	}
 
 	private async send({ image, force }: Request): Promise<void> {
-		const jobId = this.markWaiting(image);
+		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image);
 		this.jobInHost = jobId;
 		let progress: JobProgress = { kind: 'queued' };
 		let drawing: Drawing | undefined;
@@ -407,7 +414,6 @@ export class Reader {
 				force
 			},
 			(update) => {
-				if (isFinal(update)) finish();
 				if (!isCurrent()) return;
 				switch (update.kind) {
 					case 'progress':
@@ -423,9 +429,10 @@ export class Reader {
 							this.settings.translator !== 'chrome'
 								? { kind: 'idle' }
 								: { kind: 'failed', error: update.error };
-						this.sendNext();
+						finish();
 						return;
 					case 'done':
+						finish();
 						void decodePatches(update.result.patches).then((patches) => {
 							if (isCurrent()) {
 								image.status = {
