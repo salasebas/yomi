@@ -2,11 +2,9 @@ import { boxHeight, boxWidth, type Box } from '../geometry';
 import { readPixels, type PixelSource, type RgbaImage } from '../image';
 import { textStrokes } from '../inpainting/mask';
 
-/** When telling the direction, a row or column with less ink than this share of the fullest one counts as blank. */
+const ELONGATED_RATIO = 1.5;
 const FAINT_SHARE = 0.1;
-/** A gap narrower than this share of the thickest line splits a letter, not two lines. */
 const LETTER_GAP_SHARE = 0.15;
-/** A line thinner than this share of the thickest one is furigana, half as wide as the text, or noise. */
 const THIN_LINE_SHARE = 0.6;
 
 /** The lines of the text in one text box. */
@@ -21,7 +19,6 @@ interface Run {
 	readonly end: number;
 }
 
-/** The runs of entries of `profile` that hold more ink than `floor`. */
 function inkedRuns(profile: Uint32Array, floor: number): Run[] {
 	const runs: Run[] = [];
 	let start: number | undefined;
@@ -38,7 +35,6 @@ function inkedRuns(profile: Uint32Array, floor: number): Run[] {
 
 const thickness = (run: Run) => run.end - run.start;
 
-/** Joins the runs a narrow gap splits, then drops the runs too thin to be a line of the text. */
 function lineRuns(runs: readonly Run[]): Run[] {
 	const thickest = Math.max(0, ...runs.map(thickness));
 	const joined: Run[] = [];
@@ -54,13 +50,7 @@ function lineRuns(runs: readonly Run[]): Run[] {
 	return joined.filter((run) => thickness(run) >= thickestLine * THIN_LINE_SHARE);
 }
 
-/**
- * Finds the lines of the text in one text box, whose pixels are `pixels`. A line leaves a blank
- * gap between nearly every two of its letters, while a block leaves one between each two of its
- * lines, and the lines of a bubble hold more letters than the bubble holds lines. So the text runs
- * along the axis with more blank gaps, and along the longer side of its box when both have as
- * many. Vertical lines read from right to left, horizontal ones from top to bottom.
- */
+/** Orders columns right to left and rows top to bottom. In nearly square boxes the axis with more gaps between letters wins. */
 export function findTextLines(pixels: RgbaImage): TextLines {
 	const { width, height } = pixels;
 	const strokes = textStrokes(pixels, { x1: 0, y1: 0, x2: width, y2: height }, 0).data;
@@ -75,7 +65,8 @@ export function findTextLines(pixels: RgbaImage): TextLines {
 	});
 	const columnRuns = inkedRuns(columns, Math.max(...columns) * FAINT_SHARE).length;
 	const rowRuns = inkedRuns(rows, Math.max(...rows) * FAINT_SHARE).length;
-	const vertical = rowRuns === columnRuns ? height >= width : rowRuns > columnRuns;
+	const elongated = Math.max(width, height) >= ELONGATED_RATIO * Math.min(width, height);
+	const vertical = elongated || rowRuns === columnRuns ? height >= width : rowRuns > columnRuns;
 
 	const isInk = vertical
 		? (across: number, along: number) => strokes[along * width + across] === 1
@@ -112,16 +103,17 @@ export function splitAcrossLines(text: string, lengths: readonly number[]): stri
 	const total = lengths.reduce((sum, length) => sum + length, 0);
 	if (lengths.length === 0 || total === 0) return [text];
 	const minimum = letters.length >= lengths.length ? 1 : 0;
-	const spare = letters.length - minimum * lengths.length;
-	const exact = lengths.map((length) => (spare * length) / total);
-	const counts = exact.map((share) => minimum + Math.floor(share));
-	const left = letters.length - counts.reduce((sum, count) => sum + count, 0);
-	const byRemainder = exact
-		.map((share, index) => ({ index, remainder: share - Math.floor(share) }))
-		.sort((a, b) => b.remainder - a.remainder);
-	for (const { index } of byRemainder.slice(0, left)) counts[index] = (counts[index] ?? 0) + 1;
-	let next = 0;
-	return counts.map((count) => letters.slice(next, (next += count)).join(''));
+	let used = 0;
+	let start = 0;
+	return lengths.map((length, index) => {
+		used += length;
+		const boundary = Math.round((used / total) * letters.length);
+		const reserved = (lengths.length - index - 1) * minimum;
+		const end = Math.min(letters.length - reserved, Math.max(start + minimum, boundary));
+		const line = letters.slice(start, end).join('');
+		start = end;
+		return line;
+	});
 }
 
 export interface ReadLine {

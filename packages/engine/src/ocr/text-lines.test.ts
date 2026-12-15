@@ -8,11 +8,8 @@ const LETTER_GAP = 2;
 const LINE_GAP = 10;
 const MARGIN = 4;
 
-/**
- * A text box with hollow square letters, black on white, set like typeset text: `lines` holds
- * the number of letters of each line.
- */
-function textBox(lines: readonly number[], vertical: boolean, glyph = GLYPH): RgbaImage {
+function textBox(lines: readonly number[], vertical: boolean, stagger = 0): RgbaImage {
+	const glyph = GLYPH;
 	const longest = Math.max(...lines);
 	const across = MARGIN * 2 + lines.length * glyph + (lines.length - 1) * LINE_GAP;
 	const along = MARGIN * 2 + longest * glyph + (longest - 1) * LETTER_GAP;
@@ -24,7 +21,7 @@ function textBox(lines: readonly number[], vertical: boolean, glyph = GLYPH): Rg
 			? width - MARGIN - (line + 1) * glyph - line * LINE_GAP
 			: MARGIN + line * (glyph + LINE_GAP);
 		for (let letter = 0; letter < letters; letter++) {
-			const letterStart = MARGIN + letter * (glyph + LETTER_GAP);
+			const letterStart = MARGIN + letter * (glyph + LETTER_GAP) + line * stagger;
 			const left = vertical ? lineStart : letterStart;
 			const top = vertical ? letterStart : lineStart;
 			for (let y = 0; y < glyph; y++) {
@@ -55,6 +52,12 @@ describe('findTextLines', () => {
 		const { vertical, lines } = findTextLines(pixels);
 		expect(vertical).toBe(false);
 		expect(lines.map((line) => line.y1)).toEqual([0, 1, 2, 3, 4].map((line) => MARGIN + line * 30));
+	});
+
+	test('keeps two staggered rows horizontal when their letter gaps do not line up', () => {
+		const { vertical, lines } = findTextLines(textBox([5, 5], false, 3));
+		expect(vertical).toBe(false);
+		expect(lines).toHaveLength(2);
 	});
 
 	test('measures each line from its first letter to its last', () => {
@@ -96,6 +99,7 @@ describe('findTextLines', () => {
 
 describe('splitAcrossLines', () => {
 	test('gives each line as many letters as its length holds', () => {
+		expect(splitAcrossLines('あいうえおかきくけこ', [1, 9])).toEqual(['あ', 'いうえおかきくけこ']);
 		expect(splitAcrossLines('マフィア舐めんのも大概にしやがれ', [4, 5, 7])).toEqual([
 			'マフィア',
 			'舐めんのも',
