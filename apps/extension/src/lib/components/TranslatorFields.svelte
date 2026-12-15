@@ -19,6 +19,7 @@
 	const localModel = $derived(findLocalModel(current.localModel));
 
 	let webGpu = $state<boolean | undefined>();
+	let nanoDownloading = $state(false);
 	let languagePackDownloading = $state(false);
 	void detectExecutionProvider().then((provider) => (webGpu = provider === 'webgpu'));
 
@@ -50,7 +51,7 @@
 	<PlatformSelect
 		id="yomi-target-language"
 		options={languageOptions}
-		disabled={languagePackDownloading}
+		disabled={languagePackDownloading || nanoDownloading}
 		bind:value={() => current.targetLanguage, setTarget}
 	/>
 </Field.Field>
@@ -60,10 +61,16 @@
 	<PlatformSelect
 		id="yomi-translator"
 		options={translatorOptions}
+		disabled={languagePackDownloading || nanoDownloading}
 		bind:value={() => current.translator, setTranslator}
 	/>
 	{#if current.translator === 'chrome'}
 		<Field.Description>Built into Chrome. Translates each bubble on its own.</Field.Description>
+	{:else if current.translator === 'nano'}
+		<Field.Description
+			>Reads this page’s text with up to two earlier pages. Install Chrome’s language pack as a
+			backup.</Field.Description
+		>
 	{:else if current.translator === 'local'}
 		<Field.Description
 			>Runs on your GPU and reads the whole page, so names and tone stay consistent.</Field.Description
@@ -81,8 +88,19 @@
 	{/if}
 </Field.Field>
 
-{#if current.translator === 'chrome'}
-	<ChromeLanguagePack target={current.targetLanguage} bind:downloading={languagePackDownloading} />
+{#if current.translator === 'nano'}
+	<ChromeLanguagePack
+		kind="nano"
+		target={current.targetLanguage}
+		bind:downloading={nanoDownloading}
+	/>
+{/if}
+{#if current.translator === 'chrome' || current.translator === 'nano'}
+	<ChromeLanguagePack
+		kind={current.translator === 'nano' ? 'fallback' : 'language'}
+		target={current.targetLanguage}
+		bind:downloading={languagePackDownloading}
+	/>
 {:else if current.translator === 'api'}
 	<ApiTranslatorFields />
 {:else if localModel}

@@ -1,6 +1,6 @@
 # Yomi — Manga Translator
 
-A Chrome extension that translates Japanese manga in place on any website. Detection, OCR, text removal and rendering run on your device; images never leave it. Translation uses Chrome's built-in translator or a local model you download, which also run on your device, or a provider you choose with your own API key, which receives only the bubbles' text.
+A Chrome extension that translates Japanese manga in place on any website. Detection, OCR, text removal and rendering run on your device; images never leave it. Chrome's translator, Gemini Nano and Qwen3 run locally. With your own API key, only dialogue and series context go to the provider you choose.
 
 Status: version 1 in development. See [docs/architecture.md](docs/architecture.md) for how it works and [apps/extension/README.md](apps/extension/README.md) to build and try it.
 

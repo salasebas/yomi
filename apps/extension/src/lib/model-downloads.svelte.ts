@@ -32,8 +32,17 @@ export class OffscreenDownloads implements ModelDownloads {
 	async download(modelId: string, from: DownloadProgress): Promise<void> {
 		this.#errors.delete(modelId);
 		this.#progress.set(modelId, from);
+		await this.#send({ kind: 'download', modelId });
+	}
+
+	stop(modelId: string): void {
+		void this.#send({ kind: 'stop', modelId });
+	}
+
+	async #send(request: ModelsRequest): Promise<void> {
+		const { modelId } = request;
 		try {
-			(await this.#connected()).postMessage({ kind: 'download', modelId } satisfies ModelsRequest);
+			(await this.#connected()).postMessage(request);
 		} catch (cause) {
 			this.#progress.delete(modelId);
 			this.#errors.set(modelId, cause instanceof Error ? cause.message : String(cause));
@@ -72,8 +81,10 @@ export class OffscreenDownloads implements ModelDownloads {
 					this.#progress.set(modelId, progress);
 				return;
 			case 'progress':
+				this.#errors.delete(message.modelId);
 				this.#progress.set(message.modelId, message.progress);
 				return;
+			case 'stopped':
 			case 'done':
 				this.#progress.delete(message.modelId);
 				return;

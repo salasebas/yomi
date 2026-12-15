@@ -13,8 +13,8 @@
 			<Accordion.Content>
 				<p>
 					No. Finding the text, reading it, removing it and lettering the translation all happen in
-					your browser. Chrome’s translator and the local model run on your device too; with your
-					own API key, only the bubbles’ text goes to the provider you chose. Yomi has no server, no
+					your browser. Chrome’s translator, Gemini Nano and Qwen3 run on your device. With your own
+					API key, only the dialogue and series context go to your provider. Yomi has no server, no
 					account and no analytics. The <a href={LINKS.privacy}>privacy statement</a> lists everything
 					it downloads.
 				</p>
@@ -67,9 +67,10 @@
 			<Accordion.Trigger>What does my computer need?</Accordion.Trigger>
 			<Accordion.Content>
 				<p>
-					A Chromium browser on a desktop or laptop. Chrome’s translator needs desktop Chrome. The
-					local model needs WebGPU and about 3.4 GB of graphics memory; Yomi does not offer it
-					without WebGPU. Phones are not supported, because mobile Chrome has no extensions.
+					A Chromium browser on a desktop or laptop. Chrome’s translator needs desktop Chrome.
+					Chrome checks whether your device can run Gemini Nano. Qwen3 needs WebGPU and about 3.4 GB
+					of graphics memory; Yomi does not offer it without WebGPU. Phones are not supported,
+					because mobile Chrome has no extensions.
 				</p>
 			</Accordion.Content>
 		</Accordion.Item>
@@ -84,7 +85,10 @@
 					if you choose it. The lettering font is Comic Neue (OFL), and Yomi itself is
 					<a href={LINKS.license}>GPL-3.0</a>.
 				</p>
-				<p>You can delete any model from Yomi’s settings, and it downloads again when needed.</p>
+				<p>
+					Yomi’s settings let you delete the models Yomi downloads. Chrome manages its own language
+					packs and the optional Gemini Nano download of several GB.
+				</p>
 			</Accordion.Content>
 		</Accordion.Item>
 
@@ -92,9 +96,9 @@
 			<Accordion.Trigger>Does it work offline?</Accordion.Trigger>
 			<Accordion.Content>
 				<p>
-					Once the page and models are downloaded, Chrome’s translator and the local model work
-					offline. Ollama and LM Studio can also run offline on your computer. Gemini, OpenAI and
-					OpenRouter need an internet connection.
+					Once the page and models are downloaded, Chrome’s translator, Gemini Nano and Qwen3 work
+					offline. Ollama and LM Studio can also run offline on your computer. The Gemini API,
+					OpenAI and OpenRouter need an internet connection.
 				</p>
 			</Accordion.Content>
 		</Accordion.Item>

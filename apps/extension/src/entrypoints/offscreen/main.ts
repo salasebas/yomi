@@ -4,6 +4,7 @@ import {
 	downloadModel,
 	modelLibraryPath,
 	runningDownloads,
+	stopDownload,
 	useOnnxRuntimeFiles,
 	watchDownloads,
 	type ModelLibrary
@@ -131,14 +132,19 @@ function serveModels(port: Port): void {
 		const request = ModelsRequest.safeParse(raw);
 		if (!request.success) return;
 		const { modelId } = request.data;
+		if (request.data.kind === 'stop') {
+			stopDownload(modelId);
+			return;
+		}
 		const model = ALL_MODELS.find((candidate) => candidate.id === modelId);
 		if (!model) {
 			channel.send({ kind: 'failed', modelId, message: `Unknown model ${modelId}` });
 			return;
 		}
-		downloadModel(model).catch((error: unknown) =>
-			console.error('Yomi model download failed', { modelId, error })
-		);
+		downloadModel(model).catch((error: unknown) => {
+			if (error instanceof DOMException && error.name === 'AbortError') return;
+			console.error('Yomi model download failed', { modelId, error });
+		});
 	});
 }
 

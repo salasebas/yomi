@@ -35,7 +35,7 @@
 			tab: 'Translate',
 			title: 'Translate the page',
 			body: 'Qwen3 reads the whole page at once and keeps a glossary, so names stay consistent.',
-			facts: ['Chrome or Qwen3 4B', 'Text only']
+			facts: ['Chrome, Qwen3 or your API key', 'Text only']
 		},
 		{
 			id: 'clean',

@@ -53,6 +53,12 @@ export class TranslationFormatError extends Error {
 	}
 }
 
+export function recentDialogue(context: SeriesContext): string {
+	return context.recentPages
+		.map((page) => page.map((line) => line.source + ' → ' + line.translation).join('\n'))
+		.join('\n---\n');
+}
+
 function contextBlock(context: SeriesContext): string {
 	const parts: string[] = [];
 	if (context.summary) parts.push(`Story so far: ${context.summary}`);
@@ -64,11 +70,7 @@ function contextBlock(context: SeriesContext): string {
 		);
 	}
 	if (context.recentPages.length > 0) {
-		parts.push(
-			`Previous pages:\n${context.recentPages
-				.map((page) => page.map((line) => `${line.source} → ${line.translation}`).join('\n'))
-				.join('\n---\n')}`
-		);
+		parts.push(`Previous pages:\n${recentDialogue(context)}`);
 	}
 	return parts.join('\n\n');
 }
@@ -175,13 +177,21 @@ export function parsePageAnswer(
 	texts: readonly string[],
 	refresh: boolean
 ): PageAnswer {
-	const count = texts.length;
 	let json: unknown;
 	try {
 		json = JSON.parse(raw.replace(LEADING_REASONING, ''));
 	} catch {
 		throw new TranslationFormatError('The model did not answer with JSON');
 	}
+	return validatePageAnswer(json, texts, refresh);
+}
+
+export function validatePageAnswer(
+	json: unknown,
+	texts: readonly string[],
+	refresh: boolean
+): PageAnswer {
+	const count = texts.length;
 	const parsed = pageOutput(count, refresh).safeParse(json);
 	if (!parsed.success) {
 		throw new TranslationFormatError(`Unexpected answer: ${parsed.error.message}`);

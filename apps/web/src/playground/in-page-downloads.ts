@@ -2,6 +2,7 @@ import {
 	downloadModel,
 	LOCAL_MODELS,
 	runningDownloads,
+	stopDownload,
 	watchDownloads,
 	type DownloadProgress
 } from '@yomi/engine';
@@ -18,8 +19,10 @@ class InPageDownloads implements ModelDownloads {
 		watchDownloads((event) => {
 			switch (event.kind) {
 				case 'progress':
+					this.#errors.delete(event.modelId);
 					this.#progress.set(event.modelId, event.progress);
 					return;
+				case 'stopped':
 				case 'done':
 					this.#progress.delete(event.modelId);
 					return;
@@ -43,6 +46,8 @@ class InPageDownloads implements ModelDownloads {
 		return this.#errors.get(modelId);
 	}
 
+	stop = stopDownload;
+
 	async download(modelId: string, from: DownloadProgress): Promise<void> {
 		const model = LOCAL_MODELS.find((candidate) => candidate.id === modelId);
 		if (!model) {
@@ -51,9 +56,10 @@ class InPageDownloads implements ModelDownloads {
 		}
 		this.#errors.delete(modelId);
 		this.#progress.set(modelId, from);
-		await downloadModel(model).catch((error: unknown) =>
-			console.error('Yomi model download failed', { modelId, error })
-		);
+		await downloadModel(model).catch((error: unknown) => {
+			if (error instanceof DOMException && error.name === 'AbortError') return;
+			console.error('Yomi model download failed', { modelId, error });
+		});
 	}
 }
 

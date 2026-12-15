@@ -5,7 +5,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 ## Principles
 
 1. **Images never leave the device.** Detection, OCR, text removal and rendering always run locally.
-2. **No backend.** The only network traffic is downloading model weights and, when the user picks the API key translator, sending bubble text, never images, to the provider the user configured.
+2. **No backend.** The only network traffic is downloading model weights and, when the user picks the API key translator, sending page text and series context, never images, to the provider the user configured.
 3. **Lightest method first.** A fill from the surrounding color before an inpainting model; Chrome's built-in translator before a downloaded LLM.
 4. **Download on demand.** A translation starts downloading the models every page with text needs, all at once: the detector, manga-ocr and the text mask. AOT-GAN downloads the first time a box needs it; a local LLM, only when the user picks one. See [Downloads of the first translation](#downloads-of-the-first-translation).
 5. **The engine is separate from the interface.** `packages/engine` knows nothing about the extension, so another shell can reuse it.
@@ -55,7 +55,9 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 | Popup              | The target language, the translator and the switch for the current site.                                       |
 | Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
 
-Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and then fetches only the missing ones, six at a time.
+Yomi downloads pinned model files in the offscreen document. The popup and Settings connect to it over a port, get a snapshot of active transfers and receive progress updates. Closing either page leaves the transfers running. Stopping a model aborts its active requests for everyone sharing that download. The next download reuses verified files and fetches the missing ones, six at a time. An unfinished file starts over.
+
+Chrome manages Gemini Nano and language packs. After a reload, Yomi checks availability until Chrome reports that the download has finished. **Show progress** supplies the [user activation](https://developer.chrome.com/docs/ai/get-started#model_download) needed to attach a new progress monitor. Canceling the request aborts the session creation and releases the selectors. [Chrome can continue downloading in the background](https://developer.chrome.com/docs/ai/understand-built-in-model-management).
 
 The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
 
@@ -128,13 +130,16 @@ ONNX Runtime runs WASM on several threads only where `SharedArrayBuffer` exists,
 
 The user picks one translator:
 
-| Translator       | Runs on                          | Notes                                                                                                                                                                                                |
-| ---------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chrome (default) | Chrome's built-in Translator API | On-device, desktop Chrome only. The language pack downloads from the popup or the options page, whose button provides the click Chrome requires. Translates each bubble alone, without page context. |
-| Local model      | WebLLM on WebGPU                 | The user downloads a model from the options page (several GB). Not offered without WebGPU.                                                                                                           |
-| Your API key     | The provider the user configured | Gemini, or an OpenAI-compatible endpoint: OpenAI, OpenRouter, or Ollama and LM Studio on the user's computer. Extension only; the playground offers the other two.                                   |
+| Translator       | Runs on                                                                | Notes                                                                                                                                                                                                |
+| ---------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chrome (default) | Chrome's built-in Translator API                                       | On-device, desktop Chrome only. The language pack downloads from the popup or the options page, whose button provides the click Chrome requires. Translates each bubble alone, without page context. |
+| Gemini Nano      | Chrome’s [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) | Optional in the extension. Reads the text of the current page and up to two previously translated pages on the device. Chrome manages the model, which takes several GB.                             |
+| Local model      | WebLLM on WebGPU                                                       | The user downloads a model from the options page (several GB). Not offered without WebGPU.                                                                                                           |
+| Your API key     | The provider the user configured                                       | Gemini, or an OpenAI-compatible endpoint: OpenAI, OpenRouter, or Ollama and LM Studio on the user's computer. Extension only. The playground offers Chrome’s translator and the local WebLLM model.  |
 
 Where the Translator API is missing, the first translation asks the user to choose another translator: the local model where WebGPU exists, and the API key in the extension. The choice becomes the setting and opens the settings, where the user downloads the model or enters the key.
+
+Gemini Nano uses a fresh session per page. Its history follows the same series and chapter rules as WebLLM, with separate storage per target language and no summary or glossary. It receives numbered Japanese lines and, for previous pages, their translations. The offscreen document accepts the whole response before drawing a bubble. If the model is unavailable, a session exceeds 30 seconds, or an answer fails validation, Yomi translates the entire page with Chrome’s installed language pack. Without that pack it points to Settings. Cancellation stops the request. As with other translators, use **Translate again** to replace a saved translation after switching.
 
 The API key translator calls the provider through the [AI SDK](https://ai-sdk.dev/docs/ai-sdk-core/generating-structured-data): `@ai-sdk/google` for Gemini, which sends the key in the `x-goog-api-key` header, and `@ai-sdk/openai-compatible` for the rest, which sends it as a bearer token in `Authorization`. The offscreen document has no `chrome.storage`, so it asks the service worker for the provider, model and key, and the service worker answers only the offscreen document. A server on the user's computer takes an address instead of a key; Ollama accepts the extension's requests only when it starts with `OLLAMA_ORIGINS=chrome-extension://*`. The request holds the page prompt and nothing else: the numbered texts, the target language and the series context, never an image. It uses the same prompt, keyed JSON schema, stream parser and retry as the local model, with the schema sent as a structured output. That schema leaves out `minLength`, which OpenAI's strict structured outputs reject; the parser still rejects an empty translation. A provider's 400, 401, 403 or 404, or an unreachable local server, points the user to the settings. Only the offscreen document bundles the AI SDK.
 
@@ -150,7 +155,7 @@ The patch turns off the cache of compiled grammars. WebLLM compiles each JSON sc
 
 The patch also compiles every WebGPU pipeline of the model while the model loads. A model library holds several WebGPU modules, and the loader WebLLM takes from TVM's web runtime asks only the first module for its kernels ([TVM's `asyncLoadWebGPUPipelines`](https://github.com/apache/tvm/blob/46e6e596c8603e2d90b5d4d0d72fd4a39495e067/web/src/runtime.ts#L2254-L2311)). For Qwen3 4B, that module holds 4 of the library's 106 kernels. The others, for prefill, decode and sampling, compiled on first use with the synchronous `createComputePipeline`: over 40 during the first request. Chrome compiles such a pipeline on the main thread of its GPU process, which also draws every tab, so the first request after loading froze the screen ([#52](https://github.com/salasebas/yomi/issues/52)). With Metal's shader cache cold, one frame took 1.0 s. The patch keeps every WebGPU module the library loads and compiles all 106 kernels with [`createComputePipelineAsync`](https://developer.mozilla.org/en-US/docs/Web/API/GPUDevice/createComputePipelineAsync), which Chrome runs on worker threads.
 
-Both LLM translators share the series context. It comes from the page URL: the series is the host and the path up to the first segment with a digit, and the chapter is the whole path. Reading the next chapter keeps the last two pages; jumping elsewhere keeps only the summary and the glossary. Every four pages, the request also asks the model to refresh the summary and the glossary. Per-site rules were not needed for the readers tested, and a site whose URLs break this rule can get one later.
+WebLLM and the API key translator share the series context. It comes from the page URL: the series is the host and the path up to the first segment with a digit, and the chapter is the whole path. Reading the next chapter keeps the last two pages; jumping elsewhere keeps only the summary and the glossary. Every four pages, the request also asks the model to refresh the summary and the glossary. Per-site rules were not needed for the readers tested, and a site whose URLs break this rule can get one later.
 
 ## Storage
 
@@ -327,6 +332,73 @@ Each trial ran on the [local translation benchmark](../apps/web/tests/README.md#
 | Previous pages as earlier chat turns, for KV cache | Only the third page of a series reused the cache, and the second page took about 0.6 s longer.                                                                                                                                       |
 | Previous pages without the Japanese                | Pages without a refresh took 3% less time, inside run-to-run noise.                                                                                                                                                                  |
 | Qwen3 1.7B instead of Qwen3 4B                     | Finished pages took about 40% less time, but 5 of 22 requests looped until `max_tokens` and one page failed.                                                                                                                         |
+
+#### Visual context for dialogue
+
+Keep Qwen3 4B with text alone. In [#31](https://github.com/salasebas/yomi/issues/31), all three English hits with artwork came from one line. On Rasetugari 039, line 9, Qwen3.5 wrote "I'm starting to regain my senses" without the page and "He's starting to regain his senses" with it. On Balloon Dream 009, line 3, it still called Mizuki "this guy" in all three rounds. The extra 1.21 GB to download and the higher memory peaks bought too few consistent gains to offer a visual mode.
+
+The trial used headless Chromium 159 and WebGPU on an Apple M5 Pro with 48 GB of memory. Each row covers three passes over the same seven pages, with fresh context per series and pass. The inputs were the numbered Japanese lines in [OpenMantra](../apps/web/src/playground/openmantra-text.json), in the order below. The images stayed on the device.
+
+| Target  | Model and input           | Hit | Conflict | Unmarked | Seconds per page | Download, GB | GPU peak, MiB | Renderer peak, MiB |
+| ------- | ------------------------- | --: | -------: | -------: | ---------------: | -----------: | ------------: | -----------------: |
+| Spanish | Qwen3 4B, text            |   0 |       11 |       16 |              6.8 |         2.28 |          3974 |               1530 |
+| Spanish | Qwen3.5 4B, text          |   0 |       13 |       14 |             11.2 |         3.49 |          5139 |               7067 |
+| Spanish | Qwen3.5 4B, text and page |   2 |       11 |       14 |             12.5 |         3.49 |          5928 |               6891 |
+| English | Qwen3 4B, text            |   0 |        1 |       17 |              9.5 |         2.28 |          3976 |               1559 |
+| English | Qwen3.5 4B, text and page |   3 |        3 |       12 |             13.4 |         3.49 |          5876 |               6911 |
+
+Page time is the median of 21 translation calls, including retries. It excludes model loading, OCR and drawing the numbered markers. Download counts model files and the WebLLM library where applicable. The two memory columns give separate process peaks from macOS `footprint`. They can occur at different times.
+
+The [local translator](../apps/web/tests/README.md#measure-the-local-model) ran through WebLLM at `b599c9a`. [Qwen3.5 4B](https://huggingface.co/onnx-community/Qwen3.5-4B-ONNX-OPT/tree/bb072268d0912bdc5cf4f41c8c6f53a03fd68624) ran through Transformers.js 4.3.2 with q4f16 embeddings and decoder, an fp16 vision encoder, thinking off, temperature 0.3 and repetition penalty 1.05. Both Qwen3.5 runs in Spanish loaded the vision encoder. Adding the page raised median time to first token from 0.66 to 2.47 seconds.
+
+The visual prompt added the page at 1,024 pixels on its long side, with a number at the top of each text box. It asked the model to use the art to identify speakers, listeners and references. Qwen3.5 lacked WebLLM's JSON grammar. The trial stripped Markdown fences and kept valid translations even when the context failed validation. None of the 21 Spanish calls in either Qwen3.5 run supplied a valid context update. Recent translations still carried forward. The two Spanish runs with Qwen3.5 isolate the effect of adding the numbered page and its instructions.
+
+##### Lines scored
+
+Line numbers start at one. Each example shows a reading supported by the panel. Spanish has nine checks per pass and English has six. Three lines count in both languages.
+
+| Page                                                                                  | Line | Visual clue and expected reading                              | Spanish                                        | English                    |
+| ------------------------------------------------------------------------------------- | ---: | ------------------------------------------------------------- | ---------------------------------------------- | -------------------------- |
+| [Balloon Dream 007](../apps/web/public/samples/ja/variant-balloon_dream-007-half.jpg) |    7 | Aikawa thinks about Mizuki as she smiles at him.              | ¿Qué le pasa a esta chica?                     | What's with her?           |
+| [Balloon Dream 009](../apps/web/public/samples/ja/openmantra-balloon_dream-009.jpg)   |    3 | Mizuki struggles with the balloon. Aikawa means her.          | Esta chica es tonta.                           | She's an idiot.            |
+| Balloon Dream 009                                                                     |    5 | Aikawa addresses the girl staring at him.                     | ¿Por qué estás tan sorprendida?                |                            |
+| [Boureisougi 004](../apps/web/public/samples/ja/openmantra-boureisougi-004.jpg)       |    8 | Suzume, the young woman in the sweater, describes herself.    | Soy una estudiante de maquillaje.              |                            |
+| [Boureisougi 018](../apps/web/public/samples/ja/openmantra-boureisougi-018.jpg)       |    1 | The driver addresses Suzume in the passenger seat.            | Todavía eres una niña.                         |                            |
+| Boureisougi 018                                                                       |    2 | Suzume recalls the words of her sister at the wheel.          |                                                | She told me that.          |
+| [Boureisougi 026](../apps/web/public/samples/ja/openmantra-boureisougi-026.jpg)       |    4 | Suzume stands behind her sister and describes her own work.   | Estoy segura de que me quedó bien.             |                            |
+| [Rasetugari 039](../apps/web/public/samples/ja/openmantra-rasetugari-039.jpg)         |    2 | Kureha, the woman with pointed ears, refuses to stay down.    | ¿Cómo voy a quedarme tirada por un solo golpe? |                            |
+| Rasetugari 039                                                                        |    4 | Smoke rises from Kureha's side. She closed her own wound.     |                                                | She cauterized it?!        |
+| Rasetugari 039                                                                        |    9 | The demon notices the young man it possesses waking up.       |                                                | He's coming to his senses. |
+| [Rasetugari 050](../apps/web/public/samples/ja/openmantra-rasetugari-050.jpg)         |    1 | Hiroya addresses Kureha on his back.                          | ¡Cómo pesas!                                   | You're heavy.              |
+| Rasetugari 050                                                                        |    3 | Hiroya, the young man carrying her, describes his exhaustion. | Estoy agotado.                                 |                            |
+
+The scorer matched words in each line. A conflicting marker took precedence over a hit, such as "niño" instead of "niña". Unmarked means neither list matched. It includes neutral wording, missed synonyms and even an English answer on Boureisougi 004 in Spanish. On Rasetugari 039, line 9, the check looked for masculine or feminine third-person pronouns, so "I'm" counted as unmarked. A marker can also attach to the wrong noun. The Spanish baseline called a plan stupid on Balloon Dream 009, and the scorer counted the masculine adjective as a conflict. They cannot establish overall translation accuracy.
+
+#### Gemini Nano with recent dialogue
+
+On Tojime no Siora 010, line 2, a father painted his daughter before losing his sight. In three paired runs, Gemini Nano wrote "mi hija" three times with page 010 alone and "su hija" three times with the preceding dialogue. The comparison used Boureisougi 017–018 and Tojime 009–011. The history did not fix Suzume’s gender on Boureisougi 018. The extension offers this mode as an option and keeps the faster per-bubble translator as the default.
+
+The test used [OpenMantra’s reference Japanese text](../apps/web/src/playground/openmantra-text.json), without detection, OCR or lettering. In the first 15-page Spanish run, grouping and numbering the texts for the [Translator API](https://developer.chrome.com/docs/ai/translator-api) lost at least one boundary on 14 pages. Even pairs failed on six pages. With the Prompt API and no history, Nano left Japanese in 14 of 185 outputs. In a separate two-step trial, asking Nano for notes on the artwork first produced six complete answers on seven pages and sometimes invented relationships. On Rasetugari 050 it made Hiroya feminine. The extension sends Nano text only.
+
+The final run used Chrome 159 on an Apple M5 Pro with 48 GB of memory. Chrome already had the model (3.98 GiB of weights) and both language packs. Each mode translated 198 texts on 16 pages per language. The times include fallback. The same machine ran other tests during part of the run.
+
+| Target  | Chrome median per page | Nano mode median per page | Pages translated by Nano | Pages retried with Chrome |
+| ------- | ---------------------: | ------------------------: | -----------------------: | ------------------------: |
+| Spanish |                  54 ms |                  3,361 ms |                       14 |                         2 |
+| English |                  28 ms |                  3,557 ms |                       15 |                         1 |
+
+The retry matched the standalone Chrome translation on every line of Rasetugari 039 and Balloon Dream 014 in Spanish and Boureisougi 026 in English. These counts measure usable response format. They do not measure accuracy. Nano recovered the makeup student on Boureisougi 004 in both languages, but reversed the sister’s offer to pay on Boureisougi 017 in Spanish. In English it attributed the loss of sight to the daughter.
+
+To repeat, translate each series in the order below with Chrome and then with `prepareNano`. Use each page number as the chapter in the page URL so gaps clear the two-page history. Use a fresh history for each language. Balloon Dream 008 joins the original 15 pages to connect 007 and 009. Time the whole page request and count calls to Chrome’s `Translator.translate` during the Nano pass.
+
+- Balloon Dream 007, 008, 009
+- Boureisougi 004, 011, 017, 018, 026
+- Rasetugari 039, 050
+- Balloon Dream 014
+- Tencho Isoro 020
+- Tojime no Siora 004, 009, 010, 011
+
+An offscreen test deliberately put two different series under one URL. Nano answered in English on one page requested in Spanish. When Chrome’s [language detector](https://developer.chrome.com/docs/ai/language-detection) is already installed, Yomi checks the whole answer. It rejects the other supported language at confidence 0.6 or higher and skips text shorter than 80 characters to avoid judging brief replies. The check caught that page (confidence 0.67) and rejected none of the other five offscreen results or the 64 benchmark outputs. Testing all 70 separately took 0.37 ms per result at the median, outside the translation times above.
 
 #### Bubbles as the local model writes them
 

@@ -13,7 +13,8 @@
 				<Card.Title>Chrome’s translator</Card.Title>
 				<Card.Action><Badge variant="secondary">Default</Badge></Card.Action>
 				<Card.Description>
-					Translates each bubble on its own. Chrome downloads the language pack.
+					The default translates one bubble at a time. On supported devices, choose Gemini Nano to
+					read the page’s text with up to two earlier pages.
 				</Card.Description>
 			</Card.Header>
 		</Card.Root>
@@ -31,8 +32,8 @@
 			<Card.Header>
 				<Card.Title>Your API key</Card.Title>
 				<Card.Description>
-					Gemini, OpenAI, OpenRouter, Ollama or LM Studio. Uses the whole page for context and sends
-					only its text.
+					Gemini, OpenAI, OpenRouter, Ollama or LM Studio. Your provider receives the page’s text
+					and series context.
 				</Card.Description>
 			</Card.Header>
 		</Card.Root>

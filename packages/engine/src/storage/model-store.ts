@@ -97,10 +97,12 @@ export interface ModelDownload {
 
 export type DownloadEvent =
 	| { readonly kind: 'progress'; readonly modelId: string; readonly progress: DownloadProgress }
+	| { readonly kind: 'stopped'; readonly modelId: string }
 	| { readonly kind: 'done'; readonly modelId: string }
 	| { readonly kind: 'failed'; readonly modelId: string; readonly message: string };
 
 interface RunningDownload {
+	readonly controller: AbortController;
 	readonly finished: Promise<void>;
 	progress: DownloadProgress;
 }
@@ -131,6 +133,13 @@ export function watchDownloads(watcher: (event: DownloadEvent) => void): () => v
 	return () => watchers.delete(watcher);
 }
 
+/** Stops the shared transfer for this model. Verified files remain in the cache. */
+export function stopDownload(modelId: string): void {
+	downloads
+		.get(modelId)
+		?.controller.abort(new DOMException('Model download stopped.', 'AbortError'));
+}
+
 const FILES_AT_ONCE = 6;
 
 async function runDownload(model: ModelDefinition, signal?: AbortSignal): Promise<void> {
@@ -140,6 +149,7 @@ async function runDownload(model: ModelDefinition, signal?: AbortSignal): Promis
 	report();
 	const downloadFile = async (file: PinnedFile) => {
 		if (await isCached(file)) return;
+		signal?.throwIfAborted();
 		let fileLoaded = 0;
 		try {
 			const data = await fetchVerified(
@@ -193,17 +203,23 @@ export async function downloadModel(
 	try {
 		let running = downloads.get(model.id);
 		if (!running) {
-			const finished = runDownload(model, signal)
+			const controller = new AbortController();
+			const transfer = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+			const finished = runDownload(model, transfer)
 				.finally(() => downloads.delete(model.id))
 				.then(
 					() => emit({ kind: 'done', modelId: model.id }),
 					(error: unknown) => {
+						if (controller.signal.aborted) {
+							emit({ kind: 'stopped', modelId: model.id });
+							throw controller.signal.reason;
+						}
 						const message = error instanceof Error ? error.message : String(error);
 						emit({ kind: 'failed', modelId: model.id, message });
 						throw error;
 					}
 				);
-			running = { finished, progress: { loaded: 0, total: modelSize(model) } };
+			running = { controller, finished, progress: { loaded: 0, total: modelSize(model) } };
 			downloads.set(model.id, running);
 		}
 		await running.finished;

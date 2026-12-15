@@ -268,3 +268,100 @@ test('editing a model in another settings page preserves a cleared key', async (
 			apiConnection: { provider: 'openai', model: 'updated', apiKey: '' }
 		});
 });
+
+test('Gemini Nano is opt-in and downloads only on a click', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'LanguageModel', {
+			value: {
+				availability: async () =>
+					localStorage.getItem('installed') ? 'available' : 'downloadable',
+				create: async () => {
+					if (!navigator.userActivation.isActive) throw new Error('User activation required');
+					localStorage.setItem('installed', 'yes');
+					return { destroy() {} };
+				}
+			}
+		});
+	});
+	const popup = await context.newPage();
+	await popup.goto(extensionOrigin + '/popup.html');
+	const translator = popup.getByRole('combobox', { name: 'Translator' });
+	await expect(translator).toHaveValue('chrome');
+	await translator.selectOption('nano');
+	const help = popup.getByRole('button', { name: 'How to set up Gemini Nano' });
+	await help.press('Enter');
+	const setup = popup.getByRole('dialog', { name: 'Gemini Nano setup' });
+	await expect(setup.getByRole('link', { name: 'Chrome requirements' })).toBeVisible();
+	await popup.keyboard.press('Escape');
+	await expect(setup).toBeHidden();
+	await expect(help).toBeFocused();
+	const model = popup.locator('[data-slot="item"]').filter({ hasText: 'Gemini Nano' });
+	await model.getByRole('button', { name: 'Download Gemini Nano', exact: true }).click();
+	await expect(model.getByText('Ready')).toBeVisible();
+	const settings = await context.newPage();
+	await settings.goto(extensionOrigin + '/options.html');
+	await expect(settings.getByRole('combobox', { name: 'Translator' })).toHaveValue('nano');
+	await expect(settings.getByText('Chrome runs this model on your device.')).toBeVisible();
+});
+
+test('a reload lets the reader reconnect to Chrome progress and cancel each request independently', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		for (const name of ['LanguageModel', 'Translator']) {
+			Object.defineProperty(window, name, {
+				value: {
+					availability: async () => localStorage.getItem(name) ?? 'downloadable',
+					create: async ({
+						monitor,
+						signal
+					}: {
+						monitor: (target: EventTarget) => void;
+						signal: AbortSignal;
+					}) => {
+						if (!navigator.userActivation.isActive) throw new Error('User activation required');
+						const joined = localStorage.getItem(name) === 'downloading';
+						localStorage.setItem(name, 'downloading');
+						const target = new EventTarget();
+						monitor(target);
+						target.dispatchEvent(
+							new ProgressEvent('downloadprogress', { loaded: joined ? 0.6 : 0.25, total: 1 })
+						);
+						return new Promise((_, reject) => {
+							signal.addEventListener('abort', () => {
+								if (name === 'Translator') localStorage.removeItem(name);
+								reject(signal.reason);
+							});
+						});
+					}
+				}
+			});
+		}
+	});
+	const settings = await context.newPage();
+	await settings.goto(extensionOrigin + '/options.html');
+	const translator = settings.getByRole('combobox', { name: 'Translator' });
+	await translator.selectOption('nano');
+	await settings.getByRole('button', { name: 'Download Gemini Nano' }).click();
+	await expect(settings.getByText('25%', { exact: true })).toBeVisible();
+	await settings.reload();
+	const show = settings.getByRole('button', { name: 'Show progress for Gemini Nano' });
+	await show.click();
+	await expect(settings.getByText('60%', { exact: true })).toBeVisible();
+	await settings.getByRole('button', { name: 'Download Japanese to English' }).click();
+	await settings.getByRole('button', { name: 'Cancel Gemini Nano request' }).click();
+	await expect(show).toBeVisible();
+	await expect(settings.getByText('25%', { exact: true })).toBeVisible();
+	await expect(translator).toBeDisabled();
+	await settings.getByRole('button', { name: 'Cancel Japanese to English request' }).click();
+	await expect(
+		settings.getByRole('button', { name: 'Download Japanese to English' })
+	).toBeVisible();
+	await expect(translator).toBeEnabled();
+	await settings.evaluate(() => localStorage.setItem('LanguageModel', 'available'));
+	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
+});

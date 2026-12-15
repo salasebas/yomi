@@ -51,7 +51,8 @@ export type PageResponse =
 	| { readonly kind: 'compose-failed'; readonly requestId: string; readonly message: string };
 
 export const ModelsRequest = z.discriminatedUnion('kind', [
-	z.object({ kind: z.literal('download'), modelId: z.string() })
+	z.object({ kind: z.literal('download'), modelId: z.string() }),
+	z.object({ kind: z.literal('stop'), modelId: z.string() })
 ]);
 
 export type ModelsRequest = z.infer<typeof ModelsRequest>;

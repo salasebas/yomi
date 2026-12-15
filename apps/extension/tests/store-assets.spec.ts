@@ -94,7 +94,7 @@ test('capture the Chrome Web Store screenshots and promo tile', async ({
 	const localModel = options.locator('[data-model]').filter({ hasText: 'Qwen3 4B' }).first();
 	await expect(localModel).not.toHaveAttribute('data-status', 'checking');
 	if ((await localModel.getAttribute('data-status')) !== 'downloaded') {
-		await localModel.getByRole('button', { name: /^(Download|Resume)$/ }).click();
+		await localModel.getByRole('button', { name: /^(Download|Resume) Qwen3 4B/ }).click();
 	}
 	await expect(localModel).toHaveAttribute('data-status', 'downloaded', {
 		timeout: 45 * 60_000

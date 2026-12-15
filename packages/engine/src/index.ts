@@ -44,6 +44,7 @@ export {
 	IntegrityError,
 	modelSize,
 	runningDownloads,
+	stopDownload,
 	watchDownloads,
 	type DownloadEvent,
 	type DownloadProgress,
@@ -67,6 +68,7 @@ export {
 	translateWithChrome,
 	type ChromeTranslatorAvailability
 } from './translation/chrome';
+export { nanoAvailability, downloadNano, prepareNano, NanoSetupError } from './translation/nano';
 export {
 	isTargetLanguage,
 	LANGUAGE_NAMES,
@@ -89,6 +91,7 @@ export {
 export { modelLibraryPath, type ModelLibrary } from './translation/model-libraries';
 export {
 	contextFor,
+	withSeriesContext,
 	locateSeries,
 	recordPage,
 	type SeriesContext,

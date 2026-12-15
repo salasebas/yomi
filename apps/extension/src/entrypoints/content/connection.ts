@@ -31,7 +31,7 @@ const RESTARTED = 'Yomi restarted. Try again.';
 /** Runs the tab's jobs in the offscreen document, over a port opened on the first job and reopened after a restart. */
 export class OffscreenConnection implements ReaderHost {
 	readonly fontUrl = browser.runtime.getURL('/fonts/comic-neue-bold.woff2');
-	readonly translators = TRANSLATORS;
+	readonly translators = TRANSLATORS.filter((kind) => kind !== 'nano');
 	private port?: Promise<Browser.runtime.Port>;
 	private readonly listeners = new Map<string, Listener>();
 	private readonly compositions = new Map<string, Composition>();
