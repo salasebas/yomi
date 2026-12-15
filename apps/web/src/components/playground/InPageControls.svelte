@@ -30,6 +30,7 @@
 	let translator = $state(initial.translator);
 	let autoTranslate = $state(initial.autoTranslate);
 	let hoverButtons = $state(initial.hoverButtons);
+	let bubblesOnly = $state(initial.bubblesOnly);
 	let session = $state.raw<InPageSession>();
 	let extensionActive = $state(false);
 	let webGpu = $state<boolean | undefined>();
@@ -40,7 +41,8 @@
 		translator,
 		localModel: localModel?.id ?? '',
 		autoTranslate,
-		hoverButtons
+		hoverButtons,
+		bubblesOnly
 	});
 
 	onMount(() => {
@@ -71,7 +73,7 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({ targetLanguage, translator, autoTranslate, hoverButtons });
+		savePreferences({ targetLanguage, translator, autoTranslate, hoverButtons, bubblesOnly });
 	});
 
 	function setTarget(value: string): void {
@@ -176,6 +178,16 @@
 				>
 			</Field.Content>
 			<Switch id="in-page-hover" bind:checked={hoverButtons} />
+		</Field.Field>
+
+		<Field.Field orientation="horizontal">
+			<Field.Content>
+				<Field.Label for="in-page-bubbles-only">Translate bubbles only</Field.Label>
+				<Field.Description
+					>Sound effects, signs and other text outside speech bubbles stay as drawn.</Field.Description
+				>
+			</Field.Content>
+			<Switch id="in-page-bubbles-only" bind:checked={bubblesOnly} />
 		</Field.Field>
 	</Field.Group>
 {/if}

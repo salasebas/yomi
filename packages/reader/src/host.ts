@@ -10,6 +10,8 @@ export interface ReaderSettings {
 	readonly autoTranslate: boolean;
 	/** Show the buttons over an image while the pointer is on it. Progress and errors show either way. */
 	readonly hoverButtons: boolean;
+	/** Translate only the text inside speech bubbles, and leave sound effects and other text as drawn. */
+	readonly bubblesOnly: boolean;
 }
 
 /** What a reader needs from the app it runs in: somewhere to run jobs, and its settings. */

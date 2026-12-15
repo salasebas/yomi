@@ -18,6 +18,7 @@ const report = z.object({
 	referenceCharacters: z.number().positive(),
 	edits: z.number(),
 	characterErrorRate: z.number(),
+	bubblesOnlyRegionKinds: z.array(z.enum(['bubble', 'free'])),
 	pages: z.array(z.object({ id: z.string(), readMs: z.number(), sources: z.array(z.string()) }))
 });
 
@@ -67,5 +68,6 @@ test('manga-ocr reads the playground samples as their reference text', async ({
 	await writeFile(reportPath, output ?? '');
 	await testInfo.attach('ocr-quality.json', { path: reportPath, contentType: 'application/json' });
 	const result = report.parse(JSON.parse(output ?? ''));
+	expect(result.bubblesOnlyRegionKinds).toEqual(Array.from({ length: 9 }, () => 'bubble'));
 	expect(result.characterErrorRate).toBeLessThanOrEqual(MAX_CHARACTER_ERROR_RATE);
 });

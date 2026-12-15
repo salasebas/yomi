@@ -122,6 +122,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 					targetLanguage,
 					translator,
 					localModel: model.id,
+					bubblesOnly: false,
 					force: true
 				},
 				(report) => {
