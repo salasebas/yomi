@@ -1,15 +1,18 @@
+import '../src/styles/global.css';
 import {
+	contextFor,
 	detectExecutionProvider,
 	downloadedBytes,
 	downloadModel,
 	LOCAL_MODELS,
+	locateSeries,
 	modelSize,
-	pipelineModels
+	pipelineModels,
+	putSeriesContext
 } from '@yomi/engine';
 import type { ReaderSettings } from '@yomi/reader';
 import { startInPageReader } from '../src/playground/in-page';
 
-/** Six pages of one chapter, stacked like a vertical reader. */
 const chapter = [
 	'openmantra-tojime_no_siora-004',
 	'openmantra-tojime_no_siora-006',
@@ -19,7 +22,6 @@ const chapter = [
 	'openmantra-tojime_no_siora-023'
 ] as const;
 const warmUpPage = 'openmantra-balloon_dream-008';
-/** The reader jumps from the first page to this one, the fifth. */
 const target = 4;
 const scenarios = ['scroll', 'click'] as const;
 type Scenario = (typeof scenarios)[number];
@@ -128,7 +130,24 @@ function roundedTimes(page: PageTimes): PageTimes {
 	return result;
 }
 
-/** Records when each page's job was requested, started, reached translation and finished. */
+function overlayDrawn(element: HTMLImageElement): boolean {
+	const image = element.getBoundingClientRect();
+	for (const canvas of document.querySelectorAll<HTMLCanvasElement>(
+		'[data-yomi-frame="done"] canvas'
+	)) {
+		if (!canvas.hasAttribute('width')) continue;
+		const rect = canvas.getBoundingClientRect();
+		if (
+			Math.abs(rect.top - image.top) < 1 &&
+			Math.abs(rect.left - image.left) < 1 &&
+			Math.abs(rect.width - image.width) < 1 &&
+			Math.abs(rect.height - image.height) < 1
+		)
+			return true;
+	}
+	return false;
+}
+
 function timeline(elements: readonly HTMLImageElement[]) {
 	const pages: PageTimes[] = elements.map(() => ({}));
 	let origin = performance.now();
@@ -144,13 +163,13 @@ function timeline(elements: readonly HTMLImageElement[]) {
 				if (progress.kind !== 'queued') page.startedMs ??= now;
 				if (progress.kind === 'stage' && progress.stage === 'translate') page.translatingMs ??= now;
 			}
-			if (current.kind === 'done') page.doneMs ??= now;
+			if (current.kind === 'done' && page.doneMs === undefined && overlayDrawn(element))
+				page.doneMs = now;
 		});
 	};
 	const timer = setInterval(sample, 5);
 	return {
 		pages,
-		/** Moves the origin to now and shifts what was recorded before it. */
 		mark(): void {
 			sample();
 			const shift = performance.now() - origin;
@@ -174,12 +193,9 @@ async function drain(): Promise<void> {
 	await until(() => reader.images.every((image) => image.status.kind !== 'working'), 'idle');
 }
 
-/**
- * `scroll`: the site translates as the reader scrolls. The first two pages start, and once the
- * first one runs the reader jumps to the fifth page. `click`: the reader clicks Translate on the
- * first two pages, jumps to the fifth and clicks it.
- */
 async function measure(scenario: Scenario, round: number) {
+	if (translator === 'local')
+		await putSeriesContext(contextFor(undefined, locateSeries(location.href)));
 	const runId = `${crypto.randomUUID().slice(0, 8)}-${round}`;
 	const elements = await showPages(chapter, runId);
 	const [first, second] = elements;
@@ -202,6 +218,11 @@ async function measure(scenario: Scenario, round: number) {
 	if (scenario === 'click') reader.translateElement(jumpTo);
 	await untilDone(scenario === 'scroll' ? [jumpTo, next] : [jumpTo], 'the visible page');
 	await drain();
+	await until(
+		() => elements.every((element) => statusOf(element).kind !== 'done' || overlayDrawn(element)),
+		'aligned overlays',
+		5000
+	);
 	recorded.stop();
 	const pages = recorded.pages.map((page, index) => ({ page: index + 1, ...roundedTimes(page) }));
 	const visibleMs = requireValue(recorded.pages[target]?.doneMs, 'visible page time');
@@ -237,6 +258,8 @@ async function benchmark(): Promise<void> {
 	status.textContent = 'Warming up';
 	const [warmUp] = await showPages([warmUpPage], crypto.randomUUID().slice(0, 8));
 	if (!warmUp) throw new Error('Missing warm-up page');
+	if (translator === 'local')
+		await putSeriesContext(contextFor(undefined, locateSeries(location.href)));
 	reader.translateElement(warmUp);
 	await untilDone([warmUp], 'the warm-up page');
 	main.replaceChildren();

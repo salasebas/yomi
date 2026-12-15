@@ -562,29 +562,28 @@ Yomi now starts every model a page needs when the job starts, and downloads up t
 
 #### Page scheduling
 
-Issue #51 measured how long the page on screen waits behind pages the user scrolled past. The reader used to start up to two jobs for the images within half a viewport of the screen, in document order, and `JobRunner` ran them in the order they arrived. A job kept its place after its page scrolled away. A page just above the viewport, which the user had already passed, also went before the page on screen.
+When a reader jumped from page 1 to page 5, the old queue translated pages 2 and 4 first. Page 2 already had a place in the queue. Page 4 was above the screen but still inside the observer's margin, and came first in document order.
 
-The reader now holds the queue. It sends its host one job at a time. When that job ends, it sends the request nearest the user's view: the pages on screen, top first, then the pages below the viewport, nearest first, then the pages above it. A page the user clicked waits in that queue until it is the nearest. A page that the site translates as the user scrolls is a candidate only while it is within half a viewport of the screen. The running job finishes even when its page scrolls away, because ONNX Runtime cannot interleave two runs.
+Each `Reader` now sends one job at a time. When it finishes, the reader checks which images are on screen, including clipping by scroll containers. It picks the topmost visible page, then the nearest page below, then the nearest above. A manual request stays queued with the URL of the chapter where the user clicked. Automatic translation only considers images in the observer's 50% vertical margin. Scrolling away does not interrupt a running job.
 
-The [page scheduling benchmark](../apps/web/tests/README.md#measure-page-scheduling) stacks six pages of Tojime no Siora in the playground reader. After a warm-up page, it measures two cases, three rounds each:
+`JobRunner` still serializes work across readers sharing one document. ONNX runs cannot interleave. Qwen requests and series context writes follow the order in which pages run.
 
-- **Scroll.** The site translates as the user scrolls. Pages 1 and 2 start, and once page 1 runs, the user jumps to page 5. The time runs from the jump until page 5 shows its translation.
-- **Click.** The user clicks **Translate** on pages 1 and 2, jumps to page 5 and clicks it. The time runs from that click.
+The [benchmark](../apps/web/tests/README.md#measure-page-scheduling) uses six pages of Tojime no Siora. With automatic translation on, the reader jumps to page 5 while page 1 runs. For the manual case, the reader requests pages 1 and 2, jumps to page 5 and requests it. The timer stops when the complete translation canvas aligns with page 5. The last column measures how much longer page 6 takes after page 5 in the scroll case.
 
-The runs used headless Chromium 159 on the Apple M5 Pro, with WebGPU and WASM on one thread. Chrome for Testing cannot download a language pack, so a stand-in for Chrome's translator waited the medians that the translation benchmark measured in Google Chrome: 148 ms to create a session and 8 ms per bubble. Another build compiled on the same machine during the runs, so each version ran twice, alternating with the other. Times are the median of the six rounds, in seconds.
+| Translator      | Queue         | Scroll to page 5 | Click page 5 | Page 5 to 6 |
+| --------------- | ------------- | ---------------: | -----------: | ----------: |
+| Chrome stand-in | Original      |           4.94 s |       3.70 s |      1.11 s |
+| Chrome stand-in | Visible first |           2.48 s |       2.50 s |      1.11 s |
+| Qwen3 4B        | Original      |          38.53 s |      30.39 s |      8.55 s |
+| Qwen3 4B        | Visible first |          19.58 s |      20.10 s |      8.34 s |
 
-| Case   | Pages finished, before | Pages finished, after | Before | After |
-| ------ | ---------------------- | --------------------- | -----: | ----: |
-| Scroll | 1, 2, 4, 5, 6          | 1, 5, 6, 4            |   8.44 |  3.45 |
-| Click  | 1, 2, 5                | 1, 5, 2               |   5.87 |  3.23 |
+Both translators finished pages 1, 2, 4, 5, 6 before the change and 1, 5, 6, 4 after it on scroll. Page 2 left the margin before its turn. Clicks changed from 1, 2, 5 to 1, 5, 2.
 
-A page took 1.2 to 3.7 s, and page 5 now waits only for the rest of page 1. In the scroll case, page 2 left the margin before its turn and was never translated. Page 6 finished a median of 1.72 s after page 5 before the change and 1.59 s after it. The next job now starts a median of 5 ms after the last one ends, against 1 ms when it waited in `JobRunner`. The benchmark samples every 5 ms.
+The comparison used the reader from `b245fd6` and the updated reader in headless Chromium 159 on an Apple M5 Pro with WebGPU and single-threaded WASM. Chrome for Testing cannot download language packs. Its stand-in waits 148 ms for a session and 8 ms per bubble, based on the Chrome translation benchmark. The table reports medians of three rounds for the stand-in. Qwen ran once per version with fresh series context for each scenario. Treat its timings as individual observations.
 
-With Qwen3 4B, one round per version, the pages finished in the same orders. Page 5 went from 79.4 to 29.6 s in the scroll case, and from 61.1 to 30.2 s in the click case. A page took 11.9 to 30.4 s, of which detection and OCR took 1.2 to 2.7 s. The next job starts a median of 40 ms after the last one ends, against 32 ms.
+An earlier extension build with four WASM threads confirmed the same page order with the stand-in. The median wait on scroll fell from 3.13 to 1.38 s, and on click from 2.41 to 1.58 s. Each version ran six rounds per case. Five scroll samples already showed page 5 as complete before the jump, so the comparison excludes four original and one updated sample.
 
-In the built extension, where the offscreen document runs WASM on 4 threads, each version ran six rounds of each case with the stand-in, alternating with the other. Page 5 showed after a median of 3.13 s before the change and 1.38 s after it in the scroll case, and 2.41 s and 1.58 s in the click case, in the same orders as the playground. Five scroll rounds, four before and one after, were dropped because page 5 showed as done before the jump.
-
-Reading the next page during translation was not built. Before translation, each page spent 1.0 to 3.3 s on detection and OCR with the stand-in, and 1.2 to 2.7 s with Qwen3 4B. With Chrome's translator, translation and the rest of the job took under 0.56 s, and text removal already runs on ONNX Runtime during that time, so there is no idle wait to fill. With Qwen3 4B, the next page could be ready at most one detection and OCR sooner, 1.2 to 2.7 s. Qwen requests and series context writes stay in page order, so a page read ahead would also take the next turn at the translator. When the user jumps, the page on screen would then wait for one more Qwen translation, unless the reader dropped the page read ahead and its work. Peak WASM heap and GPU memory were not measured, because the overlap was not built.
+We left speculative OCR out of this change. In the updated Qwen run, the time from job start to translation was 0.99 to 1.46 s per page. That bounds how much work could move into the previous translation. With the Chrome stand-in, text removal already uses ONNX during the short translation step. Reading ahead would also risk spending that work on a page the reader skips. Issue #51 still needs a separate experiment to measure the effect on latency and peak WASM and GPU memory before enabling overlap.
 
 #### What to optimize
 

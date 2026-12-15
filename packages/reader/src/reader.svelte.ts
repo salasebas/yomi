@@ -15,7 +15,13 @@ import {
 	zipFiles,
 	type PageFile
 } from './page-files';
-import { isMangaPage, PageImage, type DecodedPatch, type Drawing } from './page-image.svelte';
+import {
+	isMangaPage,
+	PageImage,
+	placementOf,
+	type DecodedPatch,
+	type Drawing
+} from './page-image.svelte';
 
 function messageOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -49,19 +55,18 @@ function snapshot(image: PageImage): ComposeRequest {
 interface Request {
 	readonly image: PageImage;
 	readonly force: boolean;
+	readonly pageUrl: string;
 }
 
-function readingDistance(element: HTMLImageElement): readonly [band: number, distance: number] {
-	const { top, bottom } = element.getBoundingClientRect();
-	if (bottom <= 0) return [2, -bottom];
-	if (top >= innerHeight) return [1, top - innerHeight];
-	return [0, top];
-}
-
-function byReadingDistance(a: Request, b: Request): number {
-	const [bandA, distanceA] = readingDistance(a.image.element);
-	const [bandB, distanceB] = readingDistance(b.image.element);
-	return bandA - bandB || distanceA - distanceB;
+function readingDistance(request: Request) {
+	const { visible } = placementOf(request.image.element);
+	const top = visible.top - scrollY;
+	const left = visible.left - scrollX;
+	if (!visible.width || !visible.height || left >= innerWidth || left + visible.width <= 0)
+		return { request, band: 3, distance: Math.abs(left) };
+	if (top + visible.height <= 0) return { request, band: 2, distance: -top - visible.height };
+	if (top >= innerHeight) return { request, band: 1, distance: top - innerHeight };
+	return { request, band: 0, distance: top };
 }
 
 /** Finds the page's manga images, translates them through its host, and tracks each one. */
@@ -306,7 +311,10 @@ export class Reader {
 					this.host.cancel(this.jobInHost);
 					this.jobInHost = undefined;
 				}
-				this.resizes.unobserve(image.element);
+				if (this.known.get(image.element) === image) {
+					this.known.delete(image.element);
+					this.resizes.unobserve(image.element);
+				}
 			}
 			this.images = this.images.filter((image) => !stale.includes(image));
 			this.requests = this.requests.filter((request) => !stale.includes(request.image));
@@ -321,7 +329,7 @@ export class Reader {
 		if (!this.running) return;
 		if (image.status.kind === 'working') return;
 		this.markWaiting(image);
-		this.requests.push({ image, force });
+		this.requests.push({ image, force, pageUrl: location.href });
 		this.sendNext();
 	}
 
@@ -338,11 +346,17 @@ export class Reader {
 
 	private sendNext(): void {
 		if (!this.running || this.jobInHost) return;
-		this.requests = this.requests.filter(({ image }) => !image.isStale);
-		const [next] = [...this.requests, ...this.untranslatedNearView()].sort(byReadingDistance);
+		this.requests = this.requests.filter(({ image }) => {
+			if (!image.isStale) return true;
+			image.status = { kind: 'idle' };
+			return false;
+		});
+		const [next] = [...this.requests, ...this.untranslatedNearView()]
+			.map(readingDistance)
+			.sort((a, b) => a.band - b.band || a.distance - b.distance);
 		if (!next) return;
-		this.requests = this.requests.filter((request) => request !== next);
-		void this.send(next);
+		this.requests = this.requests.filter((request) => request !== next.request);
+		void this.send(next.request);
 	}
 
 	private untranslatedNearView(): Request[] {
@@ -350,11 +364,11 @@ export class Reader {
 		return [...this.visible].flatMap((element) => {
 			if (!isMangaPage(element)) return [];
 			const image = this.imageFor(element);
-			return image.status.kind === 'idle' ? [{ image, force: false }] : [];
+			return image.status.kind === 'idle' ? [{ image, force: false, pageUrl: location.href }] : [];
 		});
 	}
 
-	private async send({ image, force }: Request): Promise<void> {
+	private async send({ image, force, pageUrl }: Request): Promise<void> {
 		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image);
 		this.jobInHost = jobId;
 		let progress: JobProgress = { kind: 'queued' };
@@ -406,7 +420,7 @@ export class Reader {
 			jobId,
 			{
 				imageUrl: url,
-				pageUrl: location.href,
+				pageUrl,
 				targetLanguage: this.settings.targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
