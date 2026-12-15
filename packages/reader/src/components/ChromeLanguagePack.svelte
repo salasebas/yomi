@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoIcon from '@lucide/svelte/icons/info';
 	import {
 		chromeTranslatorAvailability,
 		createChromeTranslator,
@@ -12,6 +13,7 @@
 	import { Badge } from '@yomi/svelte-ui/components/badge';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Item from '@yomi/svelte-ui/components/item';
+	import * as Popover from '@yomi/svelte-ui/components/popover';
 	import { Progress } from '@yomi/svelte-ui/components/progress';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { percent } from '../format';
@@ -63,12 +65,12 @@
 				case 'available':
 					return 'Chrome runs this model on your device.';
 				case 'downloadable':
-					return 'Several GB. Keep open.';
+					return 'Downloads several GB.';
 				case 'downloading':
 					return 'Chrome is downloading Gemini Nano.';
 				case 'unavailable':
 				case 'unsupported':
-					return 'Unavailable here. Choose another translator.';
+					return 'Unavailable in this browser.';
 			}
 		}
 		switch (availability) {
@@ -116,7 +118,53 @@
 
 <Item.Root variant="outline" size="sm" data-language-pack={nano ? undefined : availability}>
 	<Item.Content>
-		<Item.Title>{title}</Item.Title>
+		<Item.Title
+			>{title}
+			{#if nano}
+				<Popover.Root>
+					<Popover.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant="ghost"
+								size="icon-xs"
+								aria-label="How to set up Gemini Nano"><InfoIcon /></Button
+							>
+						{/snippet}
+					</Popover.Trigger>
+					<Popover.Content side="top" aria-label="Gemini Nano setup" collisionPadding={12}>
+						<Popover.Header>
+							<Popover.Title>Set up Gemini Nano</Popover.Title>
+							<Popover.Description>
+								{#if availability === 'unavailable' || availability === 'unsupported'}
+									Use an up-to-date desktop Chrome with 22 GB free and an unmetered connection.
+									Development browsers can disable Nano. Try a regular Chrome window with Yomi
+									installed.
+								{:else if availability === 'available'}
+									Nano is ready. Use Translate again on a saved page to get a new translation.
+								{:else if availability === 'downloading' || progress}
+									Keep this window open until the download finishes and Nano shows Ready.
+								{:else}
+									In Yomi’s settings, click Download next to Gemini Nano. Keep the tab open until
+									you see Ready.
+								{/if}
+							</Popover.Description>
+						</Popover.Header>
+						<p>
+							The separate language pack translates one bubble at a time if Nano can’t translate the
+							page.
+						</p>
+						<Button
+							variant="outline"
+							size="sm"
+							href="https://developer.chrome.com/docs/ai/get-started#required_hardware"
+							target="_blank"
+							rel="noreferrer">Chrome requirements</Button
+						>
+					</Popover.Content>
+				</Popover.Root>
+			{/if}
+		</Item.Title>
 		<Item.Description>{description}</Item.Description>
 		{#if progress}
 			<Progress

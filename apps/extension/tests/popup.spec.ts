@@ -291,6 +291,13 @@ test('Gemini Nano is opt-in and downloads only on a click', async ({
 	const translator = popup.getByRole('combobox', { name: 'Translator' });
 	await expect(translator).toHaveValue('chrome');
 	await translator.selectOption('nano');
+	const help = popup.getByRole('button', { name: 'How to set up Gemini Nano' });
+	await help.press('Enter');
+	const setup = popup.getByRole('dialog', { name: 'Gemini Nano setup' });
+	await expect(setup.getByRole('link', { name: 'Chrome requirements' })).toBeVisible();
+	await popup.keyboard.press('Escape');
+	await expect(setup).toBeHidden();
+	await expect(help).toBeFocused();
 	const model = popup.locator('[data-slot="item"]').filter({ hasText: 'Gemini Nano' });
 	await model.getByRole('button', { name: 'Download Gemini Nano', exact: true }).click();
 	await expect(model.getByText('Ready')).toBeVisible();
