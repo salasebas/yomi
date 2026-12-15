@@ -328,6 +328,47 @@ Each trial ran on the [local translation benchmark](../apps/web/tests/README.md#
 | Previous pages without the Japanese                | Pages without a refresh took 3% less time, inside run-to-run noise.                                                                                                                                                                  |
 | Qwen3 1.7B instead of Qwen3 4B                     | Finished pages took about 40% less time, but 5 of 22 requests looped until `max_tokens` and one page failed.                                                                                                                         |
 
+#### Visual context for dialogue
+
+Keep Qwen3 4B with text alone. In [#31](https://github.com/salasebas/yomi/issues/31), all three English hits with artwork came from one line. On Rasetugari 039, line 9, Qwen3.5 wrote "I'm starting to regain my senses" without the page and "He's starting to regain his senses" with it. On Balloon Dream 009, line 3, it still called Mizuki "this guy" in all three rounds. The extra 1.21 GB to download and the higher memory peaks bought too few consistent gains to offer a visual mode.
+
+The trial used headless Chromium 159 and WebGPU on an Apple M5 Pro with 48 GB of memory. Each row covers three passes over the same seven pages, with fresh context per series and pass. The inputs were the numbered Japanese lines in [OpenMantra](../apps/web/src/playground/openmantra-text.json), in the order below. The images stayed on the device.
+
+| Target  | Model and input           | Hit | Conflict | Unmarked | Seconds per page | Download, GB | GPU peak, MiB | Renderer peak, MiB |
+| ------- | ------------------------- | --: | -------: | -------: | ---------------: | -----------: | ------------: | -----------------: |
+| Spanish | Qwen3 4B, text            |   0 |       11 |       16 |              6.8 |         2.28 |          3974 |               1530 |
+| Spanish | Qwen3.5 4B, text          |   0 |       13 |       14 |             11.2 |         3.49 |          5139 |               7067 |
+| Spanish | Qwen3.5 4B, text and page |   2 |       11 |       14 |             12.5 |         3.49 |          5928 |               6891 |
+| English | Qwen3 4B, text            |   0 |        1 |       17 |              9.5 |         2.28 |          3976 |               1559 |
+| English | Qwen3.5 4B, text and page |   3 |        3 |       12 |             13.4 |         3.49 |          5876 |               6911 |
+
+Page time is the median of 21 translation calls, including retries. It excludes model loading, OCR and drawing the numbered markers. Download counts model files and the WebLLM library where applicable. The two memory columns give separate process peaks from macOS `footprint`. They can occur at different times.
+
+The [local translator](../apps/web/tests/README.md#measure-the-local-model) ran through WebLLM at `b599c9a`. [Qwen3.5 4B](https://huggingface.co/onnx-community/Qwen3.5-4B-ONNX-OPT/tree/bb072268d0912bdc5cf4f41c8c6f53a03fd68624) ran through Transformers.js 4.3.2 with q4f16 embeddings and decoder, an fp16 vision encoder, thinking off, temperature 0.3 and repetition penalty 1.05. Both Qwen3.5 runs in Spanish loaded the vision encoder. Adding the page raised median time to first token from 0.66 to 2.47 seconds.
+
+The visual prompt added the page at 1,024 pixels on its long side, with a number at the top of each text box. It asked the model to use the art to identify speakers, listeners and references. Qwen3.5 lacked WebLLM's JSON grammar. The trial stripped Markdown fences and kept valid translations even when the context failed validation. None of the 21 Spanish calls in either Qwen3.5 run supplied a valid context update. Recent translations still carried forward. The two Spanish runs with Qwen3.5 isolate the effect of adding the numbered page and its instructions.
+
+##### Lines scored
+
+Line numbers start at one. Each example shows a reading supported by the panel. Spanish has nine checks per pass and English has six. Three lines count in both languages.
+
+| Page                                                                                  | Line | Visual clue and expected reading                              | Spanish                                        | English                    |
+| ------------------------------------------------------------------------------------- | ---: | ------------------------------------------------------------- | ---------------------------------------------- | -------------------------- |
+| [Balloon Dream 007](../apps/web/public/samples/ja/variant-balloon_dream-007-half.jpg) |    7 | Aikawa thinks about Mizuki as she smiles at him.              | ¿Qué le pasa a esta chica?                     | What's with her?           |
+| [Balloon Dream 009](../apps/web/public/samples/ja/openmantra-balloon_dream-009.jpg)   |    3 | Mizuki struggles with the balloon. Aikawa means her.          | Esta chica es tonta.                           | She's an idiot.            |
+| Balloon Dream 009                                                                     |    5 | Aikawa addresses the girl staring at him.                     | ¿Por qué estás tan sorprendida?                |                            |
+| [Boureisougi 004](../apps/web/public/samples/ja/openmantra-boureisougi-004.jpg)       |    8 | Suzume, the young woman in the sweater, describes herself.    | Soy una estudiante de maquillaje.              |                            |
+| [Boureisougi 018](../apps/web/public/samples/ja/openmantra-boureisougi-018.jpg)       |    1 | The driver addresses Suzume in the passenger seat.            | Todavía eres una niña.                         |                            |
+| Boureisougi 018                                                                       |    2 | Suzume recalls the words of her sister at the wheel.          |                                                | She told me that.          |
+| [Boureisougi 026](../apps/web/public/samples/ja/openmantra-boureisougi-026.jpg)       |    4 | Suzume stands behind her sister and describes her own work.   | Estoy segura de que me quedó bien.             |                            |
+| [Rasetugari 039](../apps/web/public/samples/ja/openmantra-rasetugari-039.jpg)         |    2 | Kureha, the woman with pointed ears, refuses to stay down.    | ¿Cómo voy a quedarme tirada por un solo golpe? |                            |
+| Rasetugari 039                                                                        |    4 | Smoke rises from Kureha's side. She closed her own wound.     |                                                | She cauterized it?!        |
+| Rasetugari 039                                                                        |    9 | The demon notices the young man it possesses waking up.       |                                                | He's coming to his senses. |
+| [Rasetugari 050](../apps/web/public/samples/ja/openmantra-rasetugari-050.jpg)         |    1 | Hiroya addresses Kureha on his back.                          | ¡Cómo pesas!                                   | You're heavy.              |
+| Rasetugari 050                                                                        |    3 | Hiroya, the young man carrying her, describes his exhaustion. | Estoy agotado.                                 |                            |
+
+The scorer matched words in each line. A conflicting marker took precedence over a hit, such as "niño" instead of "niña". Unmarked means neither list matched. It includes neutral wording, missed synonyms and even an English answer on Boureisougi 004 in Spanish. On Rasetugari 039, line 9, the check looked for masculine or feminine third-person pronouns, so "I'm" counted as unmarked. A marker can also attach to the wrong noun. The Spanish baseline called a plan stupid on Balloon Dream 009, and the scorer counted the masculine adjective as a conflict. They cannot establish overall translation accuracy.
+
 #### Bubbles as the local model writes them
 
 Issue #48 streams the answer of the local model, and the reader draws each bubble once its translation and its cleaned patches are ready. Every run below used headless Chromium 159 with WebGPU on the Apple M5 Pro.
