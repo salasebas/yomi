@@ -1,19 +1,26 @@
 import type { PageRegion } from '@yomi/engine';
-import { base64ToBytes } from './base64';
+import { decodePatches } from './drawing';
 import type { ReaderHost, ReaderSettings } from './host';
-import type { EncodedBubble, EncodedPatch, JobProgress, TranslatorKind } from './job';
+import type { ComposeRequest, EncodedBubble, JobProgress, TranslatorKind } from './job';
+import {
+	archiveEntryName,
+	archiveName,
+	saveFile,
+	translatedFileName,
+	zipFiles,
+	type PageFile
+} from './page-files';
 import { isMangaPage, PageImage, type DecodedPatch, type Drawing } from './page-image.svelte';
 
 /** Jobs a tab keeps in flight while translating a site automatically. */
 const AUTO_CONCURRENCY = 2;
 
-async function decodePatches(patches: readonly EncodedPatch[]): Promise<DecodedPatch[]> {
-	return Promise.all(
-		patches.map(async (patch) => ({
-			box: patch.box,
-			bitmap: await createImageBitmap(new Blob([base64ToBytes(patch.png)], { type: 'image/png' }))
-		}))
-	);
+function messageOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+function documentOrder(a: Element, b: Element): number {
+	return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 }
 
 /** A `blob:` URL belongs to the page's origin, so a job that runs elsewhere gets its bytes instead. */
@@ -31,11 +38,10 @@ async function transferableUrl(url: string): Promise<string> {
 	});
 }
 
-function imageAt(x: number, y: number): HTMLImageElement | undefined {
-	for (const element of document.elementsFromPoint(x, y)) {
-		if (element instanceof HTMLImageElement && isMangaPage(element)) return element;
-	}
-	return undefined;
+function snapshot(image: PageImage): ComposeRequest {
+	const status = image.status;
+	if (status.kind !== 'done') throw new Error('The image is no longer translated.');
+	return { imageUrl: image.url, page: status.page, patches: status.encodedPatches };
 }
 
 /** Finds the page's manga images, translates them through its host, and tracks each one. */
@@ -43,6 +49,8 @@ export class Reader {
 	/** Images with a translation, a job or an error, in the order they were started. */
 	images = $state<PageImage[]>([]);
 	hovered = $state<PageImage | undefined>();
+	/** Every translated image of the page is being saved into one ZIP. */
+	savingAll = $state(false);
 	settings: ReaderSettings;
 
 	private readonly known = new WeakMap<HTMLImageElement, PageImage>();
@@ -158,7 +166,13 @@ export class Reader {
 		const pointer = this.pointer;
 		this.pointer = undefined;
 		if (!pointer) return;
-		const element = imageAt(pointer.x, pointer.y);
+		const element = document
+			.elementsFromPoint(pointer.x, pointer.y)
+			.find((candidate): candidate is HTMLImageElement => {
+				if (!(candidate instanceof HTMLImageElement)) return false;
+				const known = this.known.get(candidate);
+				return (known?.status.kind === 'done' && !known.isStale) || isMangaPage(candidate);
+			});
 		const image = element ? this.imageFor(element) : undefined;
 		if (image !== this.hovered) {
 			image?.measure();
@@ -176,6 +190,70 @@ export class Reader {
 	toggleOriginal(element: HTMLImageElement): void {
 		const image = this.known.get(element);
 		if (image?.status.kind === 'done') image.showOriginal = !image.showOriginal;
+	}
+
+	downloadElement(element: HTMLImageElement): void {
+		const image = this.known.get(element);
+		if (image && !image.isStale) void this.download(image);
+	}
+
+	downloadAllFrom(element: HTMLImageElement): void {
+		const image = this.known.get(element);
+		if (image && !image.isStale) void this.downloadAll(image);
+	}
+
+	/** Saves the translated image at its full resolution, drawn as the overlay draws it. */
+	download(image: PageImage): Promise<void> {
+		return this.saveShowingOn(image, async () =>
+			saveFile(await this.compose(snapshot(image)), translatedFileName(image.url))
+		);
+	}
+
+	/**
+	 * Saves every translated image of the page, in reading order, as one ZIP. `origin`, the
+	 * translated image the user asked from, shows the progress and any failure.
+	 */
+	async downloadAll(origin: PageImage): Promise<void> {
+		if (this.savingAll || origin.status.kind !== 'done') return;
+		this.savingAll = true;
+		try {
+			await this.saveShowingOn(origin, async () => {
+				const translated = this.images
+					.filter((image) => image.status.kind === 'done' && !image.isStale)
+					.sort((a, b) => documentOrder(a.element, b.element))
+					.map(snapshot);
+				const files: PageFile[] = [];
+				for (const [index, image] of translated.entries()) {
+					try {
+						files.push({
+							name: archiveEntryName(index, translated.length, image.imageUrl),
+							blob: await this.compose(image)
+						});
+					} catch (error) {
+						throw new Error(`Page ${index + 1} could not be drawn: ${messageOf(error)}`);
+					}
+				}
+				saveFile(await zipFiles(files), archiveName(document.title, location.hostname));
+			});
+		} finally {
+			this.savingAll = false;
+		}
+	}
+
+	private async saveShowingOn(image: PageImage, save: () => Promise<void>): Promise<void> {
+		if (image.download.kind === 'saving') return;
+		image.download = { kind: 'saving' };
+		try {
+			await save();
+			image.download = { kind: 'idle' };
+		} catch (error) {
+			image.download = { kind: 'failed', message: messageOf(error) };
+		}
+	}
+
+	/** Draws the image where jobs run, which can read its pixels. */
+	private async compose(request: ComposeRequest): Promise<Blob> {
+		return this.host.compose({ ...request, imageUrl: await transferableUrl(request.imageUrl) });
 	}
 
 	private imageFor(element: HTMLImageElement): PageImage {
@@ -225,6 +303,7 @@ export class Reader {
 		};
 		showWorking();
 		image.showOriginal = false;
+		if (image.download.kind === 'failed') image.download = { kind: 'idle' };
 		const isCurrent = () =>
 			this.running && image.status.kind === 'working' && image.status.jobId === jobId;
 		const bubbles = new Map<number, { region: PageRegion; patches: DecodedPatch[] }>();
@@ -286,7 +365,14 @@ export class Reader {
 						return;
 					case 'done':
 						void decodePatches(update.result.patches).then((patches) => {
-							if (isCurrent()) image.status = { kind: 'done', page: update.result.page, patches };
+							if (isCurrent()) {
+								image.status = {
+									kind: 'done',
+									page: update.result.page,
+									patches,
+									encodedPatches: update.result.patches
+								};
+							}
 							this.pumpAutoTranslate();
 						});
 						return;
@@ -329,9 +415,7 @@ export class Reader {
 	private pumpAutoTranslate(): void {
 		if (!this.running || !this.autoTranslate) return;
 		let working = this.images.filter((image) => image.status.kind === 'working').length;
-		const candidates = [...this.visible].sort((a, b) =>
-			a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-		);
+		const candidates = [...this.visible].sort(documentOrder);
 		for (const element of candidates) {
 			if (working >= AUTO_CONCURRENCY) return;
 			if (!isMangaPage(element)) continue;

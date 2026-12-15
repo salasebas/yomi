@@ -16,9 +16,10 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 2. Hovering a manga image shows a **Translate** button. Images smaller than a page, such as icons and avatars, are ignored: the image must be at least 300 pixels on its short side and shown at least 200 pixels. On an image shown narrower than 400 pixels, the buttons show only their icons; the progress keeps its text. The options page and the playground can turn the buttons off; the progress and the error of a job still show.
 3. Clicking it translates that image. The first time, the models it needs download, and the button shows the progress. Right-clicking any image offers the same actions: **Translate image**, then **Translate again** and **Show original** once it is translated.
 4. The translation appears in a layer over the image. With the local model, each bubble appears as soon as the model has translated it, while the model writes the rest of the page. The page's `<img>` is never modified, so **Original** only hides the layer.
-5. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
-6. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-7. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, and lists the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
+5. **Download translation**, next to **Original**, saves the translated image as a PNG at the image's full resolution. Right-clicking a translated image offers it as **Download translated image**, and also **Download all translated images**: one ZIP with every translated image of the page, numbered in reading order. The image that was right-clicked shows the ZIP's progress, and which page failed if one could not be drawn. See [Downloads draw the overlay again](#downloads-draw-the-overlay-again).
+6. The popup's **Translate this site as I scroll** switch translates each image of that site as it enters the viewport.
+7. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
+8. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, and lists the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
 
 ## Pipeline
 
@@ -50,13 +51,19 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 | ------------------ | -------------------------------------------------------------------------------------------------------------- |
 | Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.      |
 | Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
-| Offscreen document | Steps 0 to 5: fetching, every model, the Translator API and the API key translator. No lifetime limit.         |
+| Offscreen document | Fetches images, runs models and translators, and draws downloads. No lifetime limit.                           |
 | Popup              | The target language, the translator and the switch for the current site.                                       |
 | Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
 
 Model downloads also run in the offscreen document, so they keep going after the popup or the options page closes. Each of those pages opens a port when it loads, gets the downloads running at that moment and then every change to them, so it shows the same progress after a reload. A partial download keeps every file it finished and then fetches only the missing ones, six at a time.
 
 The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
+
+### Downloads draw the overlay again
+
+A download needs the image's pixels, which the content script cannot read for the reason above, so the offscreen document draws it. The content script sends back the image URL, the translated regions and the cleaned patches as the job returned them. The offscreen document fetches the image again, draws it on a canvas at its full resolution, draws the patches and the lettering over it with the same function the overlay uses, and returns a PNG in 3 MiB chunks so each encoded message fits within Chrome's limit. The lettering is laid out in image pixels, so it wraps and sizes the same as on screen, where the overlay scales its canvas to the displayed image. The playground's worker draws downloads the same way.
+
+A ZIP holds the translated images of the page ordered as they appear in the document, the order a reader scrolls through them. Its entries are stored without compression, because PNG is already compressed, and each name starts with its place, padded so that any file list sorts them in reading order. The content script saves both files through a link with the `download` attribute, so the extension needs no `downloads` permission.
 
 The content script and the offscreen document get their code from `packages/reader`. Its `Reader` finds the manga images, shows the buttons and draws the overlay, and hands each job to a `ReaderHost`. In the extension, the host is the port to the offscreen document, where `JobRunner` runs steps 0 to 5. `JobRunner` runs one job at a time, and a page or document holds a single runner: ONNX Runtime has one WASM instance per page, and two runners would run models on it at the same time.
 

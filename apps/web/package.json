@@ -10,6 +10,7 @@
 		"astro": "astro",
 		"check": "astro check",
 		"test:ocr-quality": "playwright test ocr-quality",
+		"test:download": "playwright test tests/download.spec.ts",
 		"bench:local-translation": "playwright test local-translation"
 	},
 	"dependencies": {

@@ -79,7 +79,7 @@ export interface JobRunnerOptions {
 	readonly apiConnection?: () => Promise<ApiConnection>;
 }
 
-async function fetchImage(url: string): Promise<ImageBitmap> {
+export async function fetchImage(url: string): Promise<ImageBitmap> {
 	let response: Response;
 	try {
 		response = await fetch(url, { credentials: 'include' });

@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { drawLayout, layoutPage, type TranslatedPage } from '@yomi/engine';
-	import { LETTERING_FONT, loadLetteringFont } from '../font';
+	import type { TranslatedPage } from '@yomi/engine';
+	import { drawTranslation } from '../drawing';
+	import { loadLetteringFont } from '../font';
 	import type { DecodedPatch } from '../page-image.svelte';
 
 	/** The backing store never grows past this many pixels per side. */
@@ -26,7 +27,7 @@
 	async function draw(canvas: HTMLCanvasElement) {
 		const scene = { page, patches, width, height };
 		const id = ++latestDraw;
-		await loadLetteringFont(fontUrl);
+		await loadLetteringFont({ url: fontUrl, fonts: document.fonts });
 		if (id !== latestDraw) return;
 		const ratio = Math.min(
 			window.devicePixelRatio || 1,
@@ -44,10 +45,7 @@
 			0,
 			0
 		);
-		for (const patch of scene.patches) context.drawImage(patch.bitmap, patch.box.x1, patch.box.y1);
-		for (const { region, layout } of layoutPage(context, scene.page, LETTERING_FONT)) {
-			drawLayout(context, region, layout, LETTERING_FONT);
-		}
+		drawTranslation(context, scene);
 	}
 </script>
 

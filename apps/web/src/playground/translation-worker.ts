@@ -6,7 +6,8 @@ import {
 	useOnnxRuntimeFiles,
 	type ModelLibrary
 } from '@yomi/engine';
-import type { JobUpdate } from '@yomi/reader/job';
+import { composeTranslation } from '@yomi/reader/compose';
+import type { ComposeRequest, JobUpdate } from '@yomi/reader/job';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
@@ -50,10 +51,32 @@ const runner = new JobRunner({
 	}
 });
 const jobs = new Map<string, AbortController>();
+const letteringFont = { url: '/fonts/comic-neue-bold.woff2', fonts: self.fonts };
+
+function compose(requestId: string, request: ComposeRequest): void {
+	composeTranslation(request, letteringFont).then(
+		(png) => self.postMessage({ kind: 'composed', requestId, png } satisfies TranslationEvent),
+		(error: unknown) => {
+			console.error('Yomi could not compose a translated image', {
+				imageUrl: request.imageUrl,
+				error
+			});
+			self.postMessage({
+				kind: 'compose-failed',
+				requestId,
+				message: toJobError(error).message
+			} satisfies TranslationEvent);
+		}
+	);
+}
 
 self.onmessage = ({ data }: MessageEvent<TranslationRequest>) => {
 	if (data.kind === 'cancel') {
 		jobs.get(data.jobId)?.abort();
+		return;
+	}
+	if (data.kind === 'compose') {
+		compose(data.requestId, data.request);
 		return;
 	}
 	const { jobId, job } = data;

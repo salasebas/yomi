@@ -43,17 +43,37 @@ function createImageMenu(): void {
 		contexts: ['image'],
 		visible: false
 	});
+	browser.contextMenus.create({
+		id: 'download' satisfies ImageMenuItem,
+		title: 'Download translated image',
+		contexts: ['image'],
+		visible: false
+	});
+	browser.contextMenus.create({
+		id: 'download-all' satisfies ImageMenuItem,
+		title: 'Download all translated images',
+		contexts: ['image'],
+		visible: false
+	});
 }
 
-/** Shows the menu while Yomi is enabled; a tab reveals the original toggle once its image is translated. */
+/** Shows the menu while Yomi is enabled; a tab reveals the other items on a translated image. */
 async function showImageMenu(enabled: boolean): Promise<void> {
 	await Promise.all([
 		browser.contextMenus.update('translate' satisfies ImageMenuItem, { visible: enabled }),
-		browser.contextMenus.update('toggle-original' satisfies ImageMenuItem, { visible: false })
+		browser.contextMenus.update('toggle-original' satisfies ImageMenuItem, { visible: false }),
+		browser.contextMenus.update('download' satisfies ImageMenuItem, { visible: false }),
+		browser.contextMenus.update('download-all' satisfies ImageMenuItem, { visible: false })
 	]);
 }
 
-async function updateImageMenu({ working, translated, showsOriginal }: ImageMenuState) {
+async function updateImageMenu({
+	working,
+	translated,
+	showsOriginal,
+	downloading,
+	savingAll
+}: ImageMenuState) {
 	await Promise.all([
 		browser.contextMenus.update('translate' satisfies ImageMenuItem, {
 			title: translated ? 'Translate again' : 'Translate image',
@@ -62,6 +82,14 @@ async function updateImageMenu({ working, translated, showsOriginal }: ImageMenu
 		browser.contextMenus.update('toggle-original' satisfies ImageMenuItem, {
 			title: showsOriginal ? 'Show translation' : 'Show original',
 			visible: translated
+		}),
+		browser.contextMenus.update('download' satisfies ImageMenuItem, {
+			visible: translated,
+			enabled: !downloading
+		}),
+		browser.contextMenus.update('download-all' satisfies ImageMenuItem, {
+			visible: translated,
+			enabled: !savingAll && !downloading
 		})
 	]);
 }

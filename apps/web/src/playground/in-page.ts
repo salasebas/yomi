@@ -1,6 +1,12 @@
 import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
 import { Reader, ReaderLayer, type ReaderHost, type ReaderSettings } from '@yomi/reader';
-import { isFinal, type JobUpdate, type TranslateJob, type TranslatorKind } from '@yomi/reader/job';
+import {
+	isFinal,
+	type ComposeRequest,
+	type JobUpdate,
+	type TranslateJob,
+	type TranslatorKind
+} from '@yomi/reader/job';
 import { mount, unmount } from 'svelte';
 import { PLAYGROUND_TRANSLATORS } from './in-page-preferences';
 import type {
@@ -26,10 +32,16 @@ async function replyToChromeRequest(request: ChromeRequest, port: MessagePort): 
 	port.close();
 }
 
+interface Composition {
+	resolve(png: Blob): void;
+	reject(error: Error): void;
+}
+
 class InPageHost implements ReaderHost {
 	readonly fontUrl = '/fonts/comic-neue-bold.woff2';
 	readonly translators = PLAYGROUND_TRANSLATORS;
 	private readonly jobs = new Map<string, (update: JobUpdate) => void>();
+	private readonly compositions = new Map<string, Composition>();
 	private worker?: Worker;
 
 	constructor(
@@ -54,10 +66,24 @@ class InPageHost implements ReaderHost {
 		}
 	}
 
+	compose(request: ComposeRequest): Promise<Blob> {
+		const requestId = crypto.randomUUID();
+		return new Promise((resolve, reject) => {
+			this.compositions.set(requestId, { resolve, reject });
+			try {
+				const worker = (this.worker ??= this.startWorker());
+				worker.postMessage({ kind: 'compose', requestId, request } satisfies TranslationRequest);
+			} catch (error) {
+				this.failJobs(error instanceof Error ? error.message : String(error));
+			}
+		});
+	}
+
 	stop(): void {
 		this.worker?.terminate();
 		this.worker = undefined;
 		this.jobs.clear();
+		this.compositions.clear();
 	}
 
 	private startWorker(): Worker {
@@ -65,14 +91,26 @@ class InPageHost implements ReaderHost {
 			type: 'module'
 		});
 		worker.onmessage = ({ data, ports }: MessageEvent<TranslationEvent>) => {
-			if (data.kind === 'job') {
-				const listener = this.jobs.get(data.jobId);
-				if (isFinal(data.update)) this.jobs.delete(data.jobId);
-				listener?.(data.update);
-				return;
+			switch (data.kind) {
+				case 'job': {
+					const listener = this.jobs.get(data.jobId);
+					if (isFinal(data.update)) this.jobs.delete(data.jobId);
+					listener?.(data.update);
+					return;
+				}
+				case 'composed':
+					this.compositions.get(data.requestId)?.resolve(data.png);
+					this.compositions.delete(data.requestId);
+					return;
+				case 'compose-failed':
+					this.compositions.get(data.requestId)?.reject(new Error(data.message));
+					this.compositions.delete(data.requestId);
+					return;
+				default: {
+					const port = ports[0];
+					if (port) void replyToChromeRequest(data, port);
+				}
 			}
-			const port = ports[0];
-			if (port) void replyToChromeRequest(data, port);
 		};
 		worker.onerror = (event) => {
 			if (this.worker === worker) this.failJobs(event.message || 'The translation worker stopped.');
@@ -82,9 +120,11 @@ class InPageHost implements ReaderHost {
 
 	private failJobs(message: string): void {
 		const listeners = [...this.jobs.values()];
+		const compositions = [...this.compositions.values()];
 		this.stop();
 		for (const listener of listeners)
 			listener({ kind: 'failed', error: { code: 'failed', message } });
+		for (const composition of compositions) composition.reject(new Error(message));
 	}
 }
 

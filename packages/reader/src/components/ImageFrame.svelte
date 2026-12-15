@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import DownloadIcon from '@lucide/svelte/icons/download';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
@@ -21,7 +22,8 @@
 	const showsToolbar = $derived(
 		(hovered && reader.settings.hoverButtons) ||
 			image.status.kind === 'working' ||
-			image.status.kind === 'failed'
+			image.status.kind === 'failed' ||
+			image.download.kind !== 'idle'
 	);
 
 	const drawing = $derived(
@@ -92,6 +94,13 @@
 					</Button>
 				{:else if image.status.kind === 'done'}
 					{@const toggle = image.showOriginal ? 'Translation' : 'Original'}
+					{#if image.download.kind === 'failed'}
+						<Alert.Root variant="destructive">
+							<CircleAlertIcon />
+							<Alert.Title>Could not download</Alert.Title>
+							<Alert.Description>{image.download.message}</Alert.Description>
+						</Alert.Root>
+					{/if}
 					<div class="flex gap-1">
 						<Button
 							{size}
@@ -106,6 +115,20 @@
 								<EyeOffIcon />
 							{/if}
 							<span class={label}>{toggle}</span>
+						</Button>
+						<Button
+							size="icon-sm"
+							variant="secondary"
+							aria-label="Download translation"
+							title="Download translation"
+							disabled={image.download.kind === 'saving'}
+							onclick={(event) => event.isTrusted && reader.download(image)}
+						>
+							{#if image.download.kind === 'saving'}
+								<Spinner />
+							{:else}
+								<DownloadIcon />
+							{/if}
 						</Button>
 						<Button
 							size="icon-sm"

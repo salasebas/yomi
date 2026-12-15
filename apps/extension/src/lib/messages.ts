@@ -1,5 +1,5 @@
 import { ApiConnection, type DownloadEvent, type ModelDownload } from '@yomi/engine';
-import { TranslateJob, type JobUpdate } from '@yomi/reader/job';
+import { ComposeRequest, TranslateJob, type JobUpdate } from '@yomi/reader/job';
 import { z } from 'zod';
 
 /** Port from a content script to the offscreen document, one per tab. */
@@ -13,7 +13,7 @@ export const OpenSettings = z.object({ type: z.literal('open-settings') });
 export const ReadApiConnection = z.object({ type: z.literal('read-api-connection') });
 
 /** The right-click menu's items on an image. */
-export const ImageMenuItem = z.enum(['translate', 'toggle-original']);
+export const ImageMenuItem = z.enum(['translate', 'toggle-original', 'download', 'download-all']);
 export type ImageMenuItem = z.infer<typeof ImageMenuItem>;
 
 /** From the service worker to the tab: the user picked an item on the image they right-clicked. */
@@ -28,19 +28,27 @@ export const ImageMenuState = z.object({
 	type: z.literal('image-menu-state'),
 	working: z.boolean(),
 	translated: z.boolean(),
-	showsOriginal: z.boolean()
+	showsOriginal: z.boolean(),
+	downloading: z.boolean(),
+	/** The tab is saving its translated images into one ZIP. */
+	savingAll: z.boolean()
 });
 export type ImageMenuState = z.infer<typeof ImageMenuState>;
 
 export const PageRequest = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('translate'), jobId: z.string(), job: TranslateJob }),
-	z.object({ kind: z.literal('cancel'), jobId: z.string() })
+	z.object({ kind: z.literal('cancel'), jobId: z.string() }),
+	z.object({ kind: z.literal('compose'), requestId: z.string(), request: ComposeRequest })
 ]);
 
 export type PageRequest = z.infer<typeof PageRequest>;
 
-/** A job's update, addressed to the job it belongs to. */
-export type PageResponse = JobUpdate & { readonly jobId: string };
+/** A job's update, addressed to the job it belongs to, or the answer to a `compose` request. */
+export type PageResponse =
+	| (JobUpdate & { readonly jobId: string })
+	| { readonly kind: 'png-chunk'; readonly requestId: string; readonly bytes: string }
+	| { readonly kind: 'composed'; readonly requestId: string }
+	| { readonly kind: 'compose-failed'; readonly requestId: string; readonly message: string };
 
 export const ModelsRequest = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('download'), modelId: z.string() })

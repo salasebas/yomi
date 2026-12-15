@@ -1,5 +1,5 @@
 import type { Box, TranslatedPage } from '@yomi/engine';
-import type { JobError, JobProgress } from './job';
+import type { EncodedPatch, JobError, JobProgress } from './job';
 
 /** Icons, avatars and thumbnails are smaller than this; manga pages are not. */
 const MIN_NATURAL_SIDE = 300;
@@ -39,8 +39,18 @@ export type ImageStatus =
 			/** The bubbles translated so far, until the whole page is; `undefined` before the first. */
 			readonly drawing: Drawing | undefined;
 	  }
-	| ({ readonly kind: 'done' } & Drawing)
+	| ({
+			readonly kind: 'done';
+			/** The patches as the job sent them, to draw the image again at full resolution. */
+			readonly encodedPatches: readonly EncodedPatch[];
+	  } & Drawing)
 	| { readonly kind: 'failed'; readonly error: JobError };
+
+/** Saving the translated image as a file. */
+export type DownloadStatus =
+	| { readonly kind: 'idle' }
+	| { readonly kind: 'saving' }
+	| { readonly kind: 'failed'; readonly message: string };
 
 export function isMangaPage(image: HTMLImageElement): boolean {
 	if (!image.complete || image.naturalWidth === 0) return false;
@@ -177,6 +187,7 @@ export class PageImage {
 		visible: { left: 0, top: 0, width: 0, height: 0 }
 	});
 	status = $state.raw<ImageStatus>({ kind: 'idle' });
+	download = $state.raw<DownloadStatus>({ kind: 'idle' });
 	showOriginal = $state(false);
 
 	private readonly source: string;

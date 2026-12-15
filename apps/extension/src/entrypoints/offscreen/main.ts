@@ -8,6 +8,9 @@ import {
 	watchDownloads,
 	type ModelLibrary
 } from '@yomi/engine';
+import { bytesToBase64 } from '@yomi/reader/base64';
+import { composeTranslation } from '@yomi/reader/compose';
+import type { ComposeRequest } from '@yomi/reader/job';
 import { JobRunner, toJobError } from '@yomi/reader/run-job';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Browser } from 'wxt/browser';
@@ -34,6 +37,28 @@ deleteUnlistedModelFiles(modelLibraryUrl).catch((error: unknown) =>
 
 const runner = new JobRunner({ modelLibraryUrl, apiConnection: readApiConnection });
 
+const letteringFont = {
+	url: browser.runtime.getURL('/fonts/comic-neue-bold.woff2'),
+	fonts: document.fonts
+};
+
+// Chrome limits each extension message to 64 MiB, including base64 and JSON overhead.
+const PNG_CHUNK_BYTES = 3 * 1024 * 1024;
+
+async function sendPng(
+	request: ComposeRequest,
+	requestId: string,
+	send: (message: PageResponse) => void
+): Promise<void> {
+	const png = await composeTranslation(request, letteringFont);
+	for (let offset = 0; offset < png.size; offset += PNG_CHUNK_BYTES) {
+		const chunk = png.slice(offset, offset + PNG_CHUNK_BYTES);
+		const bytes = bytesToBase64(new Uint8Array(await chunk.arrayBuffer()));
+		send({ kind: 'png-chunk', requestId, bytes });
+	}
+	send({ kind: 'composed', requestId });
+}
+
 function sender<T>(port: Port) {
 	let connected = true;
 	port.onDisconnect.addListener(() => (connected = false));
@@ -55,6 +80,17 @@ function servePage(port: Port): void {
 		if (!request.success) return;
 		if (request.data.kind === 'cancel') {
 			jobs.get(request.data.jobId)?.abort();
+			return;
+		}
+		if (request.data.kind === 'compose') {
+			const { requestId, request: compose } = request.data;
+			sendPng(compose, requestId, channel.send).catch((error: unknown) => {
+				console.error('Yomi could not compose a translated image', {
+					imageUrl: compose.imageUrl,
+					error
+				});
+				channel.send({ kind: 'compose-failed', requestId, message: toJobError(error).message });
+			});
 			return;
 		}
 		const { jobId, job } = request.data;
