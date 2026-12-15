@@ -268,3 +268,34 @@ test('editing a model in another settings page preserves a cleared key', async (
 			apiConnection: { provider: 'openai', model: 'updated', apiKey: '' }
 		});
 });
+
+test('Gemini Nano is opt-in and downloads only on a click', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'LanguageModel', {
+			value: {
+				availability: async () =>
+					localStorage.getItem('installed') ? 'available' : 'downloadable',
+				create: async () => {
+					if (!navigator.userActivation.isActive) throw new Error('User activation required');
+					localStorage.setItem('installed', 'yes');
+					return { destroy() {} };
+				}
+			}
+		});
+	});
+	const popup = await context.newPage();
+	await popup.goto(extensionOrigin + '/popup.html');
+	const translator = popup.getByRole('combobox', { name: 'Translator' });
+	await expect(translator).toHaveValue('chrome');
+	await translator.selectOption('nano');
+	const model = popup.locator('[data-slot="item"]').filter({ hasText: 'Gemini Nano' });
+	await model.getByRole('button', { name: 'Download Gemini Nano', exact: true }).click();
+	await expect(model.getByText('Ready')).toBeVisible();
+	const settings = await context.newPage();
+	await settings.goto(extensionOrigin + '/options.html');
+	await expect(settings.getByRole('combobox', { name: 'Translator' })).toHaveValue('nano');
+	await expect(settings.getByText('Chrome runs this model on your device.')).toBeVisible();
+});

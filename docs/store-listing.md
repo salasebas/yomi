@@ -21,8 +21,9 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 > Choose how to translate:
 >
 > - Chrome's built-in translator: fast, downloads one language pack.
+> - Gemini Nano on supported devices reads the text of a page with up to two earlier pages. Chrome manages the model download.
 > - A local model (Qwen3 4B, 2.3 GB) on your GPU: reads the whole page at once and keeps names and tone consistent across a chapter.
-> - Your own API key for Gemini, OpenAI or OpenRouter, or a model in Ollama or LM Studio: reads the whole page like the local model. Only the text of the bubbles goes to the provider you choose, never the images.
+> - Your own API key for Gemini, OpenAI or OpenRouter, or a model in Ollama or LM Studio: reads the whole page like the local model. Your provider receives the page’s text and series context. Images stay on your device.
 >
 > Turn on "Translate this site as I scroll" for the sites you read, and pages translate as they come into view. Translations are saved, so a page you read again appears at once.
 >
@@ -50,7 +51,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 **Remote code:** No. Every script and WASM file is in the package, including ONNX Runtime and the WebLLM model library. Only model weights download at runtime, and each is checked against a pinned SHA-256.
 
-**Data usage:** Check **Website content** only: when the user sets up their own API key, the extension sends the text of the bubbles they translate to the provider they configured. No data reaches Yomi's developer. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
+**Data usage:** Check **Website content** only: when the user sets up their own API key, the extension sends the page’s text and series context to the configured provider. No data reaches Yomi's developer. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
 
 **Privacy policy URL:** https://yomi.sebastiansala.dev/privacy, built from `apps/web/src/pages/privacy.astro`. Vercel deploys the website from `main`.
 

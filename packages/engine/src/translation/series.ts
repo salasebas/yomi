@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import type { PageTranslate } from '../pipeline';
+import { getSeriesContext, putSeriesContext } from '../storage/database';
+import type { TargetLanguage } from './languages';
+import type { PageTranslator } from './page-prompt';
 
 export const GlossaryEntry = z.object({
 	source: z.string().describe('Name or term as written in Japanese'),
@@ -100,5 +104,28 @@ export function recordPage(
 		glossary: refresh ? mergeGlossary(context.glossary, refresh.glossary) : context.glossary,
 		recentPages: [...context.recentPages, page].slice(-RECENT_PAGES),
 		pagesSinceRefresh: refresh ? 0 : context.pagesSinceRefresh + 1
+	};
+}
+
+/** Translates each page with the series context, and records the page in it afterwards. */
+export function withSeriesContext(
+	location: SeriesLocation,
+	target: TargetLanguage,
+	translator: PageTranslator
+): PageTranslate {
+	return async (texts, onTranslation) => {
+		const context = contextFor(await getSeriesContext(location.series), location);
+		const answer = await translator.translatePage({
+			texts,
+			target,
+			context,
+			onTranslation
+		});
+		const lines = texts.map((source, index) => ({
+			source,
+			translation: answer.translations[index] ?? ''
+		}));
+		await putSeriesContext(recordPage(context, lines, answer.refresh));
+		return answer.translations;
 	};
 }

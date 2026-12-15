@@ -2,6 +2,8 @@
 	import {
 		chromeTranslatorAvailability,
 		createChromeTranslator,
+		downloadNano,
+		nanoAvailability,
 		LANGUAGE_NAMES,
 		type ChromeTranslatorAvailability,
 		type DownloadProgress,
@@ -16,9 +18,16 @@
 
 	let {
 		target,
+		kind = 'language',
 		downloading = $bindable(false)
-	}: { target: TargetLanguage; downloading?: boolean } = $props();
+	}: {
+		kind?: 'language' | 'nano' | 'fallback';
+		target: TargetLanguage;
+		downloading?: boolean;
+	} = $props();
 
+	const nano = $derived(kind === 'nano');
+	const title = $derived(nano ? 'Gemini Nano' : `Japanese to ${LANGUAGE_NAMES[target]}`);
 	let availability = $state<ChromeTranslatorAvailability | undefined>();
 	let progress = $state<DownloadProgress | undefined>();
 	let error = $state<string | undefined>();
@@ -26,12 +35,14 @@
 	const POLL_MS = 1000;
 
 	function check(language: TargetLanguage): void {
-		void chromeTranslatorAvailability(language).then((value) => {
+		const checkAvailability = nano ? nanoAvailability : chromeTranslatorAvailability;
+		void checkAvailability(language).then((value) => {
 			if (language === target) availability = value;
 		});
 	}
 
 	$effect(() => {
+		error = undefined;
 		availability = undefined;
 		check(target);
 	});
@@ -44,6 +55,22 @@
 	});
 
 	const description = $derived.by(() => {
+		if (kind === 'fallback' && availability === 'downloadable') return 'Backup if Nano fails.';
+		if (nano) {
+			switch (availability) {
+				case undefined:
+					return 'Checking…';
+				case 'available':
+					return 'Chrome runs this model on your device.';
+				case 'downloadable':
+					return 'Several GB. Keep open.';
+				case 'downloading':
+					return 'Chrome is downloading Gemini Nano.';
+				case 'unavailable':
+				case 'unsupported':
+					return 'Unavailable here. Choose another translator.';
+			}
+		}
 		switch (availability) {
 			case undefined:
 				return 'Checking…';
@@ -69,8 +96,14 @@
 		progress = { loaded: 0, total: 1 };
 		downloading = true;
 		try {
-			const translator = await createChromeTranslator(target, (next) => (progress = next));
-			translator.destroy();
+			function report(next: DownloadProgress): void {
+				progress = next;
+			}
+			if (nano) await downloadNano(target, report);
+			else {
+				const translator = await createChromeTranslator(target, report);
+				translator.destroy();
+			}
 			availability = 'available';
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : String(cause);
@@ -81,12 +114,16 @@
 	}
 </script>
 
-<Item.Root variant="outline" size="sm" data-language-pack={availability}>
+<Item.Root variant="outline" size="sm" data-language-pack={nano ? undefined : availability}>
 	<Item.Content>
-		<Item.Title>Japanese to {LANGUAGE_NAMES[target]}</Item.Title>
+		<Item.Title>{title}</Item.Title>
 		<Item.Description>{description}</Item.Description>
 		{#if progress}
-			<Progress value={progress.loaded} max={progress.total} aria-label="Download progress" />
+			<Progress
+				value={progress.loaded}
+				max={progress.total}
+				aria-label={`${title} download progress`}
+			/>
 		{/if}
 		{#if error}
 			<p class="text-sm text-destructive">{error}</p>
@@ -100,9 +137,11 @@
 				><span class="tabular-nums">{percent(progress.loaded, progress.total)}%</span></Badge
 			>
 		{:else if availability === 'downloading'}
-			<Spinner aria-label="Downloading" />
+			<Spinner aria-label={`Downloading ${title}`} />
 		{:else if availability === 'downloadable'}
-			<Button variant="outline" size="sm" onclick={download}>Download</Button>
+			<Button variant="outline" size="sm" aria-label={`Download ${title}`} onclick={download}
+				>Download</Button
+			>
 		{/if}
 	</Item.Actions>
 </Item.Root>

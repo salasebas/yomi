@@ -4,22 +4,21 @@ import {
 	ApiTranslatorError,
 	chromeTranslatorAvailability,
 	cleanPage,
-	contextFor,
 	detectExecutionProvider,
 	downloadedBytes,
 	findLocalModel,
 	getCachedPage,
-	getSeriesContext,
 	locateSeries,
 	LocalTranslator,
 	missingApiSetting,
 	modelSize,
+	NanoSetupError,
 	PipelineModels,
+	prepareNano,
 	putCachedPage,
-	putSeriesContext,
-	recordPage,
 	translateImage,
 	translateWithChrome,
+	withSeriesContext,
 	type ApiConnection,
 	type LocalModel,
 	type ModelLibrary,
@@ -50,6 +49,7 @@ export class JobFailure extends Error {
 
 export function toJobError(error: unknown): JobError {
 	if (error instanceof JobFailure) return { code: error.code, message: error.message };
+	if (error instanceof NanoSetupError) return { code: 'nano-setup', message: error.message };
 	if (error instanceof ApiTranslatorError) {
 		return {
 			code: error.fixedInSettings ? 'api-translator-setup' : 'failed',
@@ -220,10 +220,20 @@ export class JobRunner {
 		switch (job.translator) {
 			case 'chrome':
 				return this.prepareChromeTranslator(job);
+			case 'nano':
+				return prepareNano(job.pageUrl, job.targetLanguage, signal);
 			case 'local':
-				return this.withSeriesContext(job, await this.prepareLocalTranslator(job, report));
+				return withSeriesContext(
+					locateSeries(job.pageUrl),
+					job.targetLanguage,
+					await this.prepareLocalTranslator(job, report)
+				);
 			case 'api':
-				return this.withSeriesContext(job, await this.prepareApiTranslator(signal));
+				return withSeriesContext(
+					locateSeries(job.pageUrl),
+					job.targetLanguage,
+					await this.prepareApiTranslator(signal)
+				);
 			default: {
 				const _exhaustive: never = job.translator;
 				return _exhaustive;
@@ -289,26 +299,6 @@ export class JobRunner {
 			);
 		}
 		return new ApiTranslator(connection, signal);
-	}
-
-	/** Translates each page with the series context, and records the page in it afterwards. */
-	private withSeriesContext(job: TranslateJob, translator: PageTranslator): PageTranslate {
-		return async (texts, onTranslation) => {
-			const location = locateSeries(job.pageUrl);
-			const context = contextFor(await getSeriesContext(location.series), location);
-			const answer = await translator.translatePage({
-				texts,
-				target: job.targetLanguage,
-				context,
-				onTranslation
-			});
-			const lines = texts.map((source, index) => ({
-				source,
-				translation: answer.translations[index] ?? ''
-			}));
-			await putSeriesContext(recordPage(context, lines, answer.refresh));
-			return answer.translations;
-		};
 	}
 
 	private localTranslator(

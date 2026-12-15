@@ -8,11 +8,12 @@ import {
 } from '@yomi/engine';
 import { z } from 'zod';
 
-export const TRANSLATORS = ['chrome', 'local', 'api'] as const;
+export const TRANSLATORS = ['chrome', 'nano', 'local', 'api'] as const;
 export type TranslatorKind = (typeof TRANSLATORS)[number];
 
 export const TRANSLATOR_NAMES: Record<TranslatorKind, string> = {
 	chrome: "Chrome's translator",
+	nano: 'Gemini Nano',
 	local: 'Local model',
 	api: 'Your API key'
 };
@@ -46,6 +47,7 @@ export type JobProgress =
 export type JobErrorCode =
 	| 'chrome-translator-unsupported'
 	| 'chrome-translator-download'
+	| 'nano-setup'
 	| 'local-model-missing'
 	| 'webgpu-required'
 	| 'api-translator-setup'
