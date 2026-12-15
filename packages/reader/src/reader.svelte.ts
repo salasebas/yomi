@@ -331,6 +331,7 @@ export class Reader {
 		this.chapter = { kind: 'working', jobId, progress: { kind: 'queued' } };
 		const isCurrent = () =>
 			this.running && this.chapter.kind === 'working' && this.chapter.jobId === jobId;
+		const pageUrl = location.href;
 		const urls = [...new Set([...document.images].filter(isMangaPage).map(imageUrl))];
 		if (urls.length === 0) {
 			this.chapter = {
@@ -348,7 +349,7 @@ export class Reader {
 		this.host.prepareChapter(
 			jobId,
 			{
-				pageUrl: location.href,
+				pageUrl,
 				imageUrls,
 				bubblesOnly: this.settings.bubblesOnly,
 				targetLanguage: this.settings.targetLanguage,

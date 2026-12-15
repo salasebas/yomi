@@ -279,11 +279,15 @@ test('the tab shows how preparing its chapter in the offscreen document ended', 
 
 	const popup = await context.newPage();
 	await popup.goto(`${extensionOrigin}/popup.html`);
-	await popup.evaluate(async (url) => {
-		const [tab] = await chrome.tabs.query({ url });
-		if (tab?.id === undefined) throw new Error(`No tab shows ${url}`);
-		await chrome.tabs.sendMessage(tab.id, { type: 'prepare-chapter' }, { frameId: 0 });
-	}, playground);
+	await popup.getByRole('combobox', { name: 'Translator' }).selectOption({ label: 'Local model' });
+	await expect
+		.poll(() =>
+			popup.evaluate(async () => (await chrome.storage.local.get('settings')).settings.translator)
+		)
+		.toBe('local');
+	await page.bringToFront();
+	await popup.reload();
+	await popup.getByRole('button', { name: 'Prepare this chapter' }).click();
 
 	const panel = page.locator('yomi-reader').locator('[data-yomi-chapter]');
 	await expect(panel.getByText('Could not prepare the chapter')).toBeVisible();

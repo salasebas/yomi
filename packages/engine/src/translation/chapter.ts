@@ -24,7 +24,7 @@ export interface ChapterNotes {
  * reading later chapters never changes them.
  */
 export interface ChapterContext extends ChapterNotes {
-	/** The chapter as `locateSeries` names it. */
+	/** The reader URL, including the query that can select a chapter. */
 	readonly chapter: string;
 	readonly target: TargetLanguage;
 	/** The pages Yomi found in the chapter. */

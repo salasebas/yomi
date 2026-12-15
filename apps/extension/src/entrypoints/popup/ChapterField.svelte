@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getChapterContext, locateSeries, type ChapterContext } from '@yomi/engine';
+	import { getChapterContext, type ChapterContext } from '@yomi/engine';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import type { PrepareChapter } from '@/lib/messages';
@@ -7,16 +7,15 @@
 
 	let { settings, tab }: { settings: SettingsState; tab: { id: number; url: string } } = $props();
 
-	const chapter = $derived(locateSeries(tab.url).chapter);
 	const target = $derived(settings.current.targetLanguage);
 	let prepared = $state<ChapterContext | undefined>();
 	let sendError = $state(false);
 
 	$effect(() => {
-		const [key, language] = [chapter, target];
+		const [key, language] = [tab.url, target];
 		prepared = undefined;
 		void getChapterContext(key, language).then((context) => {
-			if (key === chapter && language === target) prepared = context;
+			if (key === tab.url && language === target) prepared = context;
 		});
 	});
 

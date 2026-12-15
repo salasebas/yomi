@@ -95,15 +95,23 @@ export async function clearSeriesContexts(): Promise<void> {
 	await (await open()).clear('series');
 }
 
+function chapterKey(pageUrl: string): string {
+	const url = new URL(pageUrl);
+	return url.origin + url.pathname + url.search;
+}
+
 export async function getChapterContext(
-	chapter: string,
+	pageUrl: string,
 	target: TargetLanguage
 ): Promise<ChapterContext | undefined> {
-	return (await open()).get('chapters', [chapter, target]);
+	return (await open()).get('chapters', [chapterKey(pageUrl), target]);
 }
 
 export async function putChapterContext(context: ChapterContext): Promise<void> {
-	await (await open()).put('chapters', context);
+	if (!context.summary.trim() && !context.characters.length && !context.glossary.length) {
+		throw new Error('The local model returned no chapter notes. Try preparing the chapter again.');
+	}
+	await (await open()).put('chapters', { ...context, chapter: chapterKey(context.chapter) });
 }
 
 export async function countPreparedChapters(): Promise<number> {

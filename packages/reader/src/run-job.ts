@@ -86,11 +86,12 @@ export interface JobRunnerOptions {
 	readonly apiConnection?: () => Promise<ApiConnection>;
 }
 
-async function fetchImage(url: string): Promise<ImageBitmap> {
+async function fetchImage(url: string, signal?: AbortSignal): Promise<ImageBitmap> {
 	let response: Response;
 	try {
-		response = await fetch(url, { credentials: 'include' });
+		response = await fetch(url, { credentials: 'include', signal });
 	} catch (error) {
+		signal?.throwIfAborted();
 		throw new JobFailure('image-unreadable', `Could not download the image: ${String(error)}`);
 	}
 	if (!response.ok)
@@ -98,6 +99,7 @@ async function fetchImage(url: string): Promise<ImageBitmap> {
 	try {
 		return await createImageBitmap(await response.blob());
 	} catch {
+		signal?.throwIfAborted();
 		throw new JobFailure('image-unreadable', 'The image format is not supported.');
 	}
 }
@@ -123,9 +125,14 @@ function cachedPatchEncoder(): (patch: Patch) => Promise<EncodedPatch> {
 	};
 }
 
-async function withImage<T>(url: string, use: (image: ImageBitmap) => Promise<T>): Promise<T> {
-	const image = await fetchImage(url);
+async function withImage<T>(
+	url: string,
+	use: (image: ImageBitmap) => Promise<T>,
+	signal?: AbortSignal
+): Promise<T> {
+	const image = await fetchImage(url, signal);
 	try {
+		signal?.throwIfAborted();
 		return await use(image);
 	} finally {
 		image.close();
@@ -184,10 +191,12 @@ export class JobRunner {
 		for (const [index, imageUrl] of job.imageUrls.entries()) {
 			signal.throwIfAborted();
 			report({ kind: 'read', done: index, total });
-			const texts = await this.pageTexts(imageUrl, job, onDownload).catch((error: unknown) => {
-				if (error instanceof JobFailure && error.code === 'image-unreadable') return undefined;
-				throw error;
-			});
+			const texts = await this.pageTexts(imageUrl, job, onDownload, signal).catch(
+				(error: unknown) => {
+					if (error instanceof JobFailure && error.code === 'image-unreadable') return undefined;
+					throw error;
+				}
+			);
 			if (texts) pagesRead += 1;
 			pages.push(texts ?? []);
 		}
@@ -206,9 +215,10 @@ export class JobRunner {
 			signal,
 			onBatch: (done, batches) => report({ kind: 'take-notes', done, total: batches })
 		});
+		signal.throwIfAborted();
 		await putChapterContext({
 			...notes,
-			chapter: locateSeries(job.pageUrl).chapter,
+			chapter: job.pageUrl,
 			target: job.targetLanguage,
 			pageCount: total,
 			pagesRead,
@@ -221,20 +231,25 @@ export class JobRunner {
 	private async pageTexts(
 		imageUrl: string,
 		job: ChapterJob,
-		onDownload: ProgressListener
+		onDownload: ProgressListener,
+		signal: AbortSignal
 	): Promise<string[]> {
 		const cached = await getCachedPage(imageUrl, job.targetLanguage, job.bubblesOnly);
+		signal.throwIfAborted();
 		if (cached) return cached.regions.map((region) => region.source);
 		await this.models.startPageDownloads();
-		const page = await withImage(imageUrl, (image) =>
-			readPage({
-				image,
-				models: this.models,
-				bubblesOnly: job.bubblesOnly,
-				onEvent: (event) => {
-					if (event.kind === 'download') onDownload(event.progress);
-				}
-			})
+		const page = await withImage(
+			imageUrl,
+			(image) =>
+				readPage({
+					image,
+					models: this.models,
+					bubblesOnly: job.bubblesOnly,
+					onEvent: (event) => {
+						if (event.kind === 'download') onDownload(event.progress);
+					}
+				}),
+			signal
 		);
 		return page.regions.map((region) => region.source);
 	}
@@ -353,6 +368,7 @@ export class JobRunner {
 			report({ kind: 'download', progress })
 		);
 	}
+
 	/** Checks that the local model can run here and is downloaded, before any model works. */
 	private async checkLocalModel(
 		modelId: string
@@ -402,7 +418,7 @@ export class JobRunner {
 				context,
 				chapter:
 					job.translator === 'local'
-						? await getChapterContext(location.chapter, job.targetLanguage)
+						? await getChapterContext(job.pageUrl, job.targetLanguage)
 						: undefined,
 				onTranslation
 			});

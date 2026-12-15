@@ -79,9 +79,9 @@ test('keeps the saved translations when the chapter contexts arrive', async () =
 
 	expect(await getCachedPage(page.imageUrl, 'es', false)).toEqual({ ...page, bubblesOnly: false });
 	const chapter = {
-		chapter: 'r.example/s/chapter-3',
+		chapter: 'https://r.example/playground?series=balloon_dream',
 		target: 'es',
-		summary: '',
+		summary: 'The club plans to launch a camera.',
 		characters: [],
 		glossary: [],
 		pageCount: 2,
@@ -89,6 +89,10 @@ test('keeps the saved translations when the chapter contexts arrive', async () =
 		preparedAt: 1
 	} as const;
 	await putChapterContext(chapter);
-	expect(await getChapterContext(chapter.chapter, 'es')).toEqual(chapter);
+	const other = 'https://r.example/playground?series=tencho_isoro';
+	expect(await getChapterContext(other, 'es')).toBeUndefined();
+	await putChapterContext({ ...chapter, chapter: other, summary: 'A shop gets a new employee.' });
+	await expect(putChapterContext({ ...chapter, summary: ' ' })).rejects.toThrow('no chapter notes');
+	expect(await getChapterContext(chapter.chapter + '#page-2', 'es')).toEqual(chapter);
 	expect(await getChapterContext(chapter.chapter, 'en')).toBeUndefined();
 });
