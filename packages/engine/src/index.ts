@@ -51,6 +51,16 @@ export {
 	type ModelDownload,
 	type ProgressListener
 } from './storage/model-store';
+export { ApiTranslator, ApiTranslatorError } from './translation/api';
+export {
+	API_PROVIDER_NAMES,
+	API_PROVIDERS,
+	ApiConnection,
+	isLocalServer,
+	missingApiSetting,
+	newApiConnection,
+	type ApiProvider
+} from './translation/api-connection';
 export {
 	chromeTranslatorAvailability,
 	createChromeTranslator,
@@ -71,7 +81,11 @@ export {
 	type LocalModel,
 	type LocalModelReply
 } from './translation/local-llm';
-export { TranslationFormatError, type TranslationListener } from './translation/page-prompt';
+export {
+	TranslationFormatError,
+	type PageTranslator,
+	type TranslationListener
+} from './translation/page-prompt';
 export { MODEL_LIBRARY_DIR } from './translation/model-libraries';
 export {
 	contextFor,

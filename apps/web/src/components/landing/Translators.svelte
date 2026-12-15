@@ -26,5 +26,15 @@
 				</Card.Description>
 			</Card.Header>
 		</Card.Root>
+
+		<Card.Root>
+			<Card.Header>
+				<Card.Title>Your API key</Card.Title>
+				<Card.Description>
+					Gemini, OpenAI, OpenRouter, Ollama or LM Studio. Uses the whole page for context and sends
+					only its text.
+				</Card.Description>
+			</Card.Header>
+		</Card.Root>
 	</div>
 </section>

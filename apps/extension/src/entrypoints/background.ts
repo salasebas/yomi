@@ -3,11 +3,18 @@ import {
 	ImageMenuItem,
 	ImageMenuState,
 	OpenSettings,
+	ReadApiConnection,
 	type ImageMenuClick
 } from '@/lib/messages';
+import type { Browser } from 'wxt/browser';
+import { loadApiConnection } from '@/lib/api-connection';
 import { loadSettings, watchSettings } from '@/lib/settings';
 
 let creating: Promise<void> | undefined;
+
+function isOffscreenDocument(sender: Browser.runtime.MessageSender): boolean {
+	return sender.url === browser.runtime.getURL('/offscreen.html');
+}
 
 async function ensureOffscreenDocument(): Promise<void> {
 	const existing = await browser.runtime.getContexts({
@@ -83,7 +90,12 @@ export default defineBackground(() => {
 		);
 	});
 
-	browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+	browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+		if (ReadApiConnection.safeParse(message).success) {
+			if (!isOffscreenDocument(sender)) return;
+			void loadApiConnection().then(sendResponse);
+			return true;
+		}
 		if (OpenSettings.safeParse(message).success) {
 			void browser.runtime.openOptionsPage();
 			return;
