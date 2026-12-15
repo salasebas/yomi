@@ -94,9 +94,9 @@ function mergeBySource<Entry extends { source: string; target: string }>(input: 
 }
 
 /**
- * The notes after one more batch of `lines`. The model rewrites the summary; a character or term
- * it leaves out keeps its earlier entry, and a term that names a character moves to the
- * characters. A name or term must be short and appear in the batch, which drops the lines of
+ * The notes after one more batch of `lines`. The model rewrites the summary and lists the
+ * characters and terms the batch adds; the earlier ones stay, and a term that names a character
+ * moves to the characters. A name or term must be short and appear in the batch, which drops the lines of
  * dialogue and the made-up words the model sometimes lists.
  */
 export function mergeNotes(

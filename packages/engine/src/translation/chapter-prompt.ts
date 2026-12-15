@@ -8,18 +8,21 @@ const ChapterOutput = z.object({
 	summary: z
 		.string()
 		.describe('At most three sentences in English: what happens in the chapter so far'),
-	characters: z.array(Character).describe('Every named character so far'),
+	characters: z.array(Character).describe('Characters these pages add to the notes'),
 	glossary: z
 		.array(GlossaryEntry)
-		.describe('Recurring terms other than character names, with their translation')
+		.describe('Recurring terms these pages add to the notes, with their translation')
 });
 
-/** Room for a summary, twelve characters and twenty terms. */
+/**
+ * Room for the summary and the characters and terms of one batch. The answer leaves out what the
+ * notes already hold, so it does not grow with the chapter.
+ */
 const NOTES_TOKENS = 1024;
 
 /**
  * One request of a chapter's preparation: the notes so far, the texts of the next pages, and a
- * JSON schema for the updated notes.
+ * JSON schema for the summary and the characters and terms these pages add.
  */
 export function buildChapterPrompt(input: {
 	lines: readonly ChapterLine[];
@@ -31,14 +34,16 @@ export function buildChapterPrompt(input: {
 		`You read a chapter of Japanese manga before it is translated into ${language}, and keep ` +
 			'notes that help translate every page the same way.',
 		'You receive your notes so far and the texts of the next pages in reading order. Answer with ' +
-			'JSON only: the notes, updated with these pages.',
-		'- `summary`: at most three sentences in English about what happens in the chapter so far.\n' +
-			`- \`characters\`: the people of the story, each with their name exactly as the texts write it, without honorifics such as さん, its ${language} spelling, ` +
+			'JSON only:',
+		'- `summary`: at most three sentences in English about what happens in the chapter so far, ' +
+			'these pages included.\n' +
+			`- \`characters\`: the people of these pages that your notes do not list yet, each with their name exactly as the texts write it, without honorifics such as さん, its ${language} spelling, ` +
 			'and up to ten words in English on who they are, their gender and how they speak.\n' +
-			'- `glossary`: recurring words other than names, such as places, groups, titles ' +
-			`and invented words, exactly as the texts write them, with their ${language} translation.`,
-		'A character or term is a name or a word, never a line of dialogue.',
-		'Keep every name and term of your notes, translated the same way.'
+			'- `glossary`: recurring words of these pages, other than names, that your notes do not ' +
+			'list yet, such as places, groups, titles and invented words, exactly as the texts write ' +
+			`them, with their ${language} translation.`,
+		'A character or term is a name or a word, never a line of dialogue. Use the names and ' +
+			'translations of your notes for everyone and everything they already list.'
 	].join('\n\n');
 	const pages: string[] = [];
 	let page: number | undefined;

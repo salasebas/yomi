@@ -40,23 +40,26 @@ export class OffscreenConnection implements ReaderHost {
 		this.send(jobId, { kind: 'prepare-chapter', jobId, job }, this.chapterListeners, listener);
 	}
 
-	/** Posts `request` once the port is open, unless its job was cancelled meanwhile. */
+	/**
+	 * Posts `request` once the port is open, unless its job was cancelled meanwhile. A request the
+	 * port cannot carry, such as a chapter of `data:` URLs past Chrome's 64 MiB message limit, fails
+	 * its job.
+	 */
 	private send(
 		jobId: string,
 		request: PageRequest,
 		listeners: Map<string, (failure: Failure) => void>,
 		listener: (failure: Failure) => void
 	): void {
-		this.connect().then(
-			(port) => {
+		this.connect()
+			.then((port) => {
 				if (listeners.has(jobId)) port.postMessage(request);
-			},
-			(error: unknown) => {
+			})
+			.catch((error: unknown) => {
 				if (listeners.delete(jobId)) {
 					listener({ kind: 'failed', error: { code: 'failed', message: String(error) } });
 				}
-			}
-		);
+			});
 	}
 
 	disconnect(): void {
