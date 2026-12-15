@@ -70,9 +70,9 @@
 		const area = textArea(region);
 		return (node: HTMLElement) => {
 			node.style.left = `${area.x1 * scaleX}px`;
-			node.style.top = `${area.y1 * scaleY}px`;
+			node.style.top = `${((area.y1 + area.y2) * scaleY) / 2}px`;
 			node.style.width = `${(area.x2 - area.x1) * scaleX}px`;
-			node.style.height = `${(area.y2 - area.y1) * scaleY}px`;
+			node.style.height = `${layout.lines.length * layout.lineHeight * scale}px`;
 			node.style.fontFamily = LETTERING_FONT;
 			node.style.fontSize = `${layout.fontSize * scale}px`;
 			node.style.lineHeight = `${layout.lineHeight * scale}px`;
@@ -88,11 +88,18 @@
 {#if selectable}
 	{#each lettering as { region, layout }, index (index)}
 		<p
-			class="pointer-events-auto absolute m-0 flex items-center justify-center p-0 text-center font-bold tracking-normal wrap-break-word whitespace-pre-line text-transparent select-text"
+			class="absolute m-0 -translate-y-1/2 p-0 text-center font-bold tracking-normal whitespace-pre text-transparent select-text"
 			data-yomi-translation
 			{@attach placeTranslation(region, layout)}
 		>
-			{region.translation}
+			{#each layout.lines as line, lineIndex (lineIndex)}
+				<span
+					class="pointer-events-auto absolute inset-x-0"
+					{@attach (node) => {
+						node.style.top = `${lineIndex}lh`;
+					}}>{region.translation.slice(line.start, layout.lines[lineIndex + 1]?.start)}</span
+				>
+			{/each}
 		</p>
 	{/each}
 {:else}

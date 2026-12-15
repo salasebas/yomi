@@ -54,10 +54,14 @@ describe('findTextLines', () => {
 		expect(lines.map((line) => line.y1)).toEqual([0, 1, 2, 3, 4].map((line) => MARGIN + line * 30));
 	});
 
-	test('keeps two staggered rows horizontal when their letter gaps do not line up', () => {
-		const { vertical, lines } = findTextLines(textBox([5, 5], false, 3));
-		expect(vertical).toBe(false);
-		expect(lines).toHaveLength(2);
+	test('keeps staggered lines separate when their letter gaps do not line up', () => {
+		for (const vertical of [false, true]) {
+			for (const count of [3, 5]) {
+				const result = findTextLines(textBox([count, count], vertical, 3));
+				expect(result.vertical).toBe(vertical);
+				expect(result.lines).toHaveLength(2);
+			}
+		}
 	});
 
 	test('measures each line from its first letter to its last', () => {

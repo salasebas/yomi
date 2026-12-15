@@ -54,9 +54,9 @@ export function drawLayout(
 	context.lineWidth = layout.fontSize * OUTLINE_RATIO;
 	context.strokeStyle = OUTLINE;
 	context.fillStyle = INK;
-	layout.lines.forEach((line, index) => {
+	layout.lines.forEach(({ text }, index) => {
 		const y = centerY + (index - (layout.lines.length - 1) / 2) * layout.lineHeight;
-		context.strokeText(line, centerX, y);
-		context.fillText(line, centerX, y);
+		context.strokeText(text, centerX, y);
+		context.fillText(text, centerX, y);
 	});
 }

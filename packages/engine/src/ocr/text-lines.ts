@@ -50,7 +50,7 @@ function lineRuns(runs: readonly Run[]): Run[] {
 	return joined.filter((run) => thickness(run) >= thickestLine * THIN_LINE_SHARE);
 }
 
-/** Orders columns right to left and rows top to bottom. In nearly square boxes the axis with more gaps between letters wins. */
+/** Orders columns right to left and rows top to bottom. A single broad band opposite several separated lines can be staggered lettering. */
 export function findTextLines(pixels: RgbaImage): TextLines {
 	const { width, height } = pixels;
 	const strokes = textStrokes(pixels, { x1: 0, y1: 0, x2: width, y2: height }, 0).data;
@@ -66,13 +66,21 @@ export function findTextLines(pixels: RgbaImage): TextLines {
 	const columnRuns = inkedRuns(columns, Math.max(...columns) * FAINT_SHARE).length;
 	const rowRuns = inkedRuns(rows, Math.max(...rows) * FAINT_SHARE).length;
 	const elongated = Math.max(width, height) >= ELONGATED_RATIO * Math.min(width, height);
-	const vertical = elongated || rowRuns === columnRuns ? height >= width : rowRuns > columnRuns;
+	const columnLines = lineRuns(inkedRuns(columns, 0));
+	const rowLines = lineRuns(inkedRuns(rows, 0));
+	const hasColumns = columnLines.length > 1;
+	const hasRows = rowLines.length > 1;
+	let vertical = height >= width;
+	if (!elongated) {
+		if (hasColumns !== hasRows) vertical = hasColumns;
+		else if (rowRuns !== columnRuns) vertical = rowRuns > columnRuns;
+	}
 
 	const isInk = vertical
 		? (across: number, along: number) => strokes[along * width + across] === 1
 		: (across: number, along: number) => strokes[across * width + along] === 1;
 	const alongSize = vertical ? height : width;
-	const lines = lineRuns(inkedRuns(vertical ? columns : rows, 0)).flatMap((run) => {
+	const lines = (vertical ? columnLines : rowLines).flatMap((run) => {
 		let first = alongSize;
 		let last = -1;
 		for (let along = 0; along < alongSize; along++) {
