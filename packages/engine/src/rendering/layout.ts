@@ -13,10 +13,16 @@ import {
 /** Width of `text` set at `fontSize` pixels. */
 export type Measure = (text: string, fontSize: number) => number;
 
+interface WrappedLine {
+	readonly text: string;
+	/** Offset in the original translation, before inserting hyphens or collapsing whitespace. */
+	readonly start: number;
+}
+
 export interface TextLayout {
 	readonly fontSize: number;
 	readonly lineHeight: number;
-	readonly lines: readonly string[];
+	readonly lines: readonly WrappedLine[];
 }
 
 export const LINE_HEIGHT = 1.15;
@@ -71,28 +77,35 @@ export function wrapText(
 	width: number,
 	fontSize: number,
 	measure: Measure
-): string[] {
-	const lines: string[] = [];
+): WrappedLine[] {
+	const lines: WrappedLine[] = [];
+	let paragraphStart = 0;
 	for (const paragraph of text.split('\n')) {
 		const hyphen = /\p{Script=Latin}/u.test(paragraph) ? '-' : '';
-		const words = paragraph.split(/\s+/).filter(Boolean);
 		let line = '';
-		for (const word of words) {
+		let start = paragraphStart;
+		for (const match of paragraph.matchAll(/\S+/g)) {
+			const word = match[0];
 			const candidate = line ? `${line} ${word}` : word;
 			if (measure(candidate, fontSize) <= width) {
 				line = candidate;
 				continue;
 			}
-			if (line) lines.push(line);
+			if (line) lines.push({ text: line, start });
+			start = paragraphStart + match.index;
 			if (measure(word, fontSize) <= width) {
 				line = word;
 				continue;
 			}
 			const pieces = breakWord(word, hyphen, width, fontSize, measure);
 			line = pieces.pop() ?? '';
-			lines.push(...pieces);
+			for (const piece of pieces) {
+				lines.push({ text: piece, start });
+				start += piece.length - hyphen.length;
+			}
 		}
-		if (line) lines.push(line);
+		if (line) lines.push({ text: line, start });
+		paragraphStart += paragraph.length + 1;
 	}
 	return lines;
 }
@@ -122,7 +135,7 @@ export function fitText(input: {
 	for (; fontSize > input.minFontSize; fontSize -= step) {
 		if (!wordsFit(input.text, width, fontSize, input.measure)) continue;
 		const lines = wrapText(input.text, width, fontSize, input.measure);
-		const fitsWidth = lines.every((line) => input.measure(line, fontSize) <= width);
+		const fitsWidth = lines.every((line) => input.measure(line.text, fontSize) <= width);
 		if (fitsWidth && lines.length * fontSize * LINE_HEIGHT <= height) {
 			return { fontSize, lineHeight: fontSize * LINE_HEIGHT, lines };
 		}

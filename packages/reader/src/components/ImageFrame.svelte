@@ -13,6 +13,7 @@
 	import type { Reader } from '../reader.svelte';
 	import Overlay from './Overlay.svelte';
 	import TranslatorChoice from './TranslatorChoice.svelte';
+	import SourceText from './SourceText.svelte';
 
 	let { image, reader, hovered }: { image: PageImage; reader: Reader; hovered: boolean } = $props();
 
@@ -52,7 +53,7 @@
 	data-yomi-frame={image.status.kind}
 	{@attach place(visible)}
 >
-	{#if drawing && !image.showOriginal}
+	{#if drawing && (!image.showOriginal || reader.settings.selectableText)}
 		<div class="absolute inset-0 overflow-hidden">
 			<div
 				class="absolute inset-s-0 inset-bs-0"
@@ -62,13 +63,18 @@
 					top: content.top - visible.top
 				})}
 			>
-				<Overlay
-					page={drawing.page}
-					patches={drawing.patches}
-					width={content.width}
-					height={content.height}
-					fontUrl={reader.fontUrl}
-				/>
+				{#if image.showOriginal}
+					<SourceText page={drawing.page} width={content.width} height={content.height} />
+				{:else}
+					<Overlay
+						page={drawing.page}
+						patches={drawing.patches}
+						width={content.width}
+						height={content.height}
+						fontUrl={reader.fontUrl}
+						selectable={reader.settings.selectableText}
+					/>
+				{/if}
 			</div>
 		</div>
 	{/if}

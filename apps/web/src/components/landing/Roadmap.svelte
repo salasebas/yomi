@@ -41,7 +41,8 @@
 			title: 'Your own API key',
 			detail: 'Gemini, OpenAI-compatible, Ollama, LM Studio. Text only.'
 		},
-		{ issue: 21, title: 'Leave sound effects', detail: 'A setting translates the bubbles only.' }
+		{ issue: 21, title: 'Leave sound effects', detail: 'A setting translates the bubbles only.' },
+		{ issue: 20, title: 'Selectable Japanese', detail: 'So Yomitan and 10ten work on manga.' }
 	];
 
 	const next: readonly Entry[] = [
@@ -83,7 +84,6 @@
 			title: 'Glossary and notes',
 			detail: 'Your names and terms, honorifics and tone.'
 		},
-		{ issue: 20, title: 'Selectable Japanese', detail: 'So Yomitan and 10ten work on manga.' },
 		{ issue: 22, title: 'Lettering settings', detail: 'Font, size, case and outline.' },
 		{ issue: 23, title: 'Download translated pages', detail: 'One image or a ZIP of the chapter.' },
 		{

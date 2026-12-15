@@ -12,6 +12,7 @@ import {
 	getSeriesContext,
 	locateSeries,
 	LocalTranslator,
+	locateSource,
 	missingApiSetting,
 	modelSize,
 	PipelineModels,
@@ -161,8 +162,15 @@ export class JobRunner {
 			? undefined
 			: await getCachedPage(job.imageUrl, job.targetLanguage, job.bubblesOnly);
 		if (cached) {
-			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
+				const page = {
+					width: cached.width,
+					height: cached.height,
+					regions: cached.regions.map((region) => ({
+						...region,
+						lines: region.lines ?? locateSource(image, region.texts, region.source)
+					}))
+				};
 				reportProgress({ kind: 'stage', stage: 'repaint' });
 				const patches = await cleanPage({
 					image,

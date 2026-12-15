@@ -11,7 +11,8 @@ const settings = {
 	localModel: '',
 	autoTranslate: false,
 	hoverButtons: true,
-	bubblesOnly: false
+	bubblesOnly: false,
+	selectableText: false
 } as const;
 const session = startInPageReader(
 	settings,

@@ -26,7 +26,9 @@ export {
 	type TranslatedBubble,
 	type TranslatedPage
 } from './pipeline';
+export { locateSource, type ReadLine } from './ocr/text-lines';
 export { drawLayout, layoutPage } from './rendering/draw';
+export { textArea, type TextLayout } from './rendering/layout';
 export {
 	clearCachedPages,
 	clearSeriesContexts,
