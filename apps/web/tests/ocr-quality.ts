@@ -9,7 +9,14 @@ import {
 } from '@yomi/engine';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
-import { CHAPTERS, COLOR, DEGRADED, HORIZONTAL, PUBLISHED } from '../src/playground/samples';
+import {
+	CHAPTERS,
+	COLOR,
+	DEGRADED,
+	HORIZONTAL,
+	PUBLISHED,
+	type Sample
+} from '../src/playground/samples';
 
 const samples = [
 	...PUBLISHED,
@@ -55,6 +62,17 @@ function editDistance(a: string, b: string): number {
 	return previous[target.length];
 }
 
+async function readSample(sample: Sample, models: PipelineModels, bubblesOnly: boolean) {
+	const response = await fetch(sample.src);
+	if (!response.ok) throw new Error(`${sample.src} returned HTTP ${response.status}`);
+	const image = await createImageBitmap(await response.blob());
+	try {
+		return await readPage({ image, models, onEvent: () => {}, bubblesOnly });
+	} finally {
+		image.close();
+	}
+}
+
 async function readSamples(): Promise<void> {
 	for (const model of [DETECTOR, mangaOcr(provider)]) {
 		status.textContent = `Preparing ${model.name}`;
@@ -68,14 +86,7 @@ async function readSamples(): Promise<void> {
 	for (const sample of samples) {
 		status.textContent = `Reading ${sample.id}`;
 		performance.clearMeasures('yomi:read');
-		const response = await fetch(sample.src);
-		if (!response.ok) throw new Error(`${sample.src} returned HTTP ${response.status}`);
-		const result = await readPage({
-			image: await createImageBitmap(await response.blob()),
-			models,
-			onEvent: () => {},
-			bubblesOnly: false
-		});
+		const result = await readSample(sample, models, false);
 		const [measure, ...extra] = performance.getEntriesByName('yomi:read', 'measure');
 		if (!measure || extra.length > 0) throw new Error(`Expected one yomi:read for ${sample.id}`);
 		const pageReadMs = measure.duration;
@@ -92,6 +103,12 @@ async function readSamples(): Promise<void> {
 		readMs += pageReadMs;
 		pages.push({ id: sample.id, readMs: Math.round(pageReadMs), sources });
 	}
+	const rasetugari39 = requireValue(
+		samples.find(({ id }) => id === 'openmantra-rasetugari-039'),
+		'Rasetugari p. 39'
+	);
+	status.textContent = `Reading only bubbles in ${rasetugari39.id}`;
+	const bubblesOnly = await readSample(rasetugari39, models, true);
 	output.textContent = JSON.stringify(
 		{
 			provider,
@@ -100,6 +117,7 @@ async function readSamples(): Promise<void> {
 			referenceCharacters,
 			edits,
 			characterErrorRate: Math.round((edits / referenceCharacters) * 10_000) / 10_000,
+			bubblesOnlyRegionKinds: bubblesOnly.regions.map(({ kind }) => kind),
 			pages
 		},
 		null,
