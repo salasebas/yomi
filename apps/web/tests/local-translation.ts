@@ -4,7 +4,7 @@ import {
 	LOCAL_MODELS,
 	LocalTranslator,
 	locateSeries,
-	MODEL_LIBRARY_DIR,
+	modelLibraryPath,
 	recordPage,
 	TranslationFormatError,
 	type LocalModelReply,
@@ -147,15 +147,11 @@ async function benchmark(): Promise<void> {
 		return createComputePipeline.call(this, descriptor);
 	};
 	status.textContent = `Loading ${model.name}`;
-	const translator = await LocalTranslator.load(
-		model,
-		`/${MODEL_LIBRARY_DIR}/${model.library.file}`,
-		{
-			onProgress: (progress) =>
-				(status.textContent = `Downloading ${model.name}: ${JSON.stringify(progress)}`),
-			onReply: (reply) => replies.push(reply)
-		}
-	);
+	const translator = await LocalTranslator.load(model, `/${modelLibraryPath(model.library)}`, {
+		onProgress: (progress) =>
+			(status.textContent = `Downloading ${model.name}: ${JSON.stringify(progress)}`),
+		onReply: (reply) => replies.push(reply)
+	});
 	try {
 		status.textContent = 'Warming up';
 		await translator

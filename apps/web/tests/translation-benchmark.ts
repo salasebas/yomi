@@ -5,7 +5,7 @@ import {
 	downloadedBytes,
 	downloadModel,
 	LOCAL_MODELS,
-	MODEL_LIBRARY_DIR,
+	modelLibraryPath,
 	modelSize,
 	pipelineModels,
 	useOnnxRuntimeFiles
@@ -70,7 +70,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 	let chromeSession: Promise<Translator> | undefined;
 	let createChromeMs: number | undefined;
 	const runner = new JobRunner({
-		modelLibraryUrl: (localModel) => `/${MODEL_LIBRARY_DIR}/${localModel.library.file}`,
+		modelLibraryUrl: (library) => `/${modelLibraryPath(library)}`,
 		chromeTranslator: {
 			availability: chromeTranslatorAvailability,
 			async translate(texts, target) {

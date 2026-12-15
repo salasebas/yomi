@@ -1,7 +1,8 @@
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MODEL_LIBRARIES, MODEL_LIBRARY_DIR } from '@yomi/engine/model-libraries';
+import { MODEL_LIBRARIES, modelLibraryPath } from '@yomi/engine/model-libraries';
 import { verifiedLibraryFile } from '@yomi/engine/model-library-files';
 import type { AstroIntegration } from 'astro';
 
@@ -10,8 +11,8 @@ const CACHE_DIR = fileURLToPath(
 );
 
 /**
- * Serves each pinned WebLLM model library at `/webllm/<file>`, in dev and in the build, so the
- * playground runs the local model without loading code from another site.
+ * Serves each pinned WebLLM model library at `/webllm/<sha256>/<file>`, in dev and in the build,
+ * so the playground runs the local model without loading code from another site.
  */
 export function modelLibraries(): AstroIntegration {
 	return {
@@ -20,7 +21,7 @@ export function modelLibraries(): AstroIntegration {
 			'astro:server:setup': ({ server }) => {
 				server.middlewares.use((request, response, next) => {
 					const library = MODEL_LIBRARIES.find(
-						(candidate) => request.url === `/${MODEL_LIBRARY_DIR}/${candidate.file}`
+						(candidate) => request.url === `/${modelLibraryPath(candidate)}`
 					);
 					if (!library) {
 						next();
@@ -33,11 +34,11 @@ export function modelLibraries(): AstroIntegration {
 				});
 			},
 			'astro:build:done': async ({ dir }) => {
-				const target = new URL(`${MODEL_LIBRARY_DIR}/`, dir);
-				await mkdir(target, { recursive: true });
 				for (const library of MODEL_LIBRARIES) {
 					const source = await verifiedLibraryFile(library, CACHE_DIR);
-					await copyFile(source, fileURLToPath(new URL(library.file, target)));
+					const target = fileURLToPath(new URL(modelLibraryPath(library), dir));
+					await mkdir(dirname(target), { recursive: true });
+					await copyFile(source, target);
 				}
 			}
 		}
