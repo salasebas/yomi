@@ -12,6 +12,7 @@
 		"zip": "wxt zip",
 		"zip:firefox": "wxt zip -b firefox",
 		"check": "svelte-check --tsconfig ./tsconfig.json",
+		"store-assets": "playwright test tests/store-assets.spec.ts --output=.output/test-results",
 		"postinstall": "wxt prepare"
 	},
 	"dependencies": {
