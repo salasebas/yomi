@@ -10,6 +10,7 @@
 	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import type { SettingsState } from '../settings-state.svelte';
+	import ApiTranslatorFields from './ApiTranslatorFields.svelte';
 	import PlatformSelect from './PlatformSelect.svelte';
 
 	let { settings, downloads }: { settings: SettingsState; downloads: ModelDownloads } = $props();
@@ -63,9 +64,14 @@
 	/>
 	{#if current.translator === 'chrome'}
 		<Field.Description>Built into Chrome. Translates each bubble on its own.</Field.Description>
-	{:else}
+	{:else if current.translator === 'local'}
 		<Field.Description
 			>Runs on your GPU and reads the whole page, so names and tone stay consistent.</Field.Description
+		>
+	{:else}
+		<Field.Description
+			>A model of your choice, through your own key. Reads the whole page, so names and tone stay
+			consistent.</Field.Description
 		>
 	{/if}
 	{#if webGpu === false}
@@ -77,6 +83,8 @@
 
 {#if current.translator === 'chrome'}
 	<ChromeLanguagePack target={current.targetLanguage} bind:downloading={languagePackDownloading} />
+{:else if current.translator === 'api'}
+	<ApiTranslatorFields />
 {:else if localModel}
 	<ModelRow model={localModel} {downloads} />
 {/if}

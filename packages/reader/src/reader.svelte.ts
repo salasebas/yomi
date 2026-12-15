@@ -1,7 +1,7 @@
 import type { PageRegion } from '@yomi/engine';
 import { base64ToBytes } from './base64';
 import type { ReaderHost, ReaderSettings } from './host';
-import type { EncodedBubble, EncodedPatch, JobProgress } from './job';
+import type { EncodedBubble, EncodedPatch, JobProgress, TranslatorKind } from './job';
 import { isMangaPage, PageImage, type DecodedPatch, type Drawing } from './page-image.svelte';
 
 /** Jobs a tab keeps in flight while translating a site automatically. */
@@ -84,6 +84,15 @@ export class Reader {
 		this.host.openSettings();
 	}
 
+	get translators(): readonly TranslatorKind[] {
+		return this.host.translators;
+	}
+
+	/** Saves the translator the user picked and shows its setup. */
+	chooseTranslator(translator: TranslatorKind): void {
+		this.host.chooseTranslator(translator);
+	}
+
 	get shown(): PageImage[] {
 		const hovered = this.hovered;
 		return hovered && !this.images.includes(hovered) ? [...this.images, hovered] : this.images;
@@ -95,7 +104,19 @@ export class Reader {
 
 	updateSettings(settings: ReaderSettings): void {
 		const wasAuto = this.autoTranslate;
+		const translatorChanged = this.settings.translator !== settings.translator;
 		this.settings = settings;
+		if (translatorChanged) {
+			for (const image of this.images) {
+				if (
+					image.status.kind === 'failed' &&
+					image.status.error.code === 'chrome-translator-unsupported'
+				) {
+					image.status = { kind: 'idle' };
+				}
+			}
+			this.pumpAutoTranslate();
+		}
 		if (this.autoTranslate && !wasAuto) this.startAutoTranslate();
 		if (!this.autoTranslate && wasAuto) this.stopAutoTranslate();
 	}
@@ -255,7 +276,11 @@ export class Reader {
 						bubblesDrawn = bubblesDrawn.then(() => drawBubble(update.bubble));
 						return;
 					case 'failed':
-						image.status = { kind: 'failed', error: update.error };
+						image.status =
+							update.error.code === 'chrome-translator-unsupported' &&
+							this.settings.translator !== 'chrome'
+								? { kind: 'idle' }
+								: { kind: 'failed', error: update.error };
 						this.pumpAutoTranslate();
 						return;
 					case 'done':

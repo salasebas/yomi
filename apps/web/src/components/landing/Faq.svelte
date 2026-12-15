@@ -13,8 +13,10 @@
 			<Accordion.Content>
 				<p>
 					No. Finding the text, reading it, removing it and lettering the translation all happen in
-					your browser, and both translators run on your device too. Yomi has no server, no account
-					and no analytics. The <a href={LINKS.privacy}>privacy statement</a> lists everything it downloads.
+					your browser. Chrome’s translator and the local model run on your device too; with your
+					own API key, only the bubbles’ text goes to the provider you chose. Yomi has no server, no
+					account and no analytics. The <a href={LINKS.privacy}>privacy statement</a> lists everything
+					it downloads.
 				</p>
 			</Accordion.Content>
 		</Accordion.Item>
@@ -54,9 +56,9 @@
 					some do not.
 				</p>
 				<p>
-					Fixing a bubble by hand (<a href={issue(18)}>#18</a>), your own glossary (<a
-						href={issue(19)}>#19</a
-					>) and larger models through your own API key (<a href={issue(6)}>#6</a>) are on the way.
+					Larger models work through your own API key. Fixing a bubble by hand (<a href={issue(18)}
+						>#18</a
+					>) and your own glossary (<a href={issue(19)}>#19</a>) are on the way.
 				</p>
 			</Accordion.Content>
 		</Accordion.Item>
@@ -90,8 +92,9 @@
 			<Accordion.Trigger>Does it work offline?</Accordion.Trigger>
 			<Accordion.Content>
 				<p>
-					Once its models are downloaded, translating needs no connection. The site still has to
-					load its pages, of course.
+					Once the page and models are downloaded, Chrome’s translator and the local model work
+					offline. Ollama and LM Studio can also run offline on your computer. Gemini, OpenAI and
+					OpenRouter need an internet connection.
 				</p>
 			</Accordion.Content>
 		</Accordion.Item>

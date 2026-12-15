@@ -18,8 +18,12 @@ export interface ReaderHost {
 	readonly fontUrl: string;
 	/** Starts a job; `listener` gets its updates until `done` or `failed`. */
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void;
-	/** Drops a job that has not started; a running job finishes, and its updates are ignored. */
+	/** Drops queued work, cancels any provider request and stops reporting updates for the job. */
 	cancel(jobId: string): void;
+	/** The translators this app offers. */
+	readonly translators: readonly TranslatorKind[];
 	/** Shows where the user changes the translator and the language pack. */
 	openSettings(): void;
+	/** Saves the translator the user picked, then shows where they set it up. */
+	chooseTranslator(translator: TranslatorKind): void;
 }

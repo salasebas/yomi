@@ -1,11 +1,11 @@
 # Architecture
 
-Yomi translates manga images in place on any website, on the user's device. Version 1 reads Japanese and writes English and Spanish, in Chrome and other Chromium browsers. Korean and Chinese come next ([#4](https://github.com/salasebas/yomi/issues/4)), and a translator that uses the user's own API key after that.
+Yomi translates manga images in place on any website, on the user's device. Version 1 reads Japanese and writes English and Spanish, in Chrome and other Chromium browsers. Korean and Chinese come next ([#4](https://github.com/salasebas/yomi/issues/4)).
 
 ## Principles
 
 1. **Images never leave the device.** Detection, OCR, text removal and rendering always run locally.
-2. **No backend.** In version 1 the only network traffic is downloading model weights. The API key translator, when it arrives, sends bubble text, never images, and only to the provider the user configured.
+2. **No backend.** The only network traffic is downloading model weights and, when the user picks the API key translator, sending bubble text, never images, to the provider the user configured.
 3. **Lightest method first.** A fill from the surrounding color before an inpainting model; Chrome's built-in translator before a downloaded LLM.
 4. **Download on demand.** A translation starts downloading the models every page with text needs, all at once: the detector, manga-ocr and the text mask. AOT-GAN downloads the first time a box needs it; a local LLM, only when the user picks one. See [Downloads of the first translation](#downloads-of-the-first-translation).
 5. **The engine is separate from the interface.** `packages/engine` knows nothing about the extension, so another shell can reuse it.
@@ -48,7 +48,7 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 | ------------------ | -------------------------------------------------------------------------------------------------------------- |
 | Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.      |
 | Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
-| Offscreen document | Steps 0 to 5: fetching, every model and the Translator API. It has no lifetime limit.                          |
+| Offscreen document | Steps 0 to 5: fetching, every model, the Translator API and the API key translator. No lifetime limit.         |
 | Popup              | The target language, the translator and the switch for the current site.                                       |
 | Options page       | Onboarding, settings, sites, the model manager and the saved translations.                                     |
 
@@ -123,8 +123,11 @@ The user picks one translator:
 | ---------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Chrome (default) | Chrome's built-in Translator API | On-device, desktop Chrome only. The language pack downloads from the popup or the options page, whose button provides the click Chrome requires. Translates each bubble alone, without page context. |
 | Local model      | WebLLM on WebGPU                 | The user downloads a model from the options page (several GB). Not offered without WebGPU.                                                                                                           |
+| Your API key     | The provider the user configured | Gemini, or an OpenAI-compatible endpoint: OpenAI, OpenRouter, or Ollama and LM Studio on the user's computer. Extension only; the playground offers the other two.                                   |
 
-Where the Translator API is missing, the first translation tells the user to choose the local model.
+Where the Translator API is missing, the first translation asks the user to choose another translator: the local model where WebGPU exists, and the API key in the extension. The choice becomes the setting and opens the settings, where the user downloads the model or enters the key.
+
+The API key translator calls the provider through the [AI SDK](https://ai-sdk.dev/docs/ai-sdk-core/generating-structured-data): `@ai-sdk/google` for Gemini, which sends the key in the `x-goog-api-key` header, and `@ai-sdk/openai-compatible` for the rest, which sends it as a bearer token in `Authorization`. The offscreen document has no `chrome.storage`, so it asks the service worker for the provider, model and key, and the service worker answers only the offscreen document. A server on the user's computer takes an address instead of a key; Ollama accepts the extension's requests only when it starts with `OLLAMA_ORIGINS=chrome-extension://*`. The request holds the page prompt and nothing else: the numbered texts, the target language and the series context, never an image. It uses the same prompt, keyed JSON schema, stream parser and retry as the local model, with the schema sent as a structured output. That schema leaves out `minLength`, which OpenAI's strict structured outputs reject; the parser still rejects an empty translation. A provider's 400, 401, 403 or 404, or an unreachable local server, points the user to the settings. Only the offscreen document bundles the AI SDK.
 
 The local model gets one request per page through WebLLM's OpenAI-shaped API. The answer's JSON schema has one required key per text number, `"1"` to `"n"`, so constrained decoding cannot leave a text out. A plain array let Qwen3 4B skip texts on long pages. Qwen3 also opens every answer with an empty `<think></think>` block, even with thinking off, and the parser strips it. An answer that still fails to parse is retried once.
 
@@ -138,15 +141,15 @@ The patch turns off the cache of compiled grammars. WebLLM compiles each JSON sc
 
 The patch also compiles every WebGPU pipeline of the model while the model loads. A model library holds several WebGPU modules, and the loader WebLLM takes from TVM's web runtime asks only the first module for its kernels ([TVM's `asyncLoadWebGPUPipelines`](https://github.com/apache/tvm/blob/46e6e596c8603e2d90b5d4d0d72fd4a39495e067/web/src/runtime.ts#L2254-L2311)). For Qwen3 4B, that module holds 4 of the library's 106 kernels. The others, for prefill, decode and sampling, compiled on first use with the synchronous `createComputePipeline`: over 40 during the first request. Chrome compiles such a pipeline on the main thread of its GPU process, which also draws every tab, so the first request after loading froze the screen ([#52](https://github.com/salasebas/yomi/issues/52)). With Metal's shader cache cold, one frame took 1.0 s. The patch keeps every WebGPU module the library loads and compiles all 106 kernels with [`createComputePipelineAsync`](https://developer.mozilla.org/en-US/docs/Web/API/GPUDevice/createComputePipelineAsync), which Chrome runs on worker threads.
 
-The series context comes from the page URL: the series is the host and the path up to the first segment with a digit, and the chapter is the whole path. Reading the next chapter keeps the last two pages; jumping elsewhere keeps only the summary and the glossary. Every four pages, the request also asks the model to refresh the summary and the glossary. Per-site rules were not needed for the readers tested, and a site whose URLs break this rule can get one later.
+Both LLM translators share the series context. It comes from the page URL: the series is the host and the path up to the first segment with a digit, and the chapter is the whole path. Reading the next chapter keeps the last two pages; jumping elsewhere keeps only the summary and the glossary. Every four pages, the request also asks the model to refresh the summary and the glossary. Per-site rules were not needed for the readers tested, and a site whose URLs break this rule can get one later.
 
 ## Storage
 
-| Store                  | Holds                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                       |
-| IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts. |
-| `chrome.storage.local` | Settings. Never `storage.sync`.                                                                               |
+| Store                  | Holds                                                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights in the caches WebLLM reads.                                                     |
+| IndexedDB              | Results per image URL and target language (boxes, source text, translations; no images), and series contexts.                               |
+| `chrome.storage.local` | Settings, and the API key translator's provider, model and key under their own key, which content scripts never read. Never `storage.sync`. |
 
 The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. When the offscreen document or the playground worker starts, it deletes every file in the model caches that no model of the running version lists for WebGPU, WASM or the local LLM, such as the weights a newer version replaced or a model file pinned to an older commit. It reads only the caches that current models use, so a change that drops the last model of a cache, such as the last local LLM, must delete that cache itself. WebLLM's cache of model libraries, `webllm/wasm`, holds no weights and stays as it is. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 

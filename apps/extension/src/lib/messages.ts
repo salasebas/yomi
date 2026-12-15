@@ -1,4 +1,4 @@
-import type { DownloadEvent, ModelDownload } from '@yomi/engine';
+import { ApiConnection, type DownloadEvent, type ModelDownload } from '@yomi/engine';
 import { TranslateJob, type JobUpdate } from '@yomi/reader/job';
 import { z } from 'zod';
 
@@ -9,6 +9,8 @@ export const MODELS_PORT = 'yomi:models';
 
 export const EnsureOffscreen = z.object({ type: z.literal('ensure-offscreen') });
 export const OpenSettings = z.object({ type: z.literal('open-settings') });
+/** From the offscreen document, which has no `chrome.storage`, to the service worker. */
+export const ReadApiConnection = z.object({ type: z.literal('read-api-connection') });
 
 /** The right-click menu's items on an image. */
 export const ImageMenuItem = z.enum(['translate', 'toggle-original']);
@@ -63,4 +65,13 @@ export async function openSettings(): Promise<void> {
 	await browser.runtime.sendMessage({ type: 'open-settings' } satisfies z.infer<
 		typeof OpenSettings
 	>);
+}
+
+/** The API translator's connection, read for the offscreen document by the service worker. */
+export async function readApiConnection(): Promise<ApiConnection> {
+	return ApiConnection.parse(
+		await browser.runtime.sendMessage({ type: 'read-api-connection' } satisfies z.infer<
+			typeof ReadApiConnection
+		>)
+	);
 }
