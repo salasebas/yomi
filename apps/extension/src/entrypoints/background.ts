@@ -89,7 +89,7 @@ async function updateImageMenu({
 		}),
 		browser.contextMenus.update('download-all' satisfies ImageMenuItem, {
 			visible: translated,
-			enabled: !savingAll
+			enabled: !savingAll && !downloading
 		})
 	]);
 }
