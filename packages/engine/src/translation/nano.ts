@@ -60,10 +60,12 @@ export async function nanoAvailability(
 /** Call from a user gesture so Chrome can download the model. */
 export async function downloadNano(
 	target: TargetLanguage,
-	onProgress: ProgressListener
+	onProgress: ProgressListener,
+	signal?: AbortSignal
 ): Promise<void> {
 	const session = await LanguageModel.create({
 		...options(target),
+		signal,
 		monitor(monitor) {
 			monitor.addEventListener('downloadprogress', ({ loaded, total }) =>
 				onProgress({ loaded, total })

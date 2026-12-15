@@ -17,6 +17,7 @@
 	import { Progress } from '@yomi/svelte-ui/components/progress';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { percent } from '../format';
+	import DownloadButton from './DownloadButton.svelte';
 
 	let {
 		target,
@@ -34,29 +35,42 @@
 	let progress = $state<DownloadProgress | undefined>();
 	let error = $state<string | undefined>();
 
+	let request = $state<AbortController>();
 	const POLL_MS = 1000;
 
-	function check(language: TargetLanguage): void {
-		const checkAvailability = nano ? nanoAvailability : chromeTranslatorAvailability;
-		void checkAvailability(language).then((value) => {
-			if (language === target) availability = value;
-		});
-	}
-
 	$effect(() => {
-		error = undefined;
-		availability = undefined;
-		check(target);
-	});
-
-	$effect(() => {
-		if (availability !== 'downloading' || progress) return;
 		const language = target;
-		const timer = setInterval(() => check(language), POLL_MS);
-		return () => clearInterval(timer);
+		const check = nano ? nanoAvailability : chromeTranslatorAvailability;
+		const active = request;
+		if (active) return () => active.abort();
+
+		let disposed = false;
+		let timer: ReturnType<typeof setTimeout>;
+		async function refresh(): Promise<void> {
+			try {
+				const value = await check(language);
+				if (disposed) return;
+				availability = value;
+				if (value === 'downloading') timer = setTimeout(refresh, POLL_MS);
+			} catch (cause) {
+				if (!disposed) error = cause instanceof Error ? cause.message : String(cause);
+			}
+		}
+		void refresh();
+		return () => {
+			disposed = true;
+			clearTimeout(timer);
+			error = undefined;
+			availability = undefined;
+		};
 	});
 
 	const description = $derived.by(() => {
+		if (request) {
+			if (progress && progress.loaded >= progress.total) return 'Setting up…';
+			return 'Chrome may continue after you cancel.';
+		}
+		if (availability === 'downloading') return 'Downloading in Chrome.';
 		if (kind === 'fallback' && availability === 'downloadable') return 'Backup if Nano fails.';
 		if (nano) {
 			switch (availability) {
@@ -66,8 +80,6 @@
 					return 'Chrome runs this model on your device.';
 				case 'downloadable':
 					return 'Downloads several GB.';
-				case 'downloading':
-					return 'Chrome is downloading Gemini Nano.';
 				case 'unavailable':
 				case 'unsupported':
 					return 'Unavailable in this browser.';
@@ -80,8 +92,6 @@
 				return 'Installed. Chrome translates offline on this device.';
 			case 'downloadable':
 				return 'Chrome downloads this language pack once, then translates offline.';
-			case 'downloading':
-				return 'Chrome is downloading this language pack.';
 			case 'unavailable':
 				return `Chrome can't translate Japanese to ${LANGUAGE_NAMES[target]} on this device.`;
 			case 'unsupported':
@@ -94,24 +104,29 @@
 	});
 
 	async function download(): Promise<void> {
+		const controller = new AbortController();
+		const { signal } = controller;
+		request = controller;
 		error = undefined;
-		progress = { loaded: 0, total: 1 };
 		downloading = true;
 		try {
 			function report(next: DownloadProgress): void {
-				progress = next;
+				if (!signal.aborted && next.loaded > 0) progress = next;
 			}
-			if (nano) await downloadNano(target, report);
+			if (nano) await downloadNano(target, report, signal);
 			else {
-				const translator = await createChromeTranslator(target, report);
+				const translator = await createChromeTranslator(target, report, signal);
 				translator.destroy();
 			}
-			availability = 'available';
+			if (!signal.aborted) availability = 'available';
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : String(cause);
+			if (!signal.aborted) error = cause instanceof Error ? cause.message : String(cause);
 		} finally {
-			progress = undefined;
-			downloading = false;
+			if (request === controller) {
+				request = undefined;
+				progress = undefined;
+				downloading = false;
+			}
 		}
 	}
 </script>
@@ -142,11 +157,12 @@
 									installed.
 								{:else if availability === 'available'}
 									Nano is ready. Use Translate again on a saved page to get a new translation.
-								{:else if availability === 'downloading' || progress}
-									Keep this window open until the download finishes and Nano shows Ready.
+								{:else if availability === 'downloading' || request}
+									Chrome downloads Nano in the background. After a reload, click Show progress to
+									see the percentage again.
 								{:else}
-									In Yomi’s settings, click Download next to Gemini Nano. Keep the tab open until
-									you see Ready.
+									Click the download arrow next to Gemini Nano. When you see Ready, you can
+									translate.
 								{/if}
 							</Popover.Description>
 						</Popover.Header>
@@ -165,8 +181,8 @@
 				</Popover.Root>
 			{/if}
 		</Item.Title>
-		<Item.Description>{description}</Item.Description>
-		{#if progress}
+		<Item.Description aria-live="polite">{description}</Item.Description>
+		{#if progress && progress.loaded < progress.total}
 			<Progress
 				value={progress.loaded}
 				max={progress.total}
@@ -180,16 +196,24 @@
 	<Item.Actions>
 		{#if availability === 'available'}
 			<Badge variant="secondary">Ready</Badge>
-		{:else if progress}
-			<Badge variant="secondary" class="min-w-12"
-				><span class="tabular-nums">{percent(progress.loaded, progress.total)}%</span></Badge
-			>
+		{:else if request}
+			{#if progress && progress.loaded < progress.total}
+				<Badge variant="secondary" class="min-w-12"
+					><span class="tabular-nums">{percent(progress.loaded, progress.total)}%</span></Badge
+				>
+			{:else}
+				<Spinner aria-label={`Preparing ${title}`} />
+			{/if}
+			<DownloadButton action="cancel" name={title} onclick={() => request?.abort()} />
 		{:else if availability === 'downloading'}
-			<Spinner aria-label={`Downloading ${title}`} />
-		{:else if availability === 'downloadable'}
-			<Button variant="outline" size="sm" aria-label={`Download ${title}`} onclick={download}
-				>Download</Button
+			<Button
+				variant="outline"
+				size="sm"
+				aria-label={`Show progress for ${title}`}
+				onclick={download}>Show progress</Button
 			>
+		{:else if availability === 'downloadable'}
+			<DownloadButton action="download" name={title} onclick={download} />
 		{/if}
 	</Item.Actions>
 </Item.Root>

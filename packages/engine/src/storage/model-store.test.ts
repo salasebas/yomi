@@ -2,6 +2,8 @@ import { beforeEach, expect, spyOn, test } from 'bun:test';
 import {
 	downloadModel,
 	JointDownload,
+	stopDownload,
+	watchDownloads,
 	type DownloadProgress,
 	type PinnedFile
 } from './model-store';
@@ -69,6 +71,49 @@ test('a model whose file fails verification fails after its other files are stor
 	await downloadModel(model);
 	expect(fetched).toEqual([decoder.url]);
 	expect(stored.size).toBe(2);
+});
+
+test('stopping a shared transfer aborts the fetch and resumes from verified files', async () => {
+	const first = await pinned('first', new Uint8Array([1]));
+	const next = await pinned('next', new Uint8Array([2]));
+	const model = { id: 'local', name: 'Local', license: 'MIT', source: '', files: [first, next] };
+	stored.set(first.url, new Response(new Uint8Array([1])));
+	const fetched: string[] = [];
+	const started = Promise.withResolvers<void>();
+	const server = Object.assign(
+		async (input: RequestInfo | URL, options?: RequestInit) => {
+			fetched.push(String(input));
+			if (fetched.length > 1) return new Response(new Uint8Array([2]));
+			return new Promise<Response>((_, reject) => {
+				const signal = options?.signal;
+				signal?.addEventListener('abort', () => reject(signal.reason));
+				started.resolve();
+			});
+		},
+		{ preconnect: fetch.preconnect }
+	);
+	const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(server);
+	const events: string[] = [];
+	const unwatch = watchDownloads((event) => {
+		if (event.kind !== 'progress') events.push(event.kind);
+	});
+	try {
+		const transfer = Promise.allSettled([downloadModel(model), downloadModel(model)]);
+		await started.promise;
+		stopDownload(model.id);
+		expect(await transfer).toMatchObject([
+			{ status: 'rejected', reason: { name: 'AbortError' } },
+			{ status: 'rejected', reason: { name: 'AbortError' } }
+		]);
+		expect(events).toEqual(['stopped']);
+		expect([...stored.keys()]).toEqual([first.url]);
+		await downloadModel(model);
+		expect(fetched).toEqual([next.url, next.url]);
+		expect(events).toEqual(['stopped', 'done']);
+	} finally {
+		unwatch();
+		fetchSpy.mockRestore();
+	}
 });
 
 test('a model fetches at most six files at once', async () => {

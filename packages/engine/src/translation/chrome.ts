@@ -18,9 +18,11 @@ export async function chromeTranslatorAvailability(
  */
 export function createChromeTranslator(
 	target: TargetLanguage,
-	onProgress?: ProgressListener
+	onProgress?: ProgressListener,
+	signal?: AbortSignal
 ): Promise<Translator> {
 	return Translator.create({
+		signal,
 		sourceLanguage: SOURCE_LANGUAGE,
 		targetLanguage: target,
 		monitor(monitor) {

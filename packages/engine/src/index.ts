@@ -44,6 +44,7 @@ export {
 	IntegrityError,
 	modelSize,
 	runningDownloads,
+	stopDownload,
 	watchDownloads,
 	type DownloadEvent,
 	type DownloadProgress,

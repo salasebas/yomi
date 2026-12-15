@@ -5,6 +5,7 @@
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Item from '@yomi/svelte-ui/components/item';
 	import { Progress } from '@yomi/svelte-ui/components/progress';
+	import DownloadButton from './DownloadButton.svelte';
 	import type { ModelDownloads } from '../downloads';
 	import { formatBytes, percent } from '../format';
 
@@ -61,7 +62,7 @@
 			· {model.license}
 		</Item.Description>
 		{#if status.kind === 'downloading' || status.kind === 'paused'}
-			<Progress value={status.loaded} max={size} aria-label="Download progress" />
+			<Progress value={status.loaded} max={size} aria-label={`${model.name} download progress`} />
 		{/if}
 		{#if error}
 			<p class="text-sm text-destructive">{error}</p>
@@ -72,6 +73,7 @@
 			<Badge variant="secondary" class="min-w-12"
 				><span class="tabular-nums">{percent(status.loaded, size)}%</span></Badge
 			>
+			<DownloadButton action="stop" name={model.name} onclick={() => downloads.stop(model.id)} />
 		{:else if status.kind === 'downloaded'}
 			<Badge variant="secondary">Downloaded</Badge>
 			{#if removable}
@@ -97,12 +99,11 @@
 				</AlertDialog.Root>
 			{/if}
 		{:else if status.kind === 'missing' || status.kind === 'paused'}
-			<Button
-				variant="outline"
-				size="sm"
+			<DownloadButton
+				action={status.kind === 'paused' ? 'resume' : 'download'}
+				name={model.name}
 				onclick={() => downloads.download(model.id, { loaded: stored ?? 0, total: size })}
-				>{status.kind === 'paused' ? 'Resume' : 'Download'}</Button
-			>
+			/>
 		{/if}
 	</Item.Actions>
 </Item.Root>
