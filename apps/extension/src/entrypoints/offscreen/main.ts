@@ -42,9 +42,21 @@ const letteringFont = {
 	fonts: document.fonts
 };
 
-async function composePng(request: ComposeRequest): Promise<string> {
+// Chrome limits each extension message to 64 MiB, including base64 and JSON overhead.
+const PNG_CHUNK_BYTES = 3 * 1024 * 1024;
+
+async function sendPng(
+	request: ComposeRequest,
+	requestId: string,
+	send: (message: PageResponse) => void
+): Promise<void> {
 	const png = await composeTranslation(request, letteringFont);
-	return bytesToBase64(new Uint8Array(await png.arrayBuffer()));
+	for (let offset = 0; offset < png.size; offset += PNG_CHUNK_BYTES) {
+		const chunk = png.slice(offset, offset + PNG_CHUNK_BYTES);
+		const bytes = bytesToBase64(new Uint8Array(await chunk.arrayBuffer()));
+		send({ kind: 'png-chunk', requestId, bytes });
+	}
+	send({ kind: 'composed', requestId });
 }
 
 function sender<T>(port: Port) {
@@ -72,16 +84,13 @@ function servePage(port: Port): void {
 		}
 		if (request.data.kind === 'compose') {
 			const { requestId, request: compose } = request.data;
-			composePng(compose).then(
-				(png) => channel.send({ kind: 'composed', requestId, png }),
-				(error: unknown) => {
-					console.error('Yomi could not compose a translated image', {
-						imageUrl: compose.imageUrl,
-						error
-					});
-					channel.send({ kind: 'compose-failed', requestId, message: toJobError(error).message });
-				}
-			);
+			sendPng(compose, requestId, channel.send).catch((error: unknown) => {
+				console.error('Yomi could not compose a translated image', {
+					imageUrl: compose.imageUrl,
+					error
+				});
+				channel.send({ kind: 'compose-failed', requestId, message: toJobError(error).message });
+			});
 			return;
 		}
 		const { jobId, job } = request.data;

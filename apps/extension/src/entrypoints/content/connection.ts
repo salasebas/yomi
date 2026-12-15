@@ -21,6 +21,7 @@ import { saveSettings } from '@/lib/settings';
 type Listener = (update: JobUpdate) => void;
 
 interface Composition {
+	readonly chunks: BlobPart[];
 	resolve(png: Blob): void;
 	reject(error: Error): void;
 }
@@ -54,14 +55,15 @@ export class OffscreenConnection implements ReaderHost {
 	async compose(request: ComposeRequest): Promise<Blob> {
 		const port = await this.connect();
 		const requestId = crypto.randomUUID();
-		return new Promise((resolve, reject) => {
-			this.compositions.set(requestId, { resolve, reject });
+		return new Promise<Blob>((resolve, reject) => {
+			this.compositions.set(requestId, { chunks: [], resolve, reject });
 			port.postMessage({ kind: 'compose', requestId, request } satisfies PageRequest);
-		});
+		}).finally(() => this.compositions.delete(requestId));
 	}
 
 	disconnect(): void {
 		this.listeners.clear();
+		for (const composition of this.compositions.values()) composition.reject(new Error(RESTARTED));
 		this.compositions.clear();
 		void this.port?.then(
 			(port) => port.disconnect(),
@@ -86,15 +88,16 @@ export class OffscreenConnection implements ReaderHost {
 
 	private receive(response: PageResponse): void {
 		switch (response.kind) {
-			case 'composed':
-				this.compositions
-					.get(response.requestId)
-					?.resolve(new Blob([base64ToBytes(response.png)], { type: 'image/png' }));
-				this.compositions.delete(response.requestId);
+			case 'png-chunk':
+				this.compositions.get(response.requestId)?.chunks.push(base64ToBytes(response.bytes));
 				return;
+			case 'composed': {
+				const composition = this.compositions.get(response.requestId);
+				if (composition) composition.resolve(new Blob(composition.chunks, { type: 'image/png' }));
+				return;
+			}
 			case 'compose-failed':
 				this.compositions.get(response.requestId)?.reject(new Error(response.message));
-				this.compositions.delete(response.requestId);
 				return;
 			default:
 				this.listeners.get(response.jobId)?.(response);

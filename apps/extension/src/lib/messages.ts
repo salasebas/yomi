@@ -46,7 +46,8 @@ export type PageRequest = z.infer<typeof PageRequest>;
 /** A job's update, addressed to the job it belongs to, or the answer to a `compose` request. */
 export type PageResponse =
 	| (JobUpdate & { readonly jobId: string })
-	| { readonly kind: 'composed'; readonly requestId: string; readonly png: string }
+	| { readonly kind: 'png-chunk'; readonly requestId: string; readonly bytes: string }
+	| { readonly kind: 'composed'; readonly requestId: string }
 	| { readonly kind: 'compose-failed'; readonly requestId: string; readonly message: string };
 
 export const ModelsRequest = z.discriminatedUnion('kind', [

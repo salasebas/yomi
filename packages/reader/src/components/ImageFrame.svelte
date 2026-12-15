@@ -122,7 +122,7 @@
 							aria-label="Download translation"
 							title="Download translation"
 							disabled={image.download.kind === 'saving'}
-							onclick={() => reader.download(image)}
+							onclick={(event) => event.isTrusted && reader.download(image)}
 						>
 							{#if image.download.kind === 'saving'}
 								<Spinner />

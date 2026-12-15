@@ -111,14 +111,19 @@ test('downloads a translated page as the overlay shows it, and every page as a Z
 	const first = page.getByRole('img', { name: 'Tojime no Siora, p. 4' });
 	const second = page.getByRole('img', { name: 'Balloon Dream, p. 9' });
 
-	// The later page is translated first, so the ZIP must order the pages by the document.
 	await translate(page, second);
 	await translate(page, first);
 
-	const [single] = await Promise.all([
-		page.waitForEvent('download'),
-		page.getByRole('button', { name: 'Download translation' }).click()
-	]);
+	const download = page.getByRole('button', { name: 'Download translation' });
+	const disabledAfterScriptedClick = await download.evaluate(async (button) => {
+		if (!(button instanceof HTMLButtonElement)) throw new Error('Missing download button');
+		button.click();
+		await Promise.resolve();
+		return button.disabled;
+	});
+	expect(disabledAfterScriptedClick).toBe(false);
+
+	const [single] = await Promise.all([page.waitForEvent('download'), download.click()]);
 	expect(single.suggestedFilename()).toBe('openmantra-tojime_no_siora-004-translated.png');
 	const png = await readFile(await single.path());
 	const comparison = await compareWithOverlay(first, png);
@@ -127,9 +132,15 @@ test('downloads a translated page as the overlay shows it, and every page as a Z
 	expect(comparison.fromOriginal).toBeGreaterThan(comparison.pixels * 0.01);
 	expect(comparison.fromOverlay).toBeLessThan(comparison.pixels * 0.001);
 
+	await page.mouse.move(0, 0);
+	await expect(download).toBeHidden();
+	await second.evaluate((image) => image.setAttribute('width', '180'));
+	await second.hover();
+	await expect(download).toBeVisible();
+
 	const [archive] = await Promise.all([
 		page.waitForEvent('download'),
-		page.getByRole('button', { name: 'Download all' }).click()
+		page.getByRole('button', { name: 'Download all and retranslate the second page' }).click()
 	]);
 	expect(archive.suggestedFilename()).toBe('Download test.zip');
 	const zip = await archive.path();

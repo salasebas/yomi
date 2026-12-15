@@ -68,7 +68,7 @@ To read on WebGPU instead, start the dev server, open `tests/ocr-quality.html` u
 
 ## Check downloads
 
-Run this check after any change to the overlay, the lettering or downloads. It translates two playground pages with the playground's reader and a stand-in for Chrome's translator, then downloads the first page with **Download translation** and both pages as a ZIP.
+Run this check after any change to the overlay, the lettering or downloads. It translates two playground pages with the playground's reader and a stand-in for Chrome's translator, then downloads the first page with **Download translation** and both pages as a ZIP while the second page translates again.
 
 From `apps/web`, run the Playwright test.
 

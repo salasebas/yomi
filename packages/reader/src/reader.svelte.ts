@@ -1,7 +1,7 @@
 import type { PageRegion } from '@yomi/engine';
 import { decodePatches } from './drawing';
 import type { ReaderHost, ReaderSettings } from './host';
-import type { EncodedBubble, JobProgress, TranslatorKind } from './job';
+import type { ComposeRequest, EncodedBubble, JobProgress, TranslatorKind } from './job';
 import {
 	archiveEntryName,
 	archiveName,
@@ -38,11 +38,10 @@ async function transferableUrl(url: string): Promise<string> {
 	});
 }
 
-function imageAt(x: number, y: number): HTMLImageElement | undefined {
-	for (const element of document.elementsFromPoint(x, y)) {
-		if (element instanceof HTMLImageElement && isMangaPage(element)) return element;
-	}
-	return undefined;
+function snapshot(image: PageImage): ComposeRequest {
+	const status = image.status;
+	if (status.kind !== 'done') throw new Error('The image is no longer translated.');
+	return { imageUrl: image.url, page: status.page, patches: status.encodedPatches };
 }
 
 /** Finds the page's manga images, translates them through its host, and tracks each one. */
@@ -167,7 +166,13 @@ export class Reader {
 		const pointer = this.pointer;
 		this.pointer = undefined;
 		if (!pointer) return;
-		const element = imageAt(pointer.x, pointer.y);
+		const element = document
+			.elementsFromPoint(pointer.x, pointer.y)
+			.find((candidate): candidate is HTMLImageElement => {
+				if (!(candidate instanceof HTMLImageElement)) return false;
+				const known = this.known.get(candidate);
+				return (known?.status.kind === 'done' && !known.isStale) || isMangaPage(candidate);
+			});
 		const image = element ? this.imageFor(element) : undefined;
 		if (image !== this.hovered) {
 			image?.measure();
@@ -200,7 +205,7 @@ export class Reader {
 	/** Saves the translated image at its full resolution, drawn as the overlay draws it. */
 	download(image: PageImage): Promise<void> {
 		return this.saveShowingOn(image, async () =>
-			saveFile(await this.compose(image), translatedFileName(image.url))
+			saveFile(await this.compose(snapshot(image)), translatedFileName(image.url))
 		);
 	}
 
@@ -215,12 +220,13 @@ export class Reader {
 			await this.saveShowingOn(origin, async () => {
 				const translated = this.images
 					.filter((image) => image.status.kind === 'done' && !image.isStale)
-					.sort((a, b) => documentOrder(a.element, b.element));
+					.sort((a, b) => documentOrder(a.element, b.element))
+					.map(snapshot);
 				const files: PageFile[] = [];
 				for (const [index, image] of translated.entries()) {
 					try {
 						files.push({
-							name: archiveEntryName(index, translated.length, image.url),
+							name: archiveEntryName(index, translated.length, image.imageUrl),
 							blob: await this.compose(image)
 						});
 					} catch (error) {
@@ -246,14 +252,8 @@ export class Reader {
 	}
 
 	/** Draws the image where jobs run, which can read its pixels. */
-	private async compose(image: PageImage): Promise<Blob> {
-		const status = image.status;
-		if (status.kind !== 'done') throw new Error('The image is no longer translated.');
-		return this.host.compose({
-			imageUrl: await transferableUrl(image.url),
-			page: status.page,
-			patches: status.encodedPatches
-		});
+	private async compose(request: ComposeRequest): Promise<Blob> {
+		return this.host.compose({ ...request, imageUrl: await transferableUrl(request.imageUrl) });
 	}
 
 	private imageFor(element: HTMLImageElement): PageImage {
@@ -303,7 +303,7 @@ export class Reader {
 		};
 		showWorking();
 		image.showOriginal = false;
-		image.download = { kind: 'idle' };
+		if (image.download.kind === 'failed') image.download = { kind: 'idle' };
 		const isCurrent = () =>
 			this.running && image.status.kind === 'working' && image.status.jobId === jobId;
 		const bubbles = new Map<number, { region: PageRegion; patches: DecodedPatch[] }>();

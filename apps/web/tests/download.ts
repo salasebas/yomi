@@ -24,7 +24,9 @@ second.src = '/samples/ja/openmantra-balloon_dream-009.jpg';
 await Promise.all([first.decode(), second.decode()]);
 downloadAll.addEventListener('click', () => {
 	const image = session.reader.images.find((candidate) => candidate.element === first);
-	if (image) void session.reader.downloadAll(image);
+	if (!image) throw new Error('Missing translated image');
+	void session.reader.downloadAll(image);
+	session.reader.translateElement(second);
 });
 downloadAll.disabled = false;
 output.textContent = 'Ready';
