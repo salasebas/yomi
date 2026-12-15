@@ -14,7 +14,13 @@ The build downloads the pinned WebLLM model library once, checks its SHA-256 and
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Choose Load unpacked and pick `apps/extension/.output/chrome-mv3`.
 
-`bun run --filter @yomi/extension dev` starts WXT's development browser with the extension loaded and reloads it on changes.
+## Develop in Chrome
+
+`bun run --filter @yomi/extension dev` opens a regular Chrome window and reloads Yomi on changes. Each checkout keeps its own profile in `apps/extension/.wxt/chrome-data`. On each launch, WXT turns on **Developer mode** and **Allow in Incognito** for Yomi in that profile.
+
+To share uBlock Origin Lite across checkouts, download the Chromium ZIP from the [official releases](https://github.com/uBlockOrigin/uBOL-home/releases). Extract it so the manifest is at `~/.yomi/ubol/manifest.json`. Restart WXT. Each profile keeps its own filter settings.
+
+Chrome Web Store updates do not apply to this unpacked copy. To update it, replace the folder with a newer release and restart WXT.
 
 ## Try it
 
