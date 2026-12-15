@@ -6,6 +6,7 @@ import { removeLetters, type Patch } from './inpainting/remove';
 import { TextSegmenter } from './inpainting/text-segmenter';
 import { detectExecutionProvider } from './gpu';
 import { DETECTOR, INPAINTER, mangaOcr, pageModels, TEXT_SEGMENTER } from './models';
+import { locateSource, type ReadLine } from './ocr/text-lines';
 import { MangaOcr } from './ocr/manga-ocr';
 import {
 	JointDownload,
@@ -15,7 +16,12 @@ import {
 } from './storage/model-store';
 import type { TranslationListener } from './translation/page-prompt';
 
-export type PageRegion = TextRegion & { readonly source: string; readonly translation: string };
+export type PageRegion = TextRegion & {
+	readonly source: string;
+	readonly translation: string;
+	/** Absent from pages saved before selectable text. */
+	readonly lines?: readonly ReadLine[];
+};
 
 export interface TranslatedPage {
 	readonly width: number;
@@ -143,7 +149,10 @@ async function timed<T>(stage: string, run: () => Promise<T>): Promise<T> {
 export interface ReadPage {
 	readonly width: number;
 	readonly height: number;
-	readonly regions: readonly (TextRegion & { readonly source: string })[];
+	readonly regions: readonly (TextRegion & {
+		readonly source: string;
+		readonly lines: readonly ReadLine[];
+	})[];
 }
 
 /**
@@ -173,8 +182,13 @@ export async function readPage(input: {
 	);
 	let next = 0;
 	const read = regions.flatMap((region) => {
-		const source = region.texts.map(() => texts[next++] ?? '').join('');
-		return source ? [{ ...region, source }] : [];
+		const boxTexts = texts.slice(next, next + region.texts.length);
+		next += region.texts.length;
+		const source = boxTexts.join('');
+		const lines = region.texts.flatMap((box, index) =>
+			locateSource(image, [box], boxTexts[index] ?? '')
+		);
+		return source ? [{ ...region, source, lines }] : [];
 	});
 	return { width: image.width, height: image.height, regions: read };
 }

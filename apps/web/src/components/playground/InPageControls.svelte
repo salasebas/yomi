@@ -31,6 +31,7 @@
 	let autoTranslate = $state(initial.autoTranslate);
 	let hoverButtons = $state(initial.hoverButtons);
 	let bubblesOnly = $state(initial.bubblesOnly);
+	let selectableText = $state(initial.selectableText);
 	let session = $state.raw<InPageSession>();
 	let extensionActive = $state(false);
 	let webGpu = $state<boolean | undefined>();
@@ -42,7 +43,8 @@
 		localModel: localModel?.id ?? '',
 		autoTranslate,
 		hoverButtons,
-		bubblesOnly
+		bubblesOnly,
+		selectableText
 	});
 
 	onMount(() => {
@@ -73,7 +75,14 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({ targetLanguage, translator, autoTranslate, hoverButtons, bubblesOnly });
+		savePreferences({
+			targetLanguage,
+			translator,
+			autoTranslate,
+			hoverButtons,
+			bubblesOnly,
+			selectableText
+		});
 	});
 
 	function setTarget(value: string): void {
@@ -188,6 +197,17 @@
 				>
 			</Field.Content>
 			<Switch id="in-page-bubbles-only" bind:checked={bubblesOnly} />
+		</Field.Field>
+
+		<Field.Field orientation="horizontal">
+			<Field.Content>
+				<Field.Label for="in-page-selectable">Selectable text</Field.Label>
+				<Field.Description
+					>Copy a translation or choose Original to select Japanese text and look up words with a
+					pop-up dictionary.</Field.Description
+				>
+			</Field.Content>
+			<Switch id="in-page-selectable" bind:checked={selectableText} />
 		</Field.Field>
 	</Field.Group>
 {/if}

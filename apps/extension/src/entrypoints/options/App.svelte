@@ -73,6 +73,23 @@
 						}
 					/>
 				</Field.Field>
+
+				<Field.Field orientation="horizontal">
+					<Field.Content>
+						<Field.Label for="yomi-selectable-text">Selectable text</Field.Label>
+						<Field.Description>
+							Copy a translation or choose Original to select Japanese text and look up words with a
+							pop-up dictionary.</Field.Description
+						>
+					</Field.Content>
+					<Switch
+						id="yomi-selectable-text"
+						bind:checked={
+							() => settings.current.selectableText,
+							(selectableText) => void settings.update({ selectableText })
+						}
+					/>
+				</Field.Field>
 			</Field.Group>
 		</Card.Content>
 	</Card.Root>

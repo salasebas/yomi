@@ -16,6 +16,7 @@ export const Settings = z.object({
 	autoTranslateSites: z.array(z.string()).catch([]),
 	hoverButtons: z.boolean().catch(true),
 	bubblesOnly: z.boolean().catch(false),
+	selectableText: z.boolean().catch(false),
 	onboarded: z.boolean().catch(false)
 });
 
@@ -55,7 +56,8 @@ export function readerSettings(settings: Settings, hostname: string): ReaderSett
 		localModel: settings.localModel,
 		autoTranslate: isAutoTranslated(settings, hostname),
 		hoverButtons: settings.hoverButtons,
-		bubblesOnly: settings.bubblesOnly
+		bubblesOnly: settings.bubblesOnly,
+		selectableText: settings.selectableText
 	};
 }
 

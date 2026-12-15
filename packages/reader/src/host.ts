@@ -12,6 +12,11 @@ export interface ReaderSettings {
 	readonly hoverButtons: boolean;
 	/** Translate only the text inside speech bubbles, and leave sound effects and other text as drawn. */
 	readonly bubblesOnly: boolean;
+	/**
+	 * Put each bubble's text over the image as transparent, selectable text: the translation over
+	 * the translation, and the Japanese over the original, for pop-up dictionaries.
+	 */
+	readonly selectableText: boolean;
 }
 
 /** What a reader needs from the app it runs in: somewhere to run jobs, and its settings. */
