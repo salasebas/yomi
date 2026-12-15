@@ -1,4 +1,5 @@
 import { chromium, expect, test as base, type Locator, type Page } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const extension = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
@@ -7,8 +8,8 @@ const profile = fileURLToPath(
 );
 const assets = fileURLToPath(new URL('../store-assets/', import.meta.url));
 const web = `http://localhost:${process.env.PORT ?? 4321}`;
-const mangaPage = '/samples/ja/openmantra-tojime_no_siora-004.jpg';
-const readerUrl = `${web}/store/reader`;
+const mangaPage = '/samples/ja/peppercarrot-e01p02-1200.jpg';
+const pageTitle = 'Pepper & Carrot, episode 1, page 2';
 
 const test = base.extend<{ extensionOrigin: string }>({
 	context: async ({ headless }, use) => {
@@ -33,21 +34,23 @@ const test = base.extend<{ extensionOrigin: string }>({
 	}
 });
 
-/** A plain manga reader: the page fits the window height, on a dark backdrop. */
-async function openReader(page: Page, copies: 1 | 2): Promise<Locator> {
+async function openReader(page: Page, language: 'en' | 'es', copies: 1 | 2): Promise<Locator> {
+	const readerUrl = `${web}/store/reader/${language}`;
 	const images = Array.from(
 		{ length: copies },
-		() => `<img src="${mangaPage}" alt="Tojime no Siora, page 4">`
+		() => `<img src="${mangaPage}" alt="${pageTitle}">`
 	).join('');
 	await page.route(readerUrl, (route) =>
 		route.fulfill({
 			contentType: 'text/html',
-			body: `<!doctype html><title>Tojime no Siora 4</title><style>body{margin:0;display:flex;justify-content:center;gap:48px;background:#121212}img{display:block;height:100vh}</style>${images}`
+			body: `<!doctype html><title>${pageTitle}</title><style>body{margin:0;display:flex;justify-content:center;gap:48px;background:#121212}img{display:block;height:100vh}</style>${images}`
 		})
 	);
 	await page.goto(readerUrl);
-	const image = page.getByRole('img', { name: 'Tojime no Siora, page 4' });
-	for (const each of await image.all()) await expect(each).toHaveJSProperty('complete', true);
+	const image = page.getByRole('img', { name: pageTitle });
+	await expect(image).toHaveCount(copies);
+	for (const each of await image.all())
+		await each.evaluate((node: HTMLImageElement) => node.decode());
 	return image;
 }
 
@@ -98,41 +101,57 @@ test('capture the Chrome Web Store screenshots and promo tile', async ({
 	});
 
 	const page = await context.newPage();
-	await test.step('a page with the Translate button', async () => {
-		const image = await openReader(page, 1);
+	const translateButton = await test.step('a page with the Translate button', async () => {
+		const image = await openReader(page, 'en', 1);
 		await image.hover();
 		await expect(
 			page.locator('yomi-reader').getByRole('button', { name: 'Translate', exact: true })
 		).toBeVisible();
-		await page.screenshot({ path: `${assets}screenshot-1-translate.png` });
+		return page.screenshot();
 	});
 
-	await test.step('the original and the translation side by side', async () => {
-		const image = await openReader(page, 2);
-		await translate(page, image.last());
-		await moveAway(page);
-		await page.screenshot({ path: `${assets}screenshot-2-side-by-side.png` });
-	});
+	const { comparison, translatedPage } =
+		await test.step('the original and the translation side by side', async () => {
+			const translated = (await openReader(page, 'en', 2)).last();
+			await translate(page, translated);
+			await moveAway(page);
+			return { comparison: await page.screenshot(), translatedPage: await translated.screenshot() };
+		});
 
-	await test.step('the settings', async () => {
+	const settings = await test.step('the settings', async () => {
 		await options.reload();
 		await expect(localModel).toHaveAttribute('data-status', 'downloaded');
-		await options.screenshot({ path: `${assets}screenshot-3-settings.png` });
+		await options.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+		await expect(options.getByRole('heading', { name: 'Yomi', exact: true })).toBeInViewport();
+		return options.screenshot();
 	});
 
-	await test.step('a page translated into Spanish', async () => {
+	const spanish = await test.step('a page translated into Spanish', async () => {
 		await setTarget('es');
-		const image = await openReader(page, 1);
+		const image = await openReader(page, 'es', 1);
 		await translate(page, image);
-		await page.screenshot({ path: `${assets}screenshot-4-spanish.png` });
-		await setTarget('en');
+		return page.screenshot();
 	});
 
-	await test.step('the small promo tile', async () => {
+	const promo = await test.step('the small promo tile', async () => {
 		const tile = await context.newPage();
 		await tile.setViewportSize({ width: 440, height: 280 });
-		await tile.goto(`${web}/store/promo-tile`, { waitUntil: 'networkidle' });
+		await tile.route(`${web}${mangaPage}`, (route) =>
+			route.fulfill({ contentType: 'image/png', body: translatedPage })
+		);
+		const promoUrl = `${web}/store/promo-tile`;
+		const response = await tile.goto(promoUrl);
+		expect(response?.ok(), `Could not load ${promoUrl}`).toBe(true);
+		await tile.locator('main img').evaluate((node: HTMLImageElement) => node.decode());
 		await tile.evaluate(() => document.querySelector('astro-dev-toolbar')?.remove());
-		await tile.screenshot({ path: `${assets}promo-tile-small.png` });
+		return tile.screenshot();
 	});
+
+	await Promise.all([
+		writeFile(`${assets}screenshot-1-translate.png`, translateButton),
+		writeFile(`${assets}screenshot-2-side-by-side.png`, comparison),
+		writeFile(`${assets}screenshot-3-settings.png`, settings),
+		writeFile(`${assets}screenshot-4-spanish.png`, spanish),
+		writeFile(`${assets}promo-tile-small.png`, promo)
+	]);
 });

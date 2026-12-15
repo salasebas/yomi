@@ -42,9 +42,10 @@ bun run playwright test tests/popup.spec.ts --output=.output/test-results
 The Chrome Web Store screenshots and the small promo tile in `store-assets/` come from the built extension. Capture them again when the buttons over images, the settings, or the promo tile change. The run needs WebGPU, so it runs only on a machine with a GPU, not in CI.
 
 1. Build the extension and start the web dev server on port 4321, as in [Build and load it](#build-and-load-it) and [Try it](#try-it).
-2. From `apps/extension`, run the capture:
+2. From `apps/extension`, install Chromium for Playwright and run the capture.
 
    ```sh
+   bun run playwright install chromium
    bun run store-assets
    ```
 
