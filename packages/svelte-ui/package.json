@@ -11,6 +11,7 @@
 		"./components/*": "./src/components/ui/*/index.ts",
 		"./mode-toggle": "./src/components/mode-toggle/index.ts",
 		"./mode-toggle/storage-events": "./src/components/mode-toggle/storage-events.ts",
+		"./toast-timer": "./src/components/toast-timer/index.ts",
 		"./utils": "./src/utils.ts",
 		"./hooks/*": "./src/hooks/*.svelte.ts"
 	},

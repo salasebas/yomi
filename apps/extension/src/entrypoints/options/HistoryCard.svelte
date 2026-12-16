@@ -5,6 +5,7 @@
 	import * as Card from '@yomi/svelte-ui/components/card';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as Item from '@yomi/svelte-ui/components/item';
+	import { toastTimer } from '@yomi/svelte-ui/toast-timer';
 	import { toast } from 'svelte-sonner';
 	import PlatformSelect from '@/lib/components/PlatformSelect.svelte';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
@@ -45,6 +46,7 @@
 	async function forget(entry: HistoryEntry): Promise<void> {
 		const forgotten = await saved.forget(entry);
 		toast('Deleted from history', {
+			...toastTimer(4000),
 			description: title(entry),
 			action: { label: 'Undo', onClick: () => void saved.restore(forgotten) }
 		});

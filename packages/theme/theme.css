@@ -149,6 +149,11 @@
 	--radius-4xl: calc(var(--radius) * 2.6);
 }
 
+[data-sonner-toast].cn-toast[data-styled='true'],
+[data-sonner-toast].cn-toast[data-styled='true'] [data-button] {
+	@apply rounded-4xl;
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;
