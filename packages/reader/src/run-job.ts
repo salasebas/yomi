@@ -7,6 +7,8 @@ import {
 	detectExecutionProvider,
 	downloadedBytes,
 	findLocalModel,
+	forgetExpired,
+	imageKey,
 	getCachedPage,
 	locateSeries,
 	LocalTranslator,
@@ -61,6 +63,13 @@ export function toJobError(error: unknown): JobError {
 
 type Report = (report: JobReport) => void;
 type ReportProgress = (progress: JobProgress) => void;
+
+export interface RunOptions {
+	/** Drops the job if it aborts before its turn. */
+	readonly signal?: AbortSignal;
+	/** The job comes from an incognito tab, so it saves neither its result nor the series context. */
+	readonly incognito: boolean;
+}
 
 export interface JobRunnerOptions {
 	/** The document that can call Chrome's Window-only Translator API. */
@@ -138,10 +147,10 @@ export class JobRunner {
 	constructor(private readonly options: JobRunnerOptions) {}
 
 	/** Queues a job; if `signal` aborts before its turn, it rejects without running. */
-	run(job: TranslateJob, report: Report, signal?: AbortSignal): Promise<JobResult> {
+	run(job: TranslateJob, report: Report, options: RunOptions): Promise<JobResult> {
 		const turn = this.queue.then(() => {
-			signal?.throwIfAborted();
-			return this.runNow(job, report, signal);
+			options.signal?.throwIfAborted();
+			return this.runNow(job, report, options);
 		});
 		this.queue = turn.catch(() => undefined);
 		return turn;
@@ -154,12 +163,14 @@ export class JobRunner {
 	private async runNow(
 		job: TranslateJob,
 		report: Report,
-		signal?: AbortSignal
+		{ signal, incognito }: RunOptions
 	): Promise<JobResult> {
 		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
+		await forgetExpired(job.resultLifetime, Date.now());
+		const key = await imageKey(job.imageUrl);
 		const cached = job.force
 			? undefined
-			: await getCachedPage(job.imageUrl, job.targetLanguage, job.bubblesOnly);
+			: await getCachedPage(key, job.targetLanguage, job.bubblesOnly);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
@@ -173,7 +184,7 @@ export class JobRunner {
 				return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: true };
 			});
 		}
-		const translate = await this.prepareTranslator(job, reportProgress, signal);
+		const translate = await this.prepareTranslator(job, reportProgress, { signal, incognito });
 		return withImage(job.imageUrl, async (image) => {
 			const encode = cachedPatchEncoder();
 			let bubblesSent = Promise.resolve();
@@ -198,13 +209,17 @@ export class JobRunner {
 					);
 				}
 			});
-			await putCachedPage({
-				...page,
-				imageUrl: job.imageUrl,
-				target: job.targetLanguage,
-				savedAt: Date.now(),
-				bubblesOnly: job.bubblesOnly
-			});
+			if (!incognito) {
+				await putCachedPage({
+					...page,
+					imageKey: key,
+					bubblesOnly: job.bubblesOnly,
+					target: job.targetLanguage,
+					pageUrl: job.pageUrl,
+					pageTitle: job.pageTitle,
+					savedAt: Date.now()
+				});
+			}
 			const encoded = await Promise.all(patches.map(encode));
 			await bubblesSent;
 			return { page, patches: encoded, fromCache: false };
@@ -215,24 +230,26 @@ export class JobRunner {
 	private async prepareTranslator(
 		job: TranslateJob,
 		report: ReportProgress,
-		signal?: AbortSignal
+		{ signal, incognito }: RunOptions
 	): Promise<PageTranslate> {
 		switch (job.translator) {
 			case 'chrome':
 				return this.prepareChromeTranslator(job);
 			case 'nano':
-				return prepareNano(job.pageUrl, job.targetLanguage, signal);
+				return prepareNano(job.pageUrl, job.targetLanguage, signal, incognito);
 			case 'local':
 				return withSeriesContext(
 					locateSeries(job.pageUrl),
 					job.targetLanguage,
-					await this.prepareLocalTranslator(job, report)
+					await this.prepareLocalTranslator(job, report),
+					incognito
 				);
 			case 'api':
 				return withSeriesContext(
 					locateSeries(job.pageUrl),
 					job.targetLanguage,
-					await this.prepareApiTranslator(signal)
+					await this.prepareApiTranslator(signal),
+					incognito
 				);
 			default: {
 				const _exhaustive: never = job.translator;

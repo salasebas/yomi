@@ -1,8 +1,5 @@
 <script lang="ts">
 	import {
-		clearCachedPages,
-		clearSeriesContexts,
-		countCachedPages,
 		detectExecutionProvider,
 		LOCAL_MODELS,
 		pipelineModels,
@@ -12,36 +9,28 @@
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Card from '@yomi/svelte-ui/components/card';
 	import * as Item from '@yomi/svelte-ui/components/item';
-	import { ModelRow, type ModelDownloads } from '@yomi/reader';
+	import { formatBytes, ModelRow, type ModelDownloads } from '@yomi/reader';
+	import type { SavedTranslations } from './saved-translations.svelte';
 
-	let { downloads }: { downloads: ModelDownloads } = $props();
+	let { downloads, saved }: { downloads: ModelDownloads; saved: SavedTranslations } = $props();
 
-	let pages = $state<number | undefined>();
 	let models = $state<ModelDefinition[]>([]);
 
 	void detectExecutionProvider().then(
 		(provider) => (models = [...pipelineModels(provider), ...LOCAL_MODELS])
 	);
 
-	async function refresh(): Promise<void> {
-		pages = await countCachedPages();
-	}
+	const counts = new Intl.NumberFormat();
 
-	void refresh();
-
-	async function clear(): Promise<void> {
-		await Promise.all([clearCachedPages(), clearSeriesContexts()]);
-		await refresh();
+	function pagesLabel(pages: number): string {
+		return `${counts.format(pages)} ${pages === 1 ? 'page' : 'pages'}`;
 	}
 </script>
 
 <Card.Root>
 	<Card.Header>
 		<Card.Title>Models and storage</Card.Title>
-		<Card.Description>
-			Each model is pinned to a Hugging Face commit and checked against its SHA-256 before use.
-			Deleted models download again when Yomi needs them.
-		</Card.Description>
+		<Card.Description>Deleted models download again when needed.</Card.Description>
 	</Card.Header>
 	<Card.Content>
 		<Item.Group>
@@ -52,14 +41,19 @@
 				<Item.Content>
 					<Item.Title>Saved translations</Item.Title>
 					<Item.Description>
-						{pages === undefined
-							? 'Counting…'
-							: `${pages} ${pages === 1 ? 'page' : 'pages'}, with the story so far of each series`}
+						{#if saved.pages === undefined}
+							Counting…
+						{:else}
+							{#if saved.bytes !== undefined}
+								<span class="tabular-nums">{formatBytes(saved.bytes)}</span> ·
+							{/if}
+							{pagesLabel(saved.pages)}
+						{/if}
 					</Item.Description>
 				</Item.Content>
 				<Item.Actions>
 					<AlertDialog.Root>
-						<AlertDialog.Trigger disabled={!pages}>
+						<AlertDialog.Trigger disabled={!saved.pages}>
 							{#snippet child({ props })}
 								<Button {...props} variant="outline" size="sm">Clear</Button>
 							{/snippet}
@@ -68,14 +62,15 @@
 							<AlertDialog.Header>
 								<AlertDialog.Title>Clear saved translations?</AlertDialog.Title>
 								<AlertDialog.Description>
-									Yomi forgets {pages}
-									{pages === 1 ? 'page' : 'pages'} and the story so far of each series. Pages translate
+									Deletes {pagesLabel(saved.pages ?? 0)} and the story so far of each series. Pages translate
 									again when you open them.
 								</AlertDialog.Description>
 							</AlertDialog.Header>
 							<AlertDialog.Footer>
 								<AlertDialog.Cancel variant="secondary">Cancel</AlertDialog.Cancel>
-								<AlertDialog.Action variant="destructive" onclick={clear}>Clear</AlertDialog.Action>
+								<AlertDialog.Action variant="destructive" onclick={() => saved.clear()}
+									>Clear</AlertDialog.Action
+								>
 							</AlertDialog.Footer>
 						</AlertDialog.Content>
 					</AlertDialog.Root>

@@ -40,6 +40,7 @@
 		targetLanguage,
 		translator,
 		localModel: localModel?.id ?? '',
+		resultLifetime: 'forever',
 		autoTranslate,
 		hoverButtons,
 		bubblesOnly

@@ -27,6 +27,8 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 >
 > Turn on "Translate this site as I scroll" for the sites you read, and pages translate as they come into view. Translations are saved, so a page you read again appears at once.
 >
+> Yomi's settings list the pages you translated, with links back to them, and delete one page or all of them. Translations can also delete themselves after a day, a week or a month. Pages in incognito windows are not saved.
+>
 > Yomi translates into English and Spanish. It reads Japanese only for now.
 >
 > The screenshots and promo tile use Pepper&Carrot, episode 1, page 2, by David Revoy. Japanese translation by guruguru, with help from Hồ Nhựt Châu. Yomi translated the dialogue into English and Spanish. The promo tile crops the English result.
@@ -51,7 +53,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 **Remote code:** No. Every script and WASM file is in the package, including ONNX Runtime and the WebLLM model library. Only model weights download at runtime, and each is checked against a pinned SHA-256.
 
-**Data usage:** Check **Website content** only: when the user sets up their own API key, the extension sends the page’s text and series context to the configured provider. No data reaches Yomi's developer. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
+**Data usage:** Check **Web history** and **Website content**. History stores the title and address of each translated page and the time on this device. When the user sets up their own API key, the extension sends the page’s text and series context to the configured provider. No data reaches Yomi's developer. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
 
 **Privacy policy URL:** https://yomi.sebastiansala.dev/privacy, built from `apps/web/src/pages/privacy.astro`. Vercel deploys the website from `main`.
 

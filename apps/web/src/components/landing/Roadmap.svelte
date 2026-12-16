@@ -46,7 +46,8 @@
 			issue: 23,
 			title: 'Download translated pages',
 			detail: 'One PNG or a ZIP of translated images.'
-		}
+		},
+		{ issue: 25, title: 'History', detail: 'What you translated, and how long it is kept.' }
 	];
 
 	const next: readonly Entry[] = [
@@ -94,8 +95,7 @@
 			issue: 24,
 			title: 'Open files from your device',
 			detail: 'Folders, CBZ and PDF, never uploaded.'
-		},
-		{ issue: 25, title: 'History', detail: 'What you translated, and how long it is kept.' }
+		}
 	];
 
 	const columns = [

@@ -56,6 +56,7 @@ interface Request {
 	readonly image: PageImage;
 	readonly force: boolean;
 	readonly pageUrl: string;
+	readonly pageTitle: string;
 }
 
 function readingDistance(request: Request) {
@@ -329,7 +330,7 @@ export class Reader {
 		if (!this.running) return;
 		if (image.status.kind === 'working') return;
 		this.markWaiting(image);
-		this.requests.push({ image, force, pageUrl: location.href });
+		this.requests.push({ image, force, pageUrl: location.href, pageTitle: document.title });
 		this.sendNext();
 	}
 
@@ -364,11 +365,13 @@ export class Reader {
 		return [...this.visible].flatMap((element) => {
 			if (!isMangaPage(element)) return [];
 			const image = this.imageFor(element);
-			return image.status.kind === 'idle' ? [{ image, force: false, pageUrl: location.href }] : [];
+			return image.status.kind === 'idle'
+				? [{ image, force: false, pageUrl: location.href, pageTitle: document.title }]
+				: [];
 		});
 	}
 
-	private async send({ image, force, pageUrl }: Request): Promise<void> {
+	private async send({ image, force, pageUrl, pageTitle }: Request): Promise<void> {
 		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image);
 		this.jobInHost = jobId;
 		let progress: JobProgress = { kind: 'queued' };
@@ -421,6 +424,8 @@ export class Reader {
 			{
 				imageUrl: url,
 				pageUrl,
+				pageTitle,
+				resultLifetime: this.settings.resultLifetime,
 				targetLanguage: this.settings.targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
