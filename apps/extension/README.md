@@ -32,6 +32,8 @@ bun run --filter @yomi/web dev
 
 Open `http://localhost:4321/playground`, hover over a page and press Translate. The first translation downloads the models: about 163 MB with WebGPU and 193 MB without. AOT-GAN adds 23 MB the first time a page has text over artwork, and the local model 2.3 GB.
 
+For the canvas and background image cases, open the popup and choose **Select area**, or press `Alt+Shift+Y`, then drag over the page. `Alt+Shift+R` translates the last area again. Change the shortcuts at `chrome://extensions/shortcuts`.
+
 The popup's **Enable Yomi** switch pauses translation across all tabs. Turn it off to use the Playground's built-in reader, then turn it on to resume the extension.
 
 ## Test the popup
@@ -68,14 +70,14 @@ release-please reads the Conventional Commit titles merged into `main` and keeps
 
 ## Where things are
 
-| Path                            | Runs in                                                                                               |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button and draws the translation.                 |
-| `src/entrypoints/background.ts` | The service worker: creates the offscreen document, opens the settings and owns the right-click menu. |
-| `src/entrypoints/offscreen/`    | The offscreen document: fetches images, runs every model one image at a time, and draws downloads.    |
-| `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, and per-site auto-translation.                     |
-| `src/entrypoints/options/`      | Settings: onboarding, translator, sites, history, models and saved translations.                      |
-| `src/lib/`                      | Settings, messages between contexts, and components the popup and settings share.                     |
-| `modules/model-libraries.ts`    | Build step that downloads, verifies and bundles each WebLLM model library.                            |
+| Path                            | Runs in                                                                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button, lets the reader select an area and draws the translation.                             |
+| `src/entrypoints/background.ts` | The service worker: creates the offscreen document, opens the settings, handles the right-click menu and shortcuts, and captures the visible tab. |
+| `src/entrypoints/offscreen/`    | The offscreen document: fetches images, runs every model one image at a time, and draws downloads.                                                |
+| `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, per-site auto-translation and Select area.                                                     |
+| `src/entrypoints/options/`      | Settings: onboarding, translator, sites, history, models and saved translations.                                                                  |
+| `src/lib/`                      | Settings, messages between contexts, and components the popup and settings share.                                                                 |
+| `modules/model-libraries.ts`    | Build step that downloads, verifies and bundles each WebLLM model library.                                                                        |
 
 Each pipeline stage records a User Timing measure (`yomi:detect`, `yomi:read`, `yomi:translate`, `yomi:clean`). To see them, open `chrome://extensions`, choose "Inspect views: offscreen.html" under Yomi, and record in the Performance panel.

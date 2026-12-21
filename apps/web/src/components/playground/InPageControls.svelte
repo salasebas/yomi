@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CropIcon from '@lucide/svelte/icons/crop';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import {
 		detectExecutionProvider,
@@ -10,6 +11,7 @@
 	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
 	import { TRANSLATOR_NAMES, type TranslatorKind } from '@yomi/reader/job';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
+	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import * as Select from '@yomi/svelte-ui/components/select';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
@@ -97,8 +99,8 @@
 		<TriangleAlertIcon />
 		<Alert.Title>The Yomi extension runs on this page</Alert.Title>
 		<Alert.Description>
-			Use its Translate button on each page. To try the Playground's reader, turn off Yomi from its
-			toolbar popup.
+			Use its Translate button on each page, and its popup's Select area for the canvas and the
+			background image. To try the Playground's reader, turn off Yomi from its toolbar popup.
 		</Alert.Description>
 	</Alert.Root>
 {:else}
@@ -174,8 +176,8 @@
 			<Field.Content>
 				<Field.Label for="in-page-hover">Show buttons on hover</Field.Label>
 				<Field.Description
-					>Translate and Original over the page under the pointer. Without them, only translating as
-					you scroll works here.</Field.Description
+					>Translate and Original over the page under the pointer. You can still select an area or
+					translate as you scroll.</Field.Description
 				>
 			</Field.Content>
 			<Switch id="in-page-hover" bind:checked={hoverButtons} />
@@ -189,6 +191,27 @@
 				>
 			</Field.Content>
 			<Switch id="in-page-bubbles-only" bind:checked={bubblesOnly} />
+		</Field.Field>
+
+		<Field.Separator />
+
+		<Field.Field orientation="horizontal">
+			<Field.Content>
+				<Field.Title>Translate an area</Field.Title>
+				<Field.Description>
+					For a page drawn on a canvas or an image Yomi cannot read. Chrome asks to share this tab,
+					and the capture stays on your device.
+				</Field.Description>
+			</Field.Content>
+			<Button
+				size="sm"
+				variant="secondary"
+				disabled={!session}
+				onclick={() => void session?.reader.selectArea()}
+			>
+				<CropIcon />
+				Select area
+			</Button>
 		</Field.Field>
 	</Field.Group>
 {/if}

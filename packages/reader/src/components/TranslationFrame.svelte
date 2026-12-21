@@ -1,44 +1,57 @@
 <script lang="ts">
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import CropIcon from '@lucide/svelte/icons/crop';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import XIcon from '@lucide/svelte/icons/x';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { isFixedInSettings, progressLabel } from '../labels';
+	import { PageArea } from '../page-area.svelte';
 	import type { PageImage, Rect } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
 	import Overlay from './Overlay.svelte';
 	import TranslatorChoice from './TranslatorChoice.svelte';
 
-	let { image, reader, hovered }: { image: PageImage; reader: Reader; hovered: boolean } = $props();
+	let {
+		target,
+		reader,
+		hovered
+	}: { target: PageImage | PageArea; reader: Reader; hovered: boolean } = $props();
 
 	const ICON_ONLY_BELOW_WIDTH = 400;
 
+	const image = $derived(target instanceof PageArea ? undefined : target);
 	const showsToolbar = $derived(
-		(hovered && reader.settings.hoverButtons) ||
-			image.status.kind === 'working' ||
-			image.status.kind === 'failed' ||
-			image.download.kind !== 'idle'
+		(hovered && (!image || reader.settings.hoverButtons)) ||
+			target.status.kind === 'working' ||
+			target.status.kind === 'failed' ||
+			(image && image.download.kind !== 'idle')
 	);
 
 	const drawing = $derived(
-		image.status.kind === 'done'
-			? image.status
-			: image.status.kind === 'working'
-				? image.status.drawing
+		target.status.kind === 'done'
+			? target.status
+			: target.status.kind === 'working'
+				? target.status.drawing
 				: undefined
 	);
 
-	const content = $derived(image.placement.content);
-	const visible = $derived(image.placement.visible);
+	const content = $derived(target.placement.content);
+	const visible = $derived(target.placement.visible);
 	const iconOnly = $derived(visible.width < ICON_ONLY_BELOW_WIDTH);
 	const size = $derived(iconOnly ? 'icon-sm' : 'sm');
 	const label = $derived(iconOnly ? 'sr-only' : undefined);
+
+	function translate(force = false): void {
+		if (target instanceof PageArea) void reader.translateAreaAgain(target);
+		else reader.translate(target, force);
+	}
 
 	function place({ left, top, width, height }: Rect) {
 		return (node: HTMLElement) => {
@@ -51,10 +64,11 @@
 
 <div
 	class="pointer-events-none absolute inset-s-0 inset-bs-0"
-	data-yomi-frame={image.status.kind}
+	data-yomi-frame={target.status.kind}
+	data-yomi-area={target instanceof PageArea ? '' : undefined}
 	{@attach place(visible)}
 >
-	{#if drawing && !image.showOriginal}
+	{#if drawing && !target.showOriginal}
 		<div class="absolute inset-0 overflow-hidden">
 			<div
 				class="absolute inset-s-0 inset-bs-0"
@@ -78,23 +92,23 @@
 	{#if showsToolbar}
 		<div class="pointer-events-none absolute inset-x-2 inset-bs-2 flex justify-end">
 			<div class="pointer-events-auto flex max-w-80 flex-col items-end gap-2 drop-shadow-md">
-				{#if image.status.kind === 'idle'}
+				{#if target.status.kind === 'idle'}
 					<Button
 						{size}
 						title={iconOnly ? 'Translate' : undefined}
-						onclick={(event) => event.isTrusted && reader.translate(image)}
+						onclick={(event) => event.isTrusted && translate()}
 					>
 						<LanguagesIcon />
 						<span class={label}>Translate</span>
 					</Button>
-				{:else if image.status.kind === 'working'}
+				{:else if target.status.kind === 'working'}
 					<Button size="sm" variant="secondary" disabled>
 						<Spinner />
-						<span class="tabular-nums">{progressLabel(image.status.progress)}</span>
+						<span class="tabular-nums">{progressLabel(target.status.progress)}</span>
 					</Button>
-				{:else if image.status.kind === 'done'}
-					{@const toggle = image.showOriginal ? 'Translation' : 'Original'}
-					{#if image.download.kind === 'failed'}
+				{:else if target.status.kind === 'done'}
+					{@const toggle = target.showOriginal ? 'Translation' : 'Original'}
+					{#if image?.download.kind === 'failed'}
 						<Alert.Root variant="destructive">
 							<CircleAlertIcon />
 							<Alert.Title>Could not download</Alert.Title>
@@ -106,54 +120,80 @@
 							{size}
 							variant="secondary"
 							title={iconOnly ? toggle : undefined}
-							aria-pressed={image.showOriginal}
-							onclick={() => (image.showOriginal = !image.showOriginal)}
+							aria-pressed={target.showOriginal}
+							onclick={() => (target.showOriginal = !target.showOriginal)}
 						>
-							{#if image.showOriginal}
+							{#if target.showOriginal}
 								<EyeIcon />
 							{:else}
 								<EyeOffIcon />
 							{/if}
 							<span class={label}>{toggle}</span>
 						</Button>
-						<Button
-							size="icon-sm"
-							variant="secondary"
-							aria-label="Download translation"
-							title="Download translation"
-							disabled={image.download.kind === 'saving'}
-							onclick={(event) => event.isTrusted && reader.download(image)}
-						>
-							{#if image.download.kind === 'saving'}
-								<Spinner />
-							{:else}
-								<DownloadIcon />
-							{/if}
-						</Button>
+						{#if image}
+							<Button
+								size="icon-sm"
+								variant="secondary"
+								aria-label="Download translation"
+								title="Download translation"
+								disabled={image.download.kind === 'saving'}
+								onclick={(event) => event.isTrusted && reader.download(image)}
+							>
+								{#if image.download.kind === 'saving'}
+									<Spinner />
+								{:else}
+									<DownloadIcon />
+								{/if}
+							</Button>
+						{/if}
 						<Button
 							size="icon-sm"
 							variant="secondary"
 							aria-label="Translate again"
 							title="Translate again"
-							onclick={(event) => event.isTrusted && reader.translate(image, true)}
+							onclick={(event) => event.isTrusted && translate(true)}
 						>
 							<RotateCwIcon />
 						</Button>
+						{#if target instanceof PageArea}
+							{@render close(target)}
+						{/if}
 					</div>
-				{:else if image.status.error.code === 'chrome-translator-unsupported'}
+				{:else if target.status.error.code === 'chrome-translator-unsupported'}
 					<TranslatorChoice
 						translators={reader.translators}
-						reason={image.status.error.message}
+						reason={target.status.error.message}
 						onChoose={(translator) => reader.chooseTranslator(translator)}
 					/>
+					{#if target instanceof PageArea}
+						{@render close(target)}
+					{/if}
 				{:else}
+					{@const unreadable = image && target.status.error.code === 'image-unreadable'}
 					<Alert.Root variant="destructive">
 						<CircleAlertIcon />
-						<Alert.Title>Could not translate</Alert.Title>
-						<Alert.Description>{image.status.error.message}</Alert.Description>
+						<Alert.Title>
+							{unreadable ? 'Yomi cannot read this image' : 'Could not translate'}
+						</Alert.Title>
+						<Alert.Description>
+							<p>{target.status.error.message}</p>
+							{#if unreadable}
+								<p>Select its area instead, and Yomi translates what the screen shows.</p>
+							{/if}
+						</Alert.Description>
 					</Alert.Root>
 					<div class="flex gap-1">
-						{#if isFixedInSettings(image.status.error.code)}
+						{#if unreadable}
+							<Button
+								{size}
+								variant="secondary"
+								title={iconOnly ? 'Select area' : undefined}
+								onclick={(event) => event.isTrusted && reader.selectArea()}
+							>
+								<CropIcon />
+								<span class={label}>Select area</span>
+							</Button>
+						{:else if isFixedInSettings(target.status.error.code)}
 							<Button
 								{size}
 								variant="secondary"
@@ -168,14 +208,29 @@
 							{size}
 							variant="secondary"
 							title={iconOnly ? 'Try again' : undefined}
-							onclick={(event) => event.isTrusted && reader.translate(image)}
+							onclick={(event) => event.isTrusted && translate()}
 						>
 							<RotateCwIcon />
 							<span class={label}>Try again</span>
 						</Button>
+						{#if target instanceof PageArea}
+							{@render close(target)}
+						{/if}
 					</div>
 				{/if}
 			</div>
 		</div>
 	{/if}
 </div>
+
+{#snippet close(area: PageArea)}
+	<Button
+		size="icon-sm"
+		variant="secondary"
+		aria-label="Close translation"
+		title="Close translation"
+		onclick={() => reader.closeArea(area)}
+	>
+		<XIcon />
+	</Button>
+{/snippet}

@@ -4,7 +4,7 @@ A Chrome MV3 extension (`apps/extension`) that translates manga images in place 
 
 ## Local-first
 
-Images never leave the user's device: detection, OCR, text removal and rendering always run locally. There is no backend. The only network traffic is downloading pinned model weights and, when the user configured their own API key, sending bubble text to that provider.
+Images never leave the user's device: detection, OCR, text removal and rendering always run locally. There is no backend. The only network traffic is downloading pinned model weights and, when the user configured their own API key, sending bubble text and series context to that provider.
 
 ## Stated facts
 
@@ -32,7 +32,7 @@ Read `DESIGN.md` before changing any interface.
 
 ## Extension (MV3)
 
-- Models run in the offscreen document. The service worker only routes messages; the content script only finds images and renders.
+- Models run in the offscreen document. The service worker only routes messages and captures the visible tab; the content script only finds images, lets the user select an area and renders.
 - Bundle every JavaScript and WASM file, including ONNX Runtime's `.wasm` and `.mjs` files and each WebLLM model library. Only model weights download at runtime.
 
 ## Dev servers

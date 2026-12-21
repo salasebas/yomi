@@ -1,4 +1,4 @@
-import type { ReaderHost } from '@yomi/reader';
+import type { ReaderHost, TabCapture } from '@yomi/reader';
 import { base64ToBytes } from '@yomi/reader/base64';
 import {
 	isFinal,
@@ -11,6 +11,7 @@ import {
 import type { Browser } from 'wxt/browser';
 import { z } from 'zod';
 import {
+	captureTab,
 	ensureOffscreen,
 	openSettings,
 	PAGE_PORT,
@@ -82,6 +83,16 @@ export class OffscreenConnection implements ReaderHost {
 		void this.port?.then((port) =>
 			port.postMessage({ kind: 'cancel', jobId } satisfies PageRequest)
 		);
+	}
+
+	async captureTab(): Promise<TabCapture> {
+		return {
+			async frame() {
+				const dataUrl = await captureTab();
+				return createImageBitmap(await (await fetch(dataUrl)).blob());
+			},
+			stop() {}
+		};
 	}
 
 	openSettings(): void {

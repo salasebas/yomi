@@ -1,12 +1,15 @@
 import type { PageRegion } from '@yomi/engine';
+import { boxBetween, cropCapture, MIN_AREA_SIDE, type ViewportRect } from './area';
+import { blobToDataUrl } from './base64';
 import { decodePatches } from './drawing';
-import type { ReaderHost, ReaderSettings } from './host';
+import type { ReaderHost, ReaderSettings, TabCapture } from './host';
 import {
 	type ComposeRequest,
 	type EncodedBubble,
 	type JobProgress,
 	type TranslatorKind
 } from './job';
+import { PageArea } from './page-area.svelte';
 import {
 	archiveEntryName,
 	archiveName,
@@ -20,6 +23,7 @@ import {
 	PageImage,
 	placementOf,
 	type DecodedPatch,
+	type Rect,
 	type Drawing
 } from './page-image.svelte';
 
@@ -34,17 +38,43 @@ function documentOrder(a: Element, b: Element): number {
 /** A `blob:` URL belongs to the page's origin, so a job that runs elsewhere gets its bytes instead. */
 async function transferableUrl(url: string): Promise<string> {
 	if (!url.startsWith('blob:')) return url;
-	const blob = await (await fetch(url)).blob();
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () =>
-			typeof reader.result === 'string'
-				? resolve(reader.result)
-				: reject(new Error('Unreadable image'));
-		reader.onerror = () => reject(reader.error);
-		reader.readAsDataURL(blob);
-	});
+	return blobToDataUrl(await (await fetch(url)).blob());
 }
+
+/** Resolves once the browser has painted the DOM as it is now. */
+function afterPaint(): Promise<void> {
+	return new Promise((resolve) =>
+		requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+	);
+}
+
+const SCROLL_AREA_INTO_VIEW = 'Scroll the area into view to translate it again.';
+
+/** The part of `area` inside the viewport, or `undefined` when too little of it shows to capture. */
+function visibleBox(area: PageArea): ViewportRect | undefined {
+	const shown = area.viewportRect();
+	const box = boxBetween(
+		shown,
+		{ x: shown.x + shown.width, y: shown.y + shown.height },
+		{ width: window.innerWidth, height: window.innerHeight }
+	);
+	return box.width >= MIN_AREA_SIDE && box.height >= MIN_AREA_SIDE ? box : undefined;
+}
+
+function contains(placement: Rect, x: number, y: number): boolean {
+	return (
+		x >= placement.left &&
+		x < placement.left + placement.width &&
+		y >= placement.top &&
+		y < placement.top + placement.height
+	);
+}
+
+/** Where the user is in selecting an area of the tab. */
+type AreaSelection =
+	| { readonly kind: 'off' }
+	| { readonly kind: 'selecting'; readonly capture: TabCapture }
+	| { readonly kind: 'failed'; readonly message: string };
 
 function snapshot(image: PageImage): ComposeRequest {
 	const status = image.status;
@@ -52,14 +82,16 @@ function snapshot(image: PageImage): ComposeRequest {
 	return { imageUrl: image.url, page: status.page, patches: status.encodedPatches };
 }
 
-interface Request {
-	readonly image: PageImage;
-	readonly force: boolean;
+type Request = (
+	| { readonly image: PageImage; readonly force: boolean }
+	| { readonly image: PageArea; readonly crop: string }
+) & {
 	readonly pageUrl: string;
 	readonly pageTitle: string;
-}
+};
 
 function readingDistance(request: Request) {
+	if ('crop' in request) return { request, band: -1, distance: 0 };
 	const { visible } = placementOf(request.image.element);
 	const top = visible.top - scrollY;
 	const left = visible.left - scrollX;
@@ -70,11 +102,16 @@ function readingDistance(request: Request) {
 	return { request, band: 0, distance: top };
 }
 
-/** Finds the page's manga images, translates them through its host, and tracks each one. */
+/** Tracks image and area translations and sends one job at a time to the host. */
 export class Reader {
 	/** Images with a translation, a job or an error, in the order they were started. */
 	images = $state<PageImage[]>([]);
-	hovered = $state<PageImage | undefined>();
+	areas = $state<PageArea[]>([]);
+	hovered = $state<PageImage | PageArea | undefined>();
+	selection = $state.raw<AreaSelection>({ kind: 'off' });
+	/** The reader hides everything it draws while the tab is captured. */
+	capturing = $state(false);
+
 	/** Every translated image of the page is being saved into one ZIP. */
 	savingAll = $state(false);
 	settings: ReaderSettings;
@@ -129,8 +166,16 @@ export class Reader {
 		this.host.chooseTranslator(translator);
 	}
 
+	get isSelecting(): boolean {
+		return this.selection.kind === 'selecting';
+	}
+
+	get hoveredImage(): PageImage | undefined {
+		return this.hovered instanceof PageImage ? this.hovered : undefined;
+	}
+
 	get shown(): PageImage[] {
-		const hovered = this.hovered;
+		const hovered = this.hoveredImage;
 		return hovered && !this.images.includes(hovered) ? [...this.images, hovered] : this.images;
 	}
 
@@ -143,7 +188,7 @@ export class Reader {
 		const translatorChanged = this.settings.translator !== settings.translator;
 		this.settings = settings;
 		if (translatorChanged) {
-			for (const image of this.images) {
+			for (const image of [...this.images, ...this.areas]) {
 				if (
 					image.status.kind === 'failed' &&
 					image.status.error.code === 'chrome-translator-unsupported'
@@ -179,6 +224,7 @@ export class Reader {
 		if (this.autoTranslate) this.startAutoTranslate();
 		return () => {
 			this.running = false;
+			this.cancelSelection();
 			this.sources.disconnect();
 			window.removeEventListener('pointermove', onPointerMove);
 			document.documentElement.removeEventListener('pointerleave', onLeave);
@@ -194,6 +240,13 @@ export class Reader {
 		const pointer = this.pointer;
 		this.pointer = undefined;
 		if (!pointer) return;
+		const area = this.areas.findLast((candidate) =>
+			contains(candidate.placement.content, pointer.x + scrollX, pointer.y + scrollY)
+		);
+		if (area) {
+			this.hovered = area;
+			return;
+		}
 		const element = document
 			.elementsFromPoint(pointer.x, pointer.y)
 			.find((candidate): candidate is HTMLImageElement => {
@@ -304,7 +357,7 @@ export class Reader {
 	/** Follows layout changes, and forgets images that left the page or now show another URL. */
 	private measure(): void {
 		if (!this.running) return;
-		if (this.hovered?.isStale) this.hovered = undefined;
+		if (this.hovered instanceof PageImage && this.hovered.isStale) this.hovered = undefined;
 		const stale = this.images.filter((image) => image.isStale);
 		if (stale.length > 0) {
 			for (const image of stale) {
@@ -318,7 +371,9 @@ export class Reader {
 				}
 			}
 			this.images = this.images.filter((image) => !stale.includes(image));
-			this.requests = this.requests.filter((request) => !stale.includes(request.image));
+			this.requests = this.requests.filter(
+				(request) => request.image instanceof PageArea || !stale.includes(request.image)
+			);
 			if (this.autoTranslate) this.observeImages();
 			this.sendNext();
 		}
@@ -334,8 +389,131 @@ export class Reader {
 		this.sendNext();
 	}
 
-	private markWaiting(image: PageImage): string {
-		if (!this.images.includes(image)) {
+	/** Lets the user drag over an area of the tab to translate it. */
+	async selectArea(): Promise<void> {
+		if (!this.running || this.capturing || this.isSelecting) return;
+		const capture = await this.openCapture();
+		if (!capture) return;
+		if (!this.running || this.isSelecting) {
+			capture.stop();
+			return;
+		}
+		this.selection = { kind: 'selecting', capture };
+	}
+
+	/** Translates the area the user dragged over. */
+	finishSelection(rect: ViewportRect): void {
+		if (this.selection.kind !== 'selecting') return;
+		const { capture } = this.selection;
+		this.selection = { kind: 'off' };
+		const area = new PageArea(rect);
+		this.areas = [...this.areas, area];
+		void this.translateArea(area, capture);
+	}
+
+	/** Ends a selection, or hides why it could not start. */
+	cancelSelection(): void {
+		if (this.selection.kind === 'selecting') this.selection.capture.stop();
+		this.selection = { kind: 'off' };
+	}
+
+	/**
+	 * Translates the newest area again, for readers that show each page in the same place. Without
+	 * an area, starts a selection.
+	 */
+	async repeatArea(): Promise<void> {
+		const area = this.areas.at(-1);
+		await (area ? this.translateAreaAgain(area) : this.selectArea());
+	}
+
+	/** Captures what the tab shows in `area` now and translates it. */
+	async translateAreaAgain(area: PageArea): Promise<void> {
+		if (!this.running || this.capturing || this.isSelecting) return;
+		if (!visibleBox(area)) {
+			this.selection = { kind: 'failed', message: SCROLL_AREA_INTO_VIEW };
+			return;
+		}
+		this.selection = { kind: 'off' };
+		const capture = await this.openCapture();
+		if (!capture) return;
+		if (!this.running || !this.areas.includes(area)) {
+			capture.stop();
+			return;
+		}
+		await this.translateArea(area, capture);
+	}
+
+	closeArea(area: PageArea): void {
+		this.cancelAreaJob(area);
+		this.areas = this.areas.filter((other) => other !== area);
+		if (this.hovered === area) this.hovered = undefined;
+	}
+
+	/** Opens a capture of the tab; `undefined` when the user declined it or it failed. */
+	private async openCapture(): Promise<TabCapture | undefined> {
+		try {
+			return await this.host.captureTab();
+		} catch (error) {
+			if (!(error instanceof DOMException && error.name === 'NotAllowedError')) {
+				this.selection = { kind: 'failed', message: messageOf(error) };
+			}
+			return undefined;
+		}
+	}
+
+	/** Captures the part of `area` inside the viewport and translates it, replacing its last job. */
+	private async translateArea(area: PageArea, capture: TabCapture): Promise<void> {
+		const rect = visibleBox(area);
+		if (!rect) {
+			capture.stop();
+			this.selection = { kind: 'failed', message: SCROLL_AREA_INTO_VIEW };
+			return;
+		}
+		this.cancelAreaJob(area);
+		const jobId = this.markWaiting(area);
+		area.pin(rect);
+		let url: string;
+		this.capturing = true;
+		try {
+			await afterPaint();
+			const frame = await capture.frame();
+			try {
+				url = await cropCapture(frame, rect);
+			} finally {
+				frame.close();
+			}
+		} catch (error) {
+			if (area.isWorkingOn(jobId)) {
+				area.status = { kind: 'failed', error: { code: 'failed', message: messageOf(error) } };
+			}
+			return;
+		} finally {
+			capture.stop();
+			this.capturing = false;
+		}
+		if (!this.running || !area.isWorkingOn(jobId)) return;
+		this.requests.push({
+			image: area,
+			crop: url,
+			pageUrl: location.href,
+			pageTitle: document.title
+		});
+		this.sendNext();
+	}
+
+	private cancelAreaJob(area: PageArea): void {
+		if (area.status.kind !== 'working') return;
+		this.requests = this.requests.filter((request) => request.image !== area);
+		if (this.jobInHost === area.status.jobId) {
+			this.host.cancel(this.jobInHost);
+			this.jobInHost = undefined;
+		}
+		area.status = { kind: 'idle' };
+		this.sendNext();
+	}
+
+	private markWaiting(image: PageImage | PageArea): string {
+		if (image instanceof PageImage && !this.images.includes(image)) {
 			this.images = [...this.images, image];
 			this.resizes.observe(image.element);
 		}
@@ -348,7 +526,7 @@ export class Reader {
 	private sendNext(): void {
 		if (!this.running || this.jobInHost) return;
 		this.requests = this.requests.filter(({ image }) => {
-			if (!image.isStale) return true;
+			if (image instanceof PageArea || !image.isStale) return true;
 			image.status = { kind: 'idle' };
 			return false;
 		});
@@ -371,7 +549,8 @@ export class Reader {
 		});
 	}
 
-	private async send({ image, force, pageUrl, pageTitle }: Request): Promise<void> {
+	private async send(request: Request): Promise<void> {
+		const { image, pageUrl, pageTitle } = request;
 		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image);
 		this.jobInHost = jobId;
 		let progress: JobProgress = { kind: 'queued' };
@@ -379,7 +558,8 @@ export class Reader {
 		const showWorking = () => {
 			image.status = { kind: 'working', jobId, progress, drawing };
 		};
-		if (image.download.kind === 'failed') image.download = { kind: 'idle' };
+		if (image instanceof PageImage && image.download.kind === 'failed')
+			image.download = { kind: 'idle' };
 		const isCurrent = () =>
 			this.running && image.status.kind === 'working' && image.status.jobId === jobId;
 		const bubbles = new Map<number, { region: PageRegion; patches: DecodedPatch[] }>();
@@ -406,7 +586,7 @@ export class Reader {
 		};
 		let url: string;
 		try {
-			url = await transferableUrl(image.url);
+			url = 'crop' in request ? request.crop : await transferableUrl(request.image.url);
 		} catch (error) {
 			image.status = {
 				kind: 'failed',
@@ -430,7 +610,7 @@ export class Reader {
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
 				bubblesOnly: this.settings.bubblesOnly,
-				force
+				cache: 'crop' in request ? 'off' : request.force ? 'refresh' : 'read'
 			},
 			(update) => {
 				if (!isCurrent()) return;

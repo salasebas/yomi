@@ -37,8 +37,7 @@ export const TranslateJob = z.object({
 	bubblesOnly: z.boolean(),
 	/** Saved pages older than this are deleted before the job looks for its own. */
 	resultLifetime: z.enum(RESULT_LIFETIMES),
-	/** Ignore the cached result and translate again. */
-	force: z.boolean()
+	cache: z.enum(['read', 'refresh', 'off'])
 });
 
 export type TranslateJob = z.infer<typeof TranslateJob>;

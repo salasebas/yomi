@@ -59,9 +59,11 @@ test('the popup pauses and resumes translation in open tabs', async ({
 	await expect(first.getByText(extensionMessage)).toBeVisible();
 	await expect(second.getByText(extensionMessage)).toBeVisible();
 	await first.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
-	await expect(
-		first.locator('yomi-reader').getByRole('button', { name: 'Translate', exact: true })
-	).toBeVisible();
+	const translate = first
+		.locator('yomi-reader')
+		.getByRole('button', { name: 'Translate', exact: true });
+	await expect(translate).toBeVisible();
+	await translate.click({ trial: true, timeout: 5_000 });
 });
 
 test('the popup and Settings use the same control surface in both modes', async ({
@@ -203,6 +205,41 @@ test('a click inside the buttons over an image stays off the page', async ({ con
 
 test.describe("in a browser without Chrome's translator", () => {
 	test.use({ translatorApi: false });
+	test('repeating an area outside the viewport keeps its frame', async ({
+		context,
+		extensionOrigin
+	}) => {
+		const page = await context.newPage();
+		await page.goto(playground);
+		await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+		await page.bringToFront();
+		const worker = context
+			.serviceWorkers()
+			.find((worker) => worker.url().startsWith(extensionOrigin));
+		if (!worker) throw new Error('Extension worker did not start');
+		const repeat = () =>
+			worker.evaluate(async () => {
+				const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+				if (tab?.id === undefined) throw new Error('No active tab');
+				await chrome.tabs.sendMessage(tab.id, { type: 'area', command: 'repeat-area' });
+			});
+		const reader = page.locator('yomi-reader');
+		await repeat();
+		await expect(reader.getByRole('application', { name: 'Area to translate' })).toBeVisible();
+		await page.mouse.move(100, 150);
+		await page.mouse.down();
+		await page.mouse.move(540, 550);
+		await page.mouse.up();
+		const area = reader.locator('[data-yomi-area]');
+		await expect(area.getByText('Choose a translator')).toBeVisible();
+		await page.evaluate(() => window.scrollTo({ top: 1200, behavior: 'instant' }));
+		await expect(area).not.toBeInViewport();
+		await repeat();
+		await expect(
+			reader.getByText('Scroll the area into view to translate it again.')
+		).toBeVisible();
+		await expect(area.getByText('Choose a translator')).toHaveCount(1);
+	});
 
 	test('the first translation asks for another translator', async ({
 		context,

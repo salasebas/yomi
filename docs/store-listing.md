@@ -25,7 +25,9 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 > - A local model (Qwen3 4B, 2.3 GB) on your GPU: reads the whole page at once and keeps names and tone consistent across a chapter.
 > - Your own API key for Gemini, OpenAI or OpenRouter, or a model in Ollama or LM Studio: reads the whole page like the local model. Your provider receives the page’s text and series context. Images stay on your device.
 >
-> Turn on "Translate this site as I scroll" for the sites you read, and pages translate as they come into view. Translations are saved, so a page you read again appears at once.
+> For a reader that draws pages on a canvas or blocks the image, choose "Select area" in the popup, or press Alt+Shift+Y, and drag over the page. Yomi translates the selected text. The screenshot stays on your device.
+>
+> Turn on "Translate this site as I scroll" for the sites you read, and pages translate as they come into view. Image translations are saved, so a page you read again appears at once.
 >
 > Yomi's settings list the pages you translated, with links back to them, and delete one page or all of them. Translations can also delete themselves after a day, a week or a month. Pages in incognito windows are not saved.
 >
@@ -43,17 +45,17 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 **Permission justifications:**
 
-| Permission               | Why Yomi needs it                                                                                                                                                               |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Host access to all sites | Manga is read on many sites, and their images come from CDNs on other domains. Yomi fetches the image a reader asks to translate, which a page script cannot do across origins. |
-| `storage`                | Saves the reader's settings: target language, translator, the sites to translate as they scroll, and the provider, model and key of the API key translator.                     |
-| `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB) and saved translations from being evicted.                                                                                           |
-| `offscreen`              | Runs the models in an offscreen document, because the service worker stops after 30 seconds idle.                                                                               |
-| `contextMenus`           | Adds Translate image, Show original and the downloads of translated images to the menu that opens when the reader right-clicks an image.                                        |
+| Permission               | Why Yomi needs it                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host access to all sites | Manga is read on many sites, and their images come from CDNs on other domains. Yomi fetches the image a reader asks to translate, which a page script cannot do across origins. When a reader selects an area, Yomi uses this permission to capture the visible tab and crop the screenshot locally. |
+| `storage`                | Saves the reader's settings: target language, translator, the sites to translate as they scroll, and the provider, model and key of the API key translator.                                                                                                                                          |
+| `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB) and saved translations from being evicted.                                                                                                                                                                                                                |
+| `offscreen`              | Runs the models in an offscreen document, because the service worker stops after 30 seconds idle.                                                                                                                                                                                                    |
+| `contextMenus`           | Adds Translate image, Show original and the downloads of translated images to the menu that opens when the reader right-clicks an image.                                                                                                                                                             |
 
 **Remote code:** No. Every script and WASM file is in the package, including ONNX Runtime and the WebLLM model library. Only model weights download at runtime, and each is checked against a pinned SHA-256.
 
-**Data usage:** Check **Web history** and **Website content**. History stores the title and address of each translated page and the time on this device. When the user sets up their own API key, the extension sends the page’s text and series context to the configured provider. No data reaches Yomi's developer. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
+**Data usage:** Check **Web history** and **Website content**. History stores the page title, address and time for each saved image translation on this device. Selected areas do not appear in History. When the user sets up their own API key, the extension sends the page’s text and series context to the configured provider. No data reaches Yomi's developer. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
 
 **Privacy policy URL:** https://yomi.sebastiansala.dev/privacy, built from `apps/web/src/pages/privacy.astro`. Vercel deploys the website from `main`.
 

@@ -167,10 +167,11 @@ export class JobRunner {
 	): Promise<JobResult> {
 		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
 		await forgetExpired(job.resultLifetime, Date.now());
-		const key = await imageKey(job.imageUrl);
-		const cached = job.force
-			? undefined
-			: await getCachedPage(key, job.targetLanguage, job.bubblesOnly);
+		const key = job.cache === 'off' ? undefined : await imageKey(job.imageUrl);
+		const cached =
+			key === undefined || job.cache === 'refresh'
+				? undefined
+				: await getCachedPage(key, job.targetLanguage, job.bubblesOnly);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
@@ -209,7 +210,7 @@ export class JobRunner {
 					);
 				}
 			});
-			if (!incognito) {
+			if (!incognito && key !== undefined) {
 				await putCachedPage({
 					...page,
 					imageKey: key,
