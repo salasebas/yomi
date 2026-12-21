@@ -1,12 +1,12 @@
 import {
-	AREA_COMMANDS,
 	CaptureTab,
 	EnsureOffscreen,
 	ImageMenuItem,
 	ImageMenuState,
 	OpenSettings,
 	ReadApiConnection,
-	sendAreaRequest,
+	RunCommand,
+	sendCommand,
 	type CaptureTabResponse,
 	type ImageMenuClick
 } from '@/lib/messages';
@@ -131,10 +131,10 @@ export default defineBackground(() => {
 		);
 	});
 
-	browser.commands.onCommand.addListener((name, tab) => {
-		const command = AREA_COMMANDS.find((candidate) => candidate === name);
-		if (!command || tab?.id === undefined) return;
-		sendAreaRequest(tab.id, { type: 'area', command }).catch((error: unknown) =>
+	browser.commands.onCommand.addListener((command, tab) => {
+		const request = RunCommand.safeParse({ type: 'run-command', command });
+		if (!request.success || tab?.id === undefined) return;
+		sendCommand(tab.id, request.data.command).catch((error: unknown) =>
 			console.warn('Yomi does not run on this tab', { command, error })
 		);
 	});

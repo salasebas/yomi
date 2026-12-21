@@ -6,6 +6,7 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./base64": "./src/base64.ts",
+		"./commands": "./src/commands.ts",
 		"./compose": "./src/compose.ts",
 		"./job": "./src/job.ts",
 		"./run-job": "./src/run-job.ts",

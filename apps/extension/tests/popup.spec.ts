@@ -1,8 +1,11 @@
-import { chromium, expect, test as base } from '@playwright/test';
+import { chromium, expect, test as base, type Worker } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const extension = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
 const playground = 'http://localhost:4321/playground';
+
+/** A page the reader translates, has translated or failed to translate; a hovered page is `idle`. */
+const started = 'yomi-reader [data-yomi-frame]:not([data-yomi-frame="idle"])';
 
 const test = base.extend<{ extensionOrigin: string; translatorApi: boolean }>({
 	translatorApi: [true, { option: true }],
@@ -203,6 +206,83 @@ test('a click inside the buttons over an image stays off the page', async ({ con
 	await expect(image).not.toHaveAttribute('data-clicked');
 });
 
+test('the popup translates the open page without turning on its site', async ({
+	context,
+	extensionOrigin
+}) => {
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const popup = await context.newPage();
+	await popup.goto(`${extensionOrigin}/popup.html`);
+	await page.bringToFront();
+	await popup.reload();
+
+	const closed = popup.waitForEvent('close');
+	await popup.getByRole('button', { name: 'Translate this page' }).click();
+	await closed;
+	await expect(page.locator(started).first()).toBeAttached();
+
+	const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+	const stored = await worker.evaluate(() => chrome.storage.local.get('settings'));
+	expect(stored.settings?.autoTranslateSites ?? []).not.toContain('localhost');
+});
+
+test('Chrome assigns every shortcut Yomi suggests', async ({ context }) => {
+	const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+	const unassigned = await worker.evaluate(async () => {
+		const suggested = chrome.runtime.getManifest().commands ?? {};
+		const commands = await chrome.commands.getAll();
+		return commands
+			.filter(({ name, shortcut }) => name && suggested[name]?.suggested_key && !shortcut)
+			.map(({ name }) => name);
+	});
+	expect(unassigned).toEqual([]);
+});
+
+/** Fires `commands.onCommand` in the service worker as if the user pressed the shortcut. */
+async function press(worker: Worker, command: string): Promise<void> {
+	await worker.evaluate(async (command) => {
+		const [tab] = await chrome.tabs.query({ url: 'http://localhost/*' });
+		if (!tab) throw new Error('The playground tab is missing');
+		const dispatch: unknown = Reflect.get(chrome.commands.onCommand, 'dispatch');
+		if (typeof dispatch !== 'function') throw new Error('Chrome no longer exposes dispatch');
+		Reflect.apply(dispatch, chrome.commands.onCommand, [command, tab]);
+	}, command);
+}
+
+test('the shortcuts translate the image under a still pointer, then the page', async ({
+	context
+}) => {
+	const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const frames = page.locator(started);
+
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await image.hover();
+	await press(worker, 'translate-image');
+	await expect(frames).toHaveCount(1);
+
+	const nextPage = await page
+		.getByRole('img', { name: 'Tojime no Siora, p. 7', exact: true })
+		.getAttribute('src');
+	if (!nextPage) throw new Error('The next page has no source');
+	await image.evaluate(async (element, source) => {
+		if (!(element instanceof HTMLImageElement)) throw new Error('Not an image');
+		element.removeAttribute('srcset');
+		element.src = source;
+		await element.decode();
+	}, nextPage);
+	await expect(frames).toHaveCount(0);
+	await press(worker, 'translate-image');
+	await expect(frames).toHaveCount(1);
+
+	await press(worker, 'translate-page');
+	await expect.poll(() => frames.count()).toBeGreaterThan(1);
+});
+
 test.describe("in a browser without Chrome's translator", () => {
 	test.use({ translatorApi: false });
 	test('repeating an area outside the viewport keeps its frame', async ({
@@ -221,7 +301,10 @@ test.describe("in a browser without Chrome's translator", () => {
 			worker.evaluate(async () => {
 				const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
 				if (tab?.id === undefined) throw new Error('No active tab');
-				await chrome.tabs.sendMessage(tab.id, { type: 'area', command: 'repeat-area' });
+				await chrome.tabs.sendMessage(tab.id, {
+					type: 'run-command',
+					command: 'repeat-area'
+				});
 			});
 		const reader = page.locator('yomi-reader');
 		await repeat();

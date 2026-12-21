@@ -27,6 +27,7 @@
 	const ICON_ONLY_BELOW_WIDTH = 400;
 
 	const image = $derived(target instanceof PageArea ? undefined : target);
+	const peeked = $derived(hovered && reader.peeking);
 	const showsToolbar = $derived(
 		(hovered && (!image || reader.settings.hoverButtons)) ||
 			target.status.kind === 'working' ||
@@ -68,7 +69,7 @@
 	data-yomi-area={target instanceof PageArea ? '' : undefined}
 	{@attach place(visible)}
 >
-	{#if drawing && !target.showOriginal}
+	{#if drawing && !target.showOriginal && !peeked}
 		<div class="absolute inset-0 overflow-hidden">
 			<div
 				class="absolute inset-s-0 inset-bs-0"

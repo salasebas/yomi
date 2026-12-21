@@ -52,7 +52,12 @@
 			title: 'Download translated pages',
 			detail: 'One PNG or a ZIP of translated images.'
 		},
-		{ issue: 25, title: 'History', detail: 'What you translated, and how long it is kept.' }
+		{ issue: 25, title: 'History', detail: 'What you translated, and how long it is kept.' },
+		{
+			issue: 16,
+			title: 'Right-click and shortcuts',
+			detail: 'Translate the image under the pointer, or the whole page.'
+		}
 	];
 
 	const next: readonly Entry[] = [
@@ -74,11 +79,6 @@
 	];
 
 	const later: readonly Entry[] = [
-		{
-			issue: 16,
-			title: 'Right-click and shortcuts',
-			detail: 'Translate the image under the pointer, or the whole page.'
-		},
 		{
 			issue: 18,
 			title: 'Fix a bubble by hand',

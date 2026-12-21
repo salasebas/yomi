@@ -1,6 +1,6 @@
 import { Reader } from '@yomi/reader';
 import { mount, unmount } from 'svelte';
-import { AreaRequest } from '@/lib/messages';
+import { RunCommand } from '@/lib/messages';
 import { loadSettings, readerSettings, watchSettings, type Settings } from '@/lib/settings';
 import App from './App.svelte';
 import { OffscreenConnection } from './connection';
@@ -55,10 +55,8 @@ export default defineContentScript({
 		}
 
 		const onMessage = (message: unknown) => {
-			const request = AreaRequest.safeParse(message);
-			const reader = ui.mounted?.reader;
-			if (!request.success || !reader) return;
-			void (request.data.command === 'select-area' ? reader.selectArea() : reader.repeatArea());
+			const request = RunCommand.safeParse(message);
+			if (request.success) ui.mounted?.reader.run(request.data.command);
 		};
 		browser.runtime.onMessage.addListener(onMessage);
 		ctx.onInvalidated(() => browser.runtime.onMessage.removeListener(onMessage));

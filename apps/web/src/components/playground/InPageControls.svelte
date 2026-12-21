@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CropIcon from '@lucide/svelte/icons/crop';
+	import LanguagesIcon from '@lucide/svelte/icons/languages';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import {
 		detectExecutionProvider,
@@ -8,7 +9,13 @@
 		LOCAL_MODELS,
 		TARGET_LANGUAGES
 	} from '@yomi/engine';
-	import { ChromeLanguagePack, ModelRow, type ReaderSettings } from '@yomi/reader';
+	import {
+		ChromeLanguagePack,
+		COMMAND_SHORTCUTS,
+		ModelRow,
+		ShortcutList,
+		type ReaderSettings
+	} from '@yomi/reader';
 	import { TRANSLATOR_NAMES, type TranslatorKind } from '@yomi/reader/job';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import { Button } from '@yomi/svelte-ui/components/button';
@@ -23,6 +30,7 @@
 		PLAYGROUND_TRANSLATORS,
 		savePreferences
 	} from '../../playground/in-page-preferences';
+	import { shortcutKeys } from '../../playground/shortcuts';
 
 	let { onShowSettings }: { onShowSettings: () => void } = $props();
 
@@ -47,6 +55,11 @@
 		hoverButtons,
 		bubblesOnly
 	});
+
+	const shortcuts = COMMAND_SHORTCUTS.map(({ description, key }) => ({
+		description,
+		keys: key && shortcutKeys(key)
+	}));
 
 	onMount(() => {
 		const updateReader = () => {
@@ -167,17 +180,35 @@
 		<Field.Field orientation="horizontal">
 			<Field.Content>
 				<Field.Label for="in-page-auto">Translate as I scroll</Field.Label>
-				<Field.Description>Each page translates when it enters the viewport.</Field.Description>
+				<Field.Description>
+					Each page translates when it enters the viewport, every time you open the playground.
+				</Field.Description>
 			</Field.Content>
 			<Switch id="in-page-auto" bind:checked={autoTranslate} />
 		</Field.Field>
 
 		<Field.Field orientation="horizontal">
 			<Field.Content>
+				<Field.Title>Only this visit</Field.Title>
+				<Field.Description>
+					Like the switch, but forgotten when you leave or reload the playground.
+				</Field.Description>
+			</Field.Content>
+			<Button
+				disabled={!session || autoTranslate || session.reader.translatingPage}
+				onclick={() => session?.reader.translatePage()}
+			>
+				<LanguagesIcon />
+				Translate this page
+			</Button>
+		</Field.Field>
+
+		<Field.Field orientation="horizontal">
+			<Field.Content>
 				<Field.Label for="in-page-hover">Show buttons on hover</Field.Label>
 				<Field.Description
-					>Translate and Original over the page under the pointer. You can still select an area or
-					translate as you scroll.</Field.Description
+					>Translate and Original over the page under the pointer. Without them, use the shortcuts,
+					select an area or translate as you scroll.</Field.Description
 				>
 			</Field.Content>
 			<Switch id="in-page-hover" bind:checked={hoverButtons} />
@@ -213,5 +244,12 @@
 				Select area
 			</Button>
 		</Field.Field>
+
+		<Field.Separator />
+
+		<Field.Set>
+			<Field.Legend variant="label">Shortcuts</Field.Legend>
+			<ShortcutList {shortcuts} />
+		</Field.Set>
 	</Field.Group>
 {/if}

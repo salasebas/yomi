@@ -5,6 +5,7 @@
 	import { Toaster } from '@yomi/svelte-ui/components/sonner';
 	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { ModeWatcher } from 'mode-watcher';
+	import Shortcuts from '@/lib/components/Shortcuts.svelte';
 	import TranslatorFields from '@/lib/components/TranslatorFields.svelte';
 	import type { ModelDownloads } from '@yomi/reader';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
@@ -50,7 +51,9 @@
 				<Field.Field orientation="horizontal">
 					<Field.Content>
 						<Field.Label for="yomi-hover-buttons">Show buttons on hover</Field.Label>
-						<Field.Description>You can also right-click an image.</Field.Description>
+						<Field.Description
+							>You can also right-click an image or use a shortcut.</Field.Description
+						>
 					</Field.Content>
 					<Switch
 						id="yomi-hover-buttons"
@@ -77,6 +80,18 @@
 					/>
 				</Field.Field>
 			</Field.Group>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title>Shortcuts</Card.Title>
+			<Card.Description
+				>Right-click an image to translate it or to show its original.</Card.Description
+			>
+		</Card.Header>
+		<Card.Content>
+			<Shortcuts />
 		</Card.Content>
 	</Card.Root>
 

@@ -1,4 +1,5 @@
 import { ApiConnection, type DownloadEvent, type ModelDownload } from '@yomi/engine';
+import { READER_COMMANDS, type ReaderCommand } from '@yomi/reader/commands';
 import { ComposeRequest, TranslateJob, type JobUpdate } from '@yomi/reader/job';
 import { z } from 'zod';
 
@@ -42,12 +43,12 @@ export type CaptureTabResponse =
 	| { readonly kind: 'done'; readonly dataUrl: string }
 	| { readonly kind: 'failed'; readonly message: string };
 
-/** The shortcuts the manifest declares, and what each asks the tab's reader to do. */
-export const AREA_COMMANDS = ['select-area', 'repeat-area'] as const;
-
-/** Sent to a tab's content script, from a shortcut or the popup. */
-export const AreaRequest = z.object({ type: z.literal('area'), command: z.enum(AREA_COMMANDS) });
-export type AreaRequest = z.infer<typeof AreaRequest>;
+/** From the service worker or the popup to a tab: run a shortcut's command on its page. */
+export const RunCommand = z.object({
+	type: z.literal('run-command'),
+	command: z.enum(READER_COMMANDS)
+});
+export type RunCommand = z.infer<typeof RunCommand>;
 
 export const PageRequest = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('translate'), jobId: z.string(), job: TranslateJob }),
@@ -108,7 +109,7 @@ export async function captureTab(): Promise<string> {
 	return response.dataUrl;
 }
 
-/** Asks the reader in `tabId` to start or repeat an area translation. */
-export async function sendAreaRequest(tabId: number, request: AreaRequest): Promise<void> {
-	await browser.tabs.sendMessage(tabId, request);
+/** Asks the reader in `tabId` to run `command`; rejects when Yomi does not run on that tab. */
+export async function sendCommand(tabId: number, command: ReaderCommand): Promise<void> {
+	await browser.tabs.sendMessage(tabId, { type: 'run-command', command } satisfies RunCommand);
 }
