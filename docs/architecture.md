@@ -18,8 +18,9 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 4. The translation appears in a layer over the image. With the local model, each bubble appears as soon as the model has translated it, while the model writes the rest of the page. The page's `<img>` is never modified, so **Original** only hides the layer.
 5. **Download translation**, next to **Original**, saves the translated image as a PNG at the image's full resolution. Right-clicking a translated image offers it as **Download translated image**, and also **Download all translated images**: one ZIP with every translated image of the page, numbered in reading order. The image that was right-clicked shows the ZIP's progress, and which page failed if one could not be drawn. See [Downloads draw the overlay again](#downloads-draw-the-overlay-again).
 6. The popup's **Translate this site as I scroll** switch translates each image of that site as it nears the viewport. The page on screen goes first, then the page below it.
-7. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-8. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, lets readers choose when translations expire, and lists translation history, the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
+7. For a canvas, a CSS background or a blocked image, choose **Select area** in the popup or press `Alt+Shift+Y`. Drag a box over the page. Yomi draws the translation over the selected area. Press `Alt+Shift+R` or choose **Translate again** to capture the visible part of the same area again.
+8. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
+9. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, lets readers choose when translations expire, and lists translation history, the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
 
 ## Pipeline
 
@@ -27,7 +28,7 @@ One image goes through these steps in order. Steps 4 and 5 are independent and r
 
 | Step         | In → out                                       | How                                                                                                                                                                                                                                                                                                                       |
 | ------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0. Fetch     | image URL → bitmap                             | The offscreen document fetches the URL with the extension's host permission.                                                                                                                                                                                                                                              |
+| 0. Fetch     | image URL or selected area → bitmap            | The offscreen document fetches the URL with the extension's host permission. For a selected area, it receives a cropped PNG.                                                                                                                                                                                              |
 | 1. Detect    | bitmap → text and bubble boxes                 | RT-DETR detector at 640 × 640. An image longer than twice its width, such as a webtoon strip, is split into overlapping tiles. A text the detector reports twice, as `text_bubble` and as `text_free` or as a box inside a larger one, keeps one box: the larger one when it holds the other, otherwise the higher score. |
 | 2. Mask      | text boxes → text pixel mask                   | Inside each text box, the minority side of Otsu's threshold: dark strokes on a light bubble, light strokes on a dark one. The mask grows to cover anti-aliasing.                                                                                                                                                          |
 | 3. Read      | text box crops → source text, in reading order | manga-ocr. One encoder run reads up to 16 crops. Manga reads right to left, then top to bottom.                                                                                                                                                                                                                           |
@@ -47,19 +48,21 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 
 ## Where each part runs
 
-| Context            | Does                                                                                                           |
-| ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Content script     | Finds manga images, shows the button, observes the viewport and renders the overlay inside a shadow root.      |
-| Service worker     | Routes messages and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
-| Offscreen document | Fetches images, runs models and translators, and draws downloads. No lifetime limit.                           |
-| Popup              | The target language, the translator and the switch for the current site.                                       |
-| Options page       | Onboarding, settings, sites, the history, the model manager and the saved translations.                        |
+| Context            | Does                                                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content script     | Finds manga images, shows the button, lets the reader select an area, observes the viewport and renders the overlay inside a shadow root.                   |
+| Service worker     | Routes messages, handles shortcuts, captures the visible tab and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
+| Offscreen document | Fetches images, runs models and translators, and draws downloads. No lifetime limit.                                                                        |
+| Popup              | The target language, the translator, the switch for the current site and **Select area**.                                                                   |
+| Options page       | Onboarding, settings, sites, the history, the model manager and the saved translations.                                                                     |
 
 Yomi downloads pinned model files in the offscreen document. The popup and Settings connect to it over a port, get a snapshot of active transfers and receive progress updates. Closing either page leaves the transfers running. Stopping a model aborts its active requests for everyone sharing that download. The next download reuses verified files and fetches the missing ones, six at a time. An unfinished file starts over.
 
 Chrome manages Gemini Nano and language packs. After a reload, Yomi checks availability until Chrome reports that the download has finished. **Show progress** supplies the [user activation](https://developer.chrome.com/docs/ai/get-started#model_download) needed to attach a new progress monitor. Canceling the request aborts the session creation and releases the selectors. [Chrome can continue downloading in the background](https://developer.chrome.com/docs/ai/understand-built-in-model-management).
 
-The content script sends the image URL, never pixels: a content script cannot read a cross-origin image, because the canvas becomes tainted. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
+The content script sends the image URL. Drawing a cross-origin image taints the canvas, so the script cannot read its pixels. A `blob:` URL is the exception. Only the page's origin can read it, so the content script reads the blob and sends it as a `data:` URL.
+
+For a selected area, the content script hides Yomi’s overlays and waits for the next paint. The service worker captures the visible tab with `chrome.tabs.captureVisibleTab`. The content script crops the screenshot to the selection and sends a PNG `data:` URL to the offscreen document. The selection scrolls with the page. If it is entirely out of view, repeating the capture leaves the previous translation in place.
 
 ### Downloads draw the overlay again
 
@@ -71,11 +74,12 @@ The content script and the offscreen document get their code from `packages/read
 
 ### The playground runs the reader without the extension
 
-The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` and starts a dedicated Web Worker on the first translation. The worker runs `JobRunner`, so ONNX inference can run while the page responds to clicks and scrolling. The worker asks the page to translate bubble text when the user picks Chrome's translator because the [Translator API is only available in windows](https://developer.chrome.com/docs/ai/translator-api). The playground reader stays off when the extension already runs on the page. It differs from the extension in three ways:
+The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` and starts a dedicated Web Worker on the first translation. The worker runs `JobRunner`, so ONNX inference can run while the page responds to clicks and scrolling. The worker asks the page to translate bubble text when the user picks Chrome's translator because the [Translator API is only available in windows](https://developer.chrome.com/docs/ai/translator-api). The playground reader stays off when the extension already runs on the page. It differs from the extension in four ways:
 
 - The models and the saved translations go to the playground's own storage, apart from the extension's.
 - The page is not cross-origin isolated, so the WASM models run on one thread and a page takes longer.
 - The page has no host permission, so an image from another origin fails to load.
+- Each time the reader selects an area, the playground requests permission to share the tab with `getDisplayMedia` and reads one frame.
 
 ## Models
 
@@ -165,6 +169,8 @@ WebLLM and the API key translator share the series context. It comes from the pa
 | IndexedDB              | Translations, image keys, page URLs and titles, series contexts and save times.                                                             |
 | `chrome.storage.local` | Settings, and the API key translator's provider, model and key under their own key, which content scripts never read. Never `storage.sync`. |
 
+Yomi never caches a screenshot or an area translation. Outside incognito tabs, the selected text can still enter the translator’s series context. The API key translator sends the text and series context to the configured provider.
+
 The `unlimitedStorage` permission exempts all of it from quota and eviction. A missing or corrupt model downloads again. When the offscreen document or the playground worker starts, it deletes every file in the model caches that no model of the running version lists for WebGPU, WASM or the local LLM, such as the weights a newer version replaced or a model file pinned to an older commit. It reads only the caches that current models use, so a change that drops the last model of a cache, such as the last local LLM, must delete that cache itself. An open IndexedDB connection closes as soon as another page asks to delete or upgrade the database, so **Clear saved translations** never waits on a reader tab.
 
 A model library is replaced by pinning the new one in `packages/engine/src/translation/model-libraries.ts`. Each app serves a library at `webllm/<sha256>/<file>`, so a library with other bytes gets a new URL even when its file name stays the same. WebLLM 0.2.89 keeps every library it loads from an `http` URL without `localhost` in its `webllm/wasm` cache, keyed by that URL, and returns the stored copy on every later load before checking it against the pinned SHA-256 ([WebLLM's `reloadInternal`](https://github.com/mlc-ai/web-llm/blob/v0.2.89/src/engine.ts#L415-L449)). Under a fixed URL, the playground would load the old library and fail that check on every load ([#79](https://github.com/salasebas/yomi/issues/79)). The startup cleanup deletes every entry in `webllm/wasm` that is not the URL where the running version serves a current library, so the old library does not stay on disk. The extension and `astro dev` load libraries from a `chrome-extension://` or `localhost` URL, which WebLLM does not store.
@@ -202,7 +208,7 @@ A stage moves to its own package only when it gets a second consumer or dependen
 
 ## How the decisions were tested
 
-The playground at `/playground` in `apps/web` holds the test pages: published Japanese manga pages from OpenMantra's dataset with their reference text, the same pages degraded (half resolution, heavy JPEG compression, a scan, upscaled and a long strip), full-color pages with vertical text from Japan's Personal Information Protection Commission, horizontal Japanese text from Pepper&Carrot, and pages embedded the ways reader sites embed them: `srcset`, inside a link, letterboxed with `object-fit: contain`, in a scrolling panel, as a `blob:` URL, from another origin and added after load. A Korean page and five Chinese pages stay there for #4. `apps/web/public/samples/LICENSES.md` lists the sources.
+The playground at `/playground` in `apps/web` holds the test pages: published Japanese manga pages from OpenMantra's dataset with their reference text, the same pages degraded (half resolution, heavy JPEG compression, a scan, upscaled and a long strip), full-color pages with vertical text from Japan's Personal Information Protection Commission, horizontal Japanese text from Pepper&Carrot, and pages embedded the ways reader sites embed them: `srcset`, inside a link, letterboxed with `object-fit: contain`, in a scrolling panel, as a `blob:` URL, from another origin, added after load, drawn on a `<canvas>` and as a CSS background image. A Korean page and five Chinese pages stay there for #4. `apps/web/public/samples/LICENSES.md` lists the sources.
 
 The website publishes the playground so anyone can try Yomi. Only `astro dev` shows the case from another origin, which works only between `localhost` and `127.0.0.1`. An integration in `apps/web/integrations` serves the pinned WebLLM model library at `/webllm/<sha256>/<file>`, in dev and in the build, so the panel offers the local model too.
 

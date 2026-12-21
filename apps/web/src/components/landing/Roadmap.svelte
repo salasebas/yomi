@@ -37,6 +37,11 @@
 			detail: 'Text read 9 times faster, with a cached decoder.'
 		},
 		{
+			issue: 17,
+			title: 'Translate any area',
+			detail: 'For readers that draw on a canvas or block the image.'
+		},
+		{
 			issue: 6,
 			title: 'Your own API key',
 			detail: 'Gemini, OpenAI-compatible, Ollama, LM Studio. Text only.'
@@ -73,11 +78,6 @@
 			issue: 16,
 			title: 'Right-click and shortcuts',
 			detail: 'Translate the image under the pointer, or the whole page.'
-		},
-		{
-			issue: 17,
-			title: 'Translate any area',
-			detail: 'For readers that draw on a canvas or block the image.'
 		},
 		{
 			issue: 18,

@@ -16,6 +16,13 @@ export interface ReaderSettings {
 	readonly bubblesOnly: boolean;
 }
 
+/** A capture of the tab the reader runs in, open until `stop`. */
+export interface TabCapture {
+	/** What the viewport shows now, at device pixels. */
+	frame(): Promise<ImageBitmap>;
+	stop(): void;
+}
+
 /** What a reader needs from the app it runs in: somewhere to run jobs, and its settings. */
 export interface ReaderHost {
 	/** Where the Comic Neue Bold lettering font is served. */
@@ -32,4 +39,5 @@ export interface ReaderHost {
 	openSettings(): void;
 	/** Saves the translator the user picked, then shows where they set it up. */
 	chooseTranslator(translator: TranslatorKind): void;
+	captureTab(): Promise<TabCapture>;
 }

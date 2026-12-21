@@ -35,7 +35,7 @@ export function connectImageMenu(reader: Reader): () => void {
 	let sent = '';
 	const stopSync = $effect.root(() => {
 		$effect(() => {
-			const image = reader.hovered;
+			const image = reader.hoveredImage;
 			const state: ImageMenuState = {
 				type: 'image-menu-state',
 				working: image?.status.kind === 'working',

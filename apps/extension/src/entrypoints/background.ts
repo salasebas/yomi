@@ -1,9 +1,13 @@
 import {
+	AREA_COMMANDS,
+	CaptureTab,
 	EnsureOffscreen,
 	ImageMenuItem,
 	ImageMenuState,
 	OpenSettings,
 	ReadApiConnection,
+	sendAreaRequest,
+	type CaptureTabResponse,
 	type ImageMenuClick
 } from '@/lib/messages';
 import type { Browser } from 'wxt/browser';
@@ -94,6 +98,15 @@ async function updateImageMenu({
 	]);
 }
 
+async function captureVisibleTab(windowId: number): Promise<CaptureTabResponse> {
+	try {
+		const dataUrl = await browser.tabs.captureVisibleTab(windowId, { format: 'png' });
+		return { kind: 'done', dataUrl };
+	} catch (error) {
+		return { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
+	}
+}
+
 export default defineBackground(() => {
 	browser.runtime.onInstalled.addListener(({ reason }) => {
 		createImageMenu();
@@ -118,6 +131,14 @@ export default defineBackground(() => {
 		);
 	});
 
+	browser.commands.onCommand.addListener((name, tab) => {
+		const command = AREA_COMMANDS.find((candidate) => candidate === name);
+		if (!command || tab?.id === undefined) return;
+		sendAreaRequest(tab.id, { type: 'area', command }).catch((error: unknown) =>
+			console.warn('Yomi does not run on this tab', { command, error })
+		);
+	});
+
 	browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
 		if (ReadApiConnection.safeParse(message).success) {
 			if (!isOffscreenDocument(sender)) return;
@@ -132,6 +153,17 @@ export default defineBackground(() => {
 		if (menuState.success) {
 			void updateImageMenu(menuState.data);
 			return;
+		}
+		if (CaptureTab.safeParse(message).success) {
+			if (!sender.tab?.active) {
+				sendResponse({
+					kind: 'failed',
+					message: 'Switch back to this tab and try again.'
+				} satisfies CaptureTabResponse);
+				return;
+			}
+			void captureVisibleTab(sender.tab.windowId).then(sendResponse);
+			return true;
 		}
 		if (!EnsureOffscreen.safeParse(message).success) return;
 		ensureOffscreenDocument().then(

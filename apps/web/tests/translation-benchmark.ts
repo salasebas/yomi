@@ -125,7 +125,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 					localModel: model.id,
 					bubblesOnly: false,
 					resultLifetime: 'forever',
-					force: true
+					cache: 'refresh'
 				},
 				(report) => {
 					if (report.kind === 'bubble') firstBubbleMs ??= milliseconds(performance.now() - start);
