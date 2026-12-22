@@ -38,7 +38,7 @@ The popup's **Enable Yomi** switch pauses translation across all tabs. Turn it o
 
 ## Test the popup
 
-Start the web dev server on port 4321 and build the extension. From `apps/extension`, run these commands to check the global switch, the shared colors, the buttons over images, the popup's settings and setup steps, the **Translate this page** button and the shortcuts with an isolated browser profile. Playwright cannot press an extension's shortcut, so the test fires that event in the service worker.
+Start the web dev server on port 4321 and build the extension. From `apps/extension`, run these commands to check the global switch, the shared colors, the buttons over images, the popup's settings and setup steps, the sections of Settings, the **Translate this page** button and the shortcuts with an isolated browser profile. Playwright cannot press an extension's shortcut, so the test fires that event in the service worker.
 
 ```sh
 bun run playwright install chromium
@@ -76,8 +76,8 @@ release-please reads the Conventional Commit titles merged into `main` and keeps
 | `src/entrypoints/background.ts` | The service worker: creates the offscreen document, opens the settings, handles the right-click menu and shortcuts, and captures the visible tab. |
 | `src/entrypoints/offscreen/`    | The offscreen document: fetches images, runs every model one image at a time, and draws downloads.                                                |
 | `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, translation of the open page or its site, setup steps, Select area and the shortcuts.          |
-| `src/entrypoints/options/`      | Settings: onboarding, translator, shortcuts, sites, history, models and saved translations.                                                       |
-| `src/lib/`                      | Settings, messages between contexts, and components the popup and settings share.                                                                 |
+| `src/entrypoints/options/`      | Settings, in a sidebar: onboarding, translators, buttons and sites, shortcuts, history, models and saved translations.                            |
+| `src/lib/`                      | Settings, messages between contexts, what each translator still needs, and components the popup and settings share.                               |
 | `modules/model-libraries.ts`    | Build step that downloads, verifies and bundles each WebLLM model library.                                                                        |
 
 Each pipeline stage records a User Timing measure (`yomi:detect`, `yomi:read`, `yomi:translate`, `yomi:clean`). To see them, open `chrome://extensions`, choose "Inspect views: offscreen.html" under Yomi, and record in the Performance panel.

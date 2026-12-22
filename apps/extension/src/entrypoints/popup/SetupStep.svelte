@@ -1,23 +1,3 @@
-<script lang="ts" module>
-	/** Where the chosen translator is on its way to being usable. */
-	export type Setup =
-		| { readonly kind: 'ready' }
-		| { readonly kind: 'unavailable'; readonly note: string }
-		| {
-				readonly kind: 'needed';
-				readonly label: string;
-				readonly note: string;
-				readonly start: () => void;
-		  }
-		| {
-				readonly kind: 'running';
-				readonly name: string;
-				/** `undefined` while the total is unknown or the files are being set up. */
-				readonly percent: number | undefined;
-				readonly cancel: () => void;
-		  };
-</script>
-
 <script lang="ts">
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Button } from '@yomi/svelte-ui/components/button';
@@ -25,27 +5,42 @@
 	import { Progress } from '@yomi/svelte-ui/components/progress';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import type { Snippet } from 'svelte';
+	import type { Setup } from '@/lib/translator-setups.svelte';
 
 	let {
 		setup,
 		error,
+		openSettings,
 		children
 	}: {
 		setup: Setup;
-		error?: string;
+		error: string | undefined;
+		openSettings: () => void;
 		/** What takes the place of the step once the translator is ready. */
 		children: Snippet;
 	} = $props();
+
+	const step = $derived.by(() => {
+		if (setup.kind === 'needed') return setup;
+		if (setup.kind === 'incomplete') {
+			return {
+				label: `Add your ${setup.missing}`,
+				note: 'Opens Settings. Yomi needs it to translate.',
+				start: openSettings
+			};
+		}
+		return undefined;
+	});
 </script>
 
-{#if setup.kind === 'ready'}
+{#if setup.kind === 'ready' || setup.kind === 'checking'}
 	{@render children()}
 {:else if setup.kind === 'unavailable'}
-	<Field.Description>{setup.note}</Field.Description>
-{:else if setup.kind === 'needed'}
-	<Button size="lg" class="w-full" onclick={setup.start}>{setup.label}</Button>
-	<Field.Description>{setup.note}</Field.Description>
-{:else}
+	<Field.Description>{setup.note} Pick another translator above.</Field.Description>
+{:else if step}
+	<Button size="lg" class="w-full" onclick={step.start}>{step.label}</Button>
+	<Field.Description>{step.note}</Field.Description>
+{:else if setup.kind === 'running'}
 	<div class="flex h-10 items-center gap-3">
 		{#if setup.percent === undefined}
 			<Spinner aria-label={`Preparing ${setup.name}`} />

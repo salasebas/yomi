@@ -79,9 +79,7 @@ test('the popup and Settings use the same control surface in both modes', async 
 		popup.goto(`${extensionOrigin}/popup.html`),
 		options.goto(`${extensionOrigin}/options.html`)
 	]);
-	const card = options
-		.locator('[data-slot="card"]')
-		.filter({ has: options.getByText('Translation', { exact: true }) });
+	const card = options.getByRole('radiogroup', { name: 'Translator' });
 	const darkMode = popup.getByRole('button', { name: 'Dark mode' });
 	const optionsMode = options.getByRole('button', { name: 'Dark mode' });
 	await expect(optionsMode).toHaveAttribute('aria-pressed', 'true');
@@ -144,7 +142,7 @@ test('Settings turns off the buttons over images', async ({ context, extensionOr
 	await expect(translate).toBeVisible();
 
 	const options = await context.newPage();
-	await options.goto(`${extensionOrigin}/options.html`);
+	await options.goto(`${extensionOrigin}/options.html#page`);
 	const hoverButtons = options.getByRole('switch', { name: 'Show buttons on hover' });
 	await expect(hoverButtons).toBeChecked();
 	await hoverButtons.click();
@@ -257,28 +255,32 @@ test('the popup turns on its site and downloads a missing language in place of t
 
 	const language = popup.getByRole('button', { name: /^Translate into:/ });
 	const translate = popup.getByRole('button', { name: 'Translate this page' });
-	const download = popup.getByRole('button', { name: 'Download Spanish' });
-	await language.click();
-	await popup.getByRole('radio', { name: 'Spanish' }).click();
-	await download.click();
-	await expect(language).toBeDisabled();
-	await popup.getByRole('button', { name: 'Stop Spanish download' }).click();
-	await expect(download).toBeVisible();
-	await popup.getByRole('radio', { name: 'English' }).click();
-	await expect(translate).toBeVisible();
-
-	await popup.getByRole('button', { name: 'When to translate: when you ask' }).click();
-	await expect(popup.getByText('Only on localhost.')).toBeVisible();
-	await popup.getByRole('radio', { name: 'As you scroll' }).click();
-	await expect(translate).toHaveCount(0);
-	await expect(page.locator(started).first()).toBeAttached();
+	const download = popup.getByRole('button', { name: 'Download Spanish pack' });
 	const sites = () =>
 		popup.evaluate(async () => {
 			const { settings } = await chrome.storage.local.get('settings');
 			return settings.autoTranslateSites;
 		});
+	const scroll = popup.getByRole('switch', { name: 'Translate as you scroll' });
+	await language.click();
+	await popup.getByRole('radio', { name: 'Spanish' }).click();
+	await download.click();
+	await expect(language).toBeDisabled();
+	await scroll.click();
 	await expect.poll(sites).toEqual(['localhost']);
-	await popup.getByRole('radio', { name: 'When you ask' }).click();
+	await scroll.click();
+	await expect.poll(sites).toEqual([]);
+	await popup.getByRole('button', { name: 'Stop Spanish pack download' }).click();
+	await expect(download).toBeVisible();
+	await popup.getByRole('radio', { name: 'English' }).click();
+	await expect(translate).toBeVisible();
+
+	await expect(popup.getByText('Only on localhost')).toBeVisible();
+	await scroll.click();
+	await expect(translate).toHaveCount(0);
+	await expect(page.locator(started).first()).toBeAttached();
+	await expect.poll(sites).toEqual(['localhost']);
+	await scroll.click();
 	await expect.poll(sites).toEqual([]);
 });
 
@@ -429,8 +431,8 @@ test.describe("in a browser without Chrome's translator", () => {
 			.pages()
 			.find((open) => open.url() === `${extensionOrigin}/options.html`);
 		if (!options) throw new Error('Settings did not open');
-		await options.getByLabel('API key').fill('test-key');
-		await options.getByLabel('Model').fill('test-model');
+		await options.getByLabel('API key', { exact: true }).fill('test-key');
+		await options.getByLabel('Model', { exact: true }).fill('test-model');
 		await first.hover();
 		await expect(reader.getByRole('button', { name: 'Translate', exact: true })).toBeVisible();
 		await expect(reader.getByText('Choose a translator')).toHaveCount(0);
@@ -500,7 +502,7 @@ test('Gemini Nano is opt-in and downloads only on a click', async ({
 
 	const settings = await context.newPage();
 	await settings.goto(extensionOrigin + '/options.html');
-	await expect(settings.getByRole('combobox', { name: 'Translator' })).toHaveValue('nano');
+	await expect(settings.getByRole('radio', { name: 'Gemini Nano' })).toBeChecked();
 	const help = settings.getByRole('button', { name: 'How to set up Gemini Nano' });
 	await help.press('Enter');
 	const setup = settings.getByRole('dialog', { name: 'Gemini Nano setup' });
@@ -513,7 +515,7 @@ test('Gemini Nano is opt-in and downloads only on a click', async ({
 	await expect(download).toHaveCount(0);
 	await expect(popup.getByRole('button', { name: 'Translate this page' })).toBeVisible();
 	await settings.reload();
-	await expect(settings.getByText('Chrome runs this model on your device.')).toBeVisible();
+	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
 });
 
 test('a reload lets the reader reconnect to Chrome progress and cancel each request independently', async ({
@@ -553,24 +555,96 @@ test('a reload lets the reader reconnect to Chrome progress and cancel each requ
 	});
 	const settings = await context.newPage();
 	await settings.goto(extensionOrigin + '/options.html');
-	const translator = settings.getByRole('combobox', { name: 'Translator' });
-	await translator.selectOption('nano');
+	const language = settings.getByRole('radio', { name: 'English' });
 	await settings.getByRole('button', { name: 'Download Gemini Nano' }).click();
 	await expect(settings.getByText('25%', { exact: true })).toBeVisible();
 	await settings.reload();
-	const show = settings.getByRole('button', { name: 'Show progress for Gemini Nano' });
+	const show = settings.getByRole('button', { name: 'Show Gemini Nano progress' });
 	await show.click();
 	await expect(settings.getByText('60%', { exact: true })).toBeVisible();
-	await settings.getByRole('button', { name: 'Download Japanese to English' }).click();
-	await settings.getByRole('button', { name: 'Cancel Gemini Nano request' }).click();
+	await settings.getByRole('button', { name: 'Download English pack' }).click();
+	await settings.getByRole('button', { name: 'Stop Gemini Nano download' }).click();
 	await expect(show).toBeVisible();
 	await expect(settings.getByText('25%', { exact: true })).toBeVisible();
-	await expect(translator).toBeDisabled();
-	await settings.getByRole('button', { name: 'Cancel Japanese to English request' }).click();
-	await expect(
-		settings.getByRole('button', { name: 'Download Japanese to English' })
-	).toBeVisible();
-	await expect(translator).toBeEnabled();
+	await expect(language).toBeDisabled();
+	await settings.getByRole('button', { name: 'Stop English pack download' }).click();
+	await expect(settings.getByRole('button', { name: 'Download English pack' })).toBeVisible();
+	await expect(language).toBeEnabled();
 	await settings.evaluate(() => localStorage.setItem('LanguageModel', 'available'));
 	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
+});
+
+test('Settings links to each section and says when the translator is not ready', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'Translator', {
+			value: { availability: async () => 'available' }
+		});
+	});
+	const settings = await context.newPage();
+	await settings.goto(`${extensionOrigin}/options.html`);
+	const nav = settings.getByRole('navigation', { name: 'Settings' });
+	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
+	await expect(nav.getByText('Set up')).toHaveCount(0);
+	await settings.getByRole('radio', { name: 'Your API key' }).click();
+	await expect(nav.getByText('Set up')).toBeVisible();
+
+	await nav.getByRole('link', { name: 'Storage' }).click();
+	await expect(settings.getByRole('heading', { name: 'Storage', level: 1 })).toBeVisible();
+	await expect(settings.getByText('0 pages')).toBeVisible();
+	await settings.reload();
+	await expect(settings.getByRole('heading', { name: 'Storage', level: 1 })).toBeVisible();
+	await settings.goBack();
+	await expect(settings.getByRole('heading', { name: 'Translation', level: 1 })).toBeVisible();
+
+	await settings.setViewportSize({ width: 500, height: 800 });
+	await expect(nav).toHaveCount(0);
+	await settings.getByRole('button', { name: 'Toggle Sidebar' }).click();
+	await nav.getByRole('link', { name: 'Shortcuts' }).click();
+	await expect(settings.getByRole('heading', { name: 'Shortcuts', level: 1 })).toBeVisible();
+	await expect(nav).toHaveCount(0);
+});
+
+test('clearing saved translations empties History and closes the question', async ({
+	context,
+	extensionOrigin
+}) => {
+	const settings = await context.newPage();
+	await settings.goto(`${extensionOrigin}/options.html#history`);
+	await expect(settings.getByRole('heading', { name: 'History', level: 1 })).toBeVisible();
+	await settings.evaluate(async () => {
+		const database = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('yomi');
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		const transaction = database.transaction('pages', 'readwrite');
+		transaction.objectStore('pages').put({
+			imageKey: 'image',
+			target: 'en',
+			bubblesOnly: false,
+			pageUrl: 'https://manga.example/chapter-1',
+			pageTitle: 'Chapter 1',
+			savedAt: Date.now()
+		});
+		await new Promise<void>((resolve, reject) => {
+			transaction.oncomplete = () => resolve();
+			transaction.onerror = () => reject(transaction.error);
+		});
+		database.close();
+	});
+	await settings.reload();
+	await expect(settings.getByText('Chapter 1')).toBeVisible();
+
+	const nav = settings.getByRole('navigation', { name: 'Settings' });
+	await nav.getByRole('link', { name: 'Storage' }).click();
+	await settings.getByRole('button', { name: 'Clear saved translations' }).click();
+	const question = settings.getByRole('alertdialog');
+	await question.getByRole('button', { name: 'Clear' }).click();
+	await expect(question).toHaveCount(0);
+	await expect(settings.getByText('0 pages')).toBeVisible();
+	await nav.getByRole('link', { name: 'History' }).click();
+	await expect(settings.getByText('Chapter 1')).toHaveCount(0);
 });

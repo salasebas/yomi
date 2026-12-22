@@ -1,8 +1,6 @@
 <script lang="ts">
-	import { deleteModel, type ModelDefinition } from '@yomi/engine';
-	import * as AlertDialog from '@yomi/svelte-ui/components/alert-dialog';
+	import type { ModelDefinition } from '@yomi/engine';
 	import { Badge } from '@yomi/svelte-ui/components/badge';
-	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Item from '@yomi/svelte-ui/components/item';
 	import { Progress } from '@yomi/svelte-ui/components/progress';
 	import DownloadButton from './DownloadButton.svelte';
@@ -10,11 +8,7 @@
 	import { formatBytes, percent } from '../format';
 	import { ModelStatus } from '../model-status.svelte';
 
-	let {
-		model,
-		downloads,
-		removable = false
-	}: { model: ModelDefinition; downloads: ModelDownloads; removable?: boolean } = $props();
+	let { model, downloads }: { model: ModelDefinition; downloads: ModelDownloads } = $props();
 
 	const stored = new ModelStatus(
 		() => model,
@@ -22,11 +16,6 @@
 	);
 	const size = $derived(stored.size);
 	const status = $derived(stored.state);
-
-	async function remove(): Promise<void> {
-		await deleteModel(model);
-		await stored.count();
-	}
 </script>
 
 <Item.Root variant="outline" size="sm" data-model={model.id} data-status={status.kind}>
@@ -55,28 +44,6 @@
 			<DownloadButton action="stop" name={model.name} onclick={() => stored.stop()} />
 		{:else if status.kind === 'downloaded'}
 			<Badge variant="secondary">Downloaded</Badge>
-			{#if removable}
-				<AlertDialog.Root>
-					<AlertDialog.Trigger>
-						{#snippet child({ props })}
-							<Button {...props} variant="ghost" size="sm">Delete</Button>
-						{/snippet}
-					</AlertDialog.Trigger>
-					<AlertDialog.Content size="sm">
-						<AlertDialog.Header>
-							<AlertDialog.Title>Delete this model?</AlertDialog.Title>
-							<AlertDialog.Description>
-								{model.name} takes {formatBytes(size)}. Yomi downloads it again the next time it
-								needs it.
-							</AlertDialog.Description>
-						</AlertDialog.Header>
-						<AlertDialog.Footer>
-							<AlertDialog.Cancel variant="secondary">Cancel</AlertDialog.Cancel>
-							<AlertDialog.Action variant="destructive" onclick={remove}>Delete</AlertDialog.Action>
-						</AlertDialog.Footer>
-					</AlertDialog.Content>
-				</AlertDialog.Root>
-			{/if}
 		{:else if status.kind === 'missing' || status.kind === 'paused'}
 			<DownloadButton
 				action={status.kind === 'paused' ? 'resume' : 'download'}

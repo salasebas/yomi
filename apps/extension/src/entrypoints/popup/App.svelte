@@ -3,13 +3,7 @@
 	import KeyboardIcon from '@lucide/svelte/icons/keyboard';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
-	import {
-		detectExecutionProvider,
-		findLocalModel,
-		isTargetLanguage,
-		LANGUAGE_NAMES,
-		TARGET_LANGUAGES
-	} from '@yomi/engine';
+	import { isTargetLanguage, LANGUAGE_NAMES, TARGET_LANGUAGES } from '@yomi/engine';
 	import {
 		isTranslatorKind,
 		TRANSLATOR_NAMES,
@@ -24,14 +18,12 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import Shortcuts from '@/lib/components/Shortcuts.svelte';
 	import { sendCommand } from '@/lib/messages';
-	import { NO_WEBGPU, TRANSLATOR_DESCRIPTIONS } from '@/lib/translator-descriptions';
+	import { TRANSLATOR_DESCRIPTIONS, TranslatorSetups } from '@/lib/translator-setups.svelte';
 	import type { ModelDownloads } from '@yomi/reader';
 	import type { ReaderCommand } from '@yomi/reader/commands';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
-	import ApiSetup from './ApiSetup.svelte';
-	import ChromeSetup from './ChromeSetup.svelte';
-	import LocalSetup from './LocalSetup.svelte';
 	import SettingWord from './SettingWord.svelte';
+	import SetupStep from './SetupStep.svelte';
 
 	let {
 		settings,
@@ -44,7 +36,7 @@
 		tab: { readonly id: number; readonly site: string } | undefined;
 	} = $props();
 
-	type Setting = 'language' | 'translator' | 'when';
+	type Setting = 'language' | 'translator';
 
 	interface Choices {
 		readonly label: string;
@@ -54,7 +46,7 @@
 			readonly label: string;
 			readonly disabled?: boolean;
 		}[];
-		readonly notes: readonly string[];
+		readonly note?: string;
 		readonly choose: (value: string) => void;
 	}
 
@@ -67,19 +59,19 @@
 	};
 
 	const current = $derived(settings.current);
-	const localModel = $derived(findLocalModel(current.localModel));
+	const setups = new TranslatorSetups(
+		() => settings.current,
+		() => downloads
+	);
 	const autoTranslate = $derived(
 		tab !== undefined && current.autoTranslateSites.includes(tab.site)
 	);
 
 	let open = $state<Setting>();
 	let showShortcuts = $state(false);
-	let packDownloading = $state(false);
 	let failedCommand = $state<ReaderCommand>();
 	let savingEnabled = $state(false);
 	let enableError = $state(false);
-	let webGpu = $state<boolean>();
-	void detectExecutionProvider().then((provider) => (webGpu = provider === 'webgpu'));
 
 	const choices = $derived.by((): Choices | undefined => {
 		switch (open) {
@@ -90,7 +82,6 @@
 					label: 'Translate into',
 					value: current.targetLanguage,
 					options: TARGET_LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] })),
-					notes: [],
 					choose: (value) => {
 						if (isTargetLanguage(value)) void settings.update({ targetLanguage: value });
 					}
@@ -102,26 +93,12 @@
 					options: TRANSLATORS.map((value) => ({
 						value,
 						label: TRANSLATOR_NAMES[value],
-						disabled: value === 'local' && webGpu === false
+						disabled: setups.of(value).kind === 'unavailable' && value !== current.translator
 					})),
-					notes: [
-						TRANSLATOR_DESCRIPTIONS[current.translator],
-						...(webGpu === false ? [NO_WEBGPU] : [])
-					],
+					note: TRANSLATOR_DESCRIPTIONS[current.translator],
 					choose: (value) => {
 						if (isTranslatorKind(value)) void settings.update({ translator: value });
 					}
-				};
-			case 'when':
-				return {
-					label: 'When to translate',
-					value: autoTranslate ? 'scroll' : 'ask',
-					options: [
-						{ value: 'ask', label: 'When you ask' },
-						{ value: 'scroll', label: 'As you scroll' }
-					],
-					notes: tab ? [`Only on ${tab.site}.`] : [],
-					choose: (value) => setAutoTranslate(value === 'scroll')
 				};
 		}
 	});
@@ -240,20 +217,14 @@
 				label="Translate into"
 				value={LANGUAGE_NAMES[current.targetLanguage]}
 				open={open === 'language'}
-				disabled={packDownloading}
+				disabled={setups.languageLocked}
 				onToggle={() => toggle('language')}
 			/> with <SettingWord
 				label="Translator"
 				value={TRANSLATOR_WORDS[current.translator]}
 				open={open === 'translator'}
-				disabled={packDownloading}
 				onToggle={() => toggle('translator')}
-			/>{#if tab}, <SettingWord
-					label="When to translate"
-					value={autoTranslate ? 'as you scroll' : 'when you ask'}
-					open={open === 'when'}
-					onToggle={() => toggle('when')}
-				/>{/if}.
+			/>
 		</p>
 
 		{#if choices}
@@ -273,31 +244,35 @@
 						{#each choices.options as option (option.value)}
 							<ToggleGroup.Item
 								value={option.value}
-								disabled={option.disabled || (packDownloading && open !== 'when')}
+								disabled={option.disabled || (open === 'language' && setups.languageLocked)}
 								>{option.label}</ToggleGroup.Item
 							>
 						{/each}
 					</ToggleGroup.Root>
-					{#each choices.notes as note (note)}
-						<Field.Description>{note}</Field.Description>
-					{/each}
+					{#if choices.note}
+						<Field.Description>{choices.note}</Field.Description>
+					{/if}
 				</div>
 			{/key}
 		{/if}
 
 		<div class="flex flex-col gap-2">
-			{#if current.translator === 'api'}
-				<ApiSetup {openSettings} children={pageActions} />
-			{:else if current.translator === 'local' && localModel}
-				<LocalSetup model={localModel} {downloads} children={pageActions} />
-			{:else}
-				<ChromeSetup
-					kind={current.translator === 'nano' ? 'nano' : 'language'}
-					target={current.targetLanguage}
-					bind:busy={packDownloading}
-					children={pageActions}
-				/>
-			{/if}
+			<SetupStep
+				setup={setups.of(current.translator)}
+				error={setups.error(current.translator)}
+				{openSettings}
+				children={pageActions}
+			/>
 		</div>
+
+		{#if tab}
+			<Field.Field orientation="horizontal">
+				<Field.Content>
+					<Field.Label for="yomi-auto-translate">Translate as you scroll</Field.Label>
+					<Field.Description>Only on {tab.site}</Field.Description>
+				</Field.Content>
+				<Switch id="yomi-auto-translate" bind:checked={() => autoTranslate, setAutoTranslate} />
+			</Field.Field>
+		{/if}
 	{/if}
 </main>
