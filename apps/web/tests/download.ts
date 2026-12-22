@@ -1,3 +1,4 @@
+import { NO_NOTES } from '@yomi/engine';
 import '../src/styles/global.css';
 import { startInPageReader } from '../src/playground/in-page';
 
@@ -11,6 +12,7 @@ const session = startInPageReader(
 		targetLanguage: 'en',
 		translator: 'chrome',
 		localModel: '',
+		notes: NO_NOTES,
 		autoTranslate: false,
 		bubblesOnly: false,
 		resultLifetime: 'forever',

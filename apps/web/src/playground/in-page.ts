@@ -1,5 +1,17 @@
-import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
-import { Reader, type ReaderHost, type ReaderSettings, type TabCapture } from '@yomi/reader';
+import {
+	chromeTranslatorAvailability,
+	putGlossaryTerms,
+	translateWithChrome,
+	type GlossaryTerm,
+	type TranslatedPage
+} from '@yomi/engine';
+import {
+	Reader,
+	TermForm,
+	type ReaderHost,
+	type ReaderSettings,
+	type TabCapture
+} from '@yomi/reader';
 import {
 	isFinal,
 	type ComposeRequest,
@@ -102,6 +114,26 @@ class InPageHost implements ReaderHost {
 		readonly openSettings: () => void,
 		readonly chooseTranslator: (translator: TranslatorKind) => void
 	) {}
+
+	openTermForm(
+		node: HTMLElement,
+		page: TranslatedPage,
+		finish: (saved: boolean) => void
+	): () => void {
+		const form = mount(TermForm, {
+			target: node,
+			props: {
+				page,
+				site: location.hostname,
+				onSave: async (term: GlossaryTerm) => {
+					await putGlossaryTerms([term]);
+					finish(true);
+				},
+				onCancel: () => finish(false)
+			}
+		});
+		return () => void unmount(form);
+	}
 
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void {
 		this.jobs.set(jobId, listener);

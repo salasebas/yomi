@@ -31,14 +31,18 @@ export {
 	clearCachedPages,
 	clearSeriesContexts,
 	countCachedPages,
+	deleteGlossaryTerm,
 	forgetExpired,
 	forgetHistoryEntry,
 	getCachedPage,
 	getSeriesContext,
 	imageKey,
 	indexedDbBytes,
+	listGlossaryTerms,
 	putCachedPage,
+	putGlossaryTerms,
 	putSeriesContext,
+	watchGlossary,
 	readHistory,
 	restoreHistoryEntry,
 	RESULT_LIFETIMES,
@@ -81,6 +85,17 @@ export {
 } from './translation/chrome';
 export { nanoAvailability, downloadNano, prepareNano, NanoSetupError } from './translation/nano';
 export {
+	GlossaryFileError,
+	GlossaryTerm,
+	MAX_TERM_LENGTH,
+	MAX_TERM_NOTE_LENGTH,
+	parseGlossaryFile,
+	serializeGlossary,
+	termsForPage,
+	translateWithTerms,
+	type GlossaryTermKey
+} from './translation/glossary';
+export {
 	isTargetLanguage,
 	LANGUAGE_NAMES,
 	SOURCE_LANGUAGE,
@@ -101,10 +116,18 @@ export {
 } from './translation/page-prompt';
 export { modelLibraryPath, type ModelLibrary } from './translation/model-libraries';
 export {
+	HONORIFICS,
+	MAX_NOTES_LENGTH,
+	NO_NOTES,
+	TONES,
+	TranslationNotes
+} from './translation/notes';
+export {
 	contextFor,
 	withSeriesContext,
 	locateSeries,
 	recordPage,
+	withoutPage,
 	type SeriesContext,
 	type SeriesLocation
 } from './translation/series';

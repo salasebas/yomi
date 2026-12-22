@@ -1,6 +1,8 @@
 import { JSONParser } from '@streamparser/json';
 import { z } from 'zod';
+import type { GlossaryTerm } from './glossary';
 import { LANGUAGE_NAMES, type TargetLanguage } from './languages';
+import { NO_NOTES, notesLines, type TranslationNotes } from './notes';
 import { GlossaryEntry, needsRefresh, type SeriesContext } from './series';
 
 /**
@@ -59,18 +61,38 @@ export function recentDialogue(context: SeriesContext): string {
 		.join('\n---\n');
 }
 
-function contextBlock(context: SeriesContext): string {
+function notesBlock(notes: TranslationNotes): string {
+	const lines = notesLines(notes);
+	return lines.length > 0
+		? `How the reader wants it translated:\n${lines.map((line) => `- ${line}`).join('\n')}`
+		: '';
+}
+
+function termsBlock(terms: readonly GlossaryTerm[]): string {
+	if (terms.length === 0) return '';
+	return `The reader's glossary. Always translate these terms this way:\n${terms
+		.map((term) => `- ${term.source} → ${term.target}${term.note ? ` (${term.note})` : ''}`)
+		.join('\n')}`;
+}
+
+function contextBlock(context: SeriesContext, terms: readonly GlossaryTerm[]): string {
+	const overlapsReaderTerm = (source: string) =>
+		terms.some((term) => source.includes(term.source) || term.source.includes(source));
 	const parts: string[] = [];
 	if (context.summary) parts.push(`Story so far: ${context.summary}`);
-	if (context.glossary.length > 0) {
+	const glossary = context.glossary.filter((entry) => !overlapsReaderTerm(entry.source));
+	if (glossary.length > 0) {
 		parts.push(
-			`Glossary (always translate these the same way):\n${context.glossary
+			`Glossary (always translate these the same way):\n${glossary
 				.map((entry) => `- ${entry.source} → ${entry.target}`)
 				.join('\n')}`
 		);
 	}
-	if (context.recentPages.length > 0) {
-		parts.push(`Previous pages:\n${recentDialogue(context)}`);
+	const recentPages = context.recentPages
+		.map((page) => page.filter((line) => !overlapsReaderTerm(line.source)))
+		.filter((page) => page.length > 0);
+	if (recentPages.length > 0) {
+		parts.push(`Previous pages:\n${recentDialogue({ ...context, recentPages })}`);
 	}
 	return parts.join('\n\n');
 }
@@ -81,12 +103,18 @@ const CONTEXT_TOKENS = 1024;
 /**
  * One request per page: the numbered texts in reading order, the series context, and a JSON
  * schema for the answer. `refresh` also asks for a new summary and glossary.
+ *
+ * The system prompt opens with what changes least: the instructions, the reader's notes, then
+ * the reader's terms that appear on the page, sorted. It stays the same up to the series context
+ * while those terms and notes do not change.
  */
 export function buildPagePrompt(input: {
 	texts: readonly string[];
 	target: TargetLanguage;
 	context: SeriesContext;
 	refresh: boolean;
+	terms: readonly GlossaryTerm[];
+	notes: TranslationNotes;
 }): PagePrompt {
 	const language = LANGUAGE_NAMES[input.target];
 	const system = [
@@ -95,7 +123,9 @@ export function buildPagePrompt(input: {
 			`spoken ${language} that fits a speech bubble. Keep the tone of each character, sound ` +
 			'effects as sound effects, and names consistent with the glossary. Answer with JSON only: ' +
 			'`translations` maps the number of every text to its translation.',
-		contextBlock(input.context)
+		notesBlock(input.notes),
+		termsBlock(input.terms),
+		contextBlock(input.context, input.terms)
 	]
 		.filter(Boolean)
 		.join('\n\n');
@@ -127,8 +157,17 @@ const LEADING_REASONING = /^\s*<think>[\s\S]*?<\/think>/;
  * Spanish and English run up to about four characters per Japanese one; a translation far past
  * that is a model repeating itself, not a translation.
  */
-function isRunaway(translation: string, source: string): boolean {
-	return translation.length > 40 + 10 * source.length;
+function isRunaway(translation: string, source: string, terms: readonly GlossaryTerm[]): boolean {
+	let limit = 40 + 10 * source.length;
+	if (translation.length <= limit) return false;
+	for (const term of terms) {
+		const expansion = term.target.length - 10 * term.source.length;
+		if (expansion <= 0) continue;
+		const matches =
+			Math.min(source.split(term.source).length, translation.split(term.target).length) - 1;
+		limit += matches * expansion;
+	}
+	return translation.length > limit;
 }
 
 /** Gets the translation of the text at `index`, in reading order. */
@@ -146,13 +185,17 @@ export class PageAnswerStream {
 	private head = '';
 	private inJson = false;
 
-	constructor(texts: readonly string[], onTranslation: TranslationListener) {
+	constructor(
+		texts: readonly string[],
+		onTranslation: TranslationListener,
+		terms: readonly GlossaryTerm[] = []
+	) {
 		this.parser.onValue = ({ key, value }) => {
 			const index = Number(key) - 1;
 			const source = texts[index];
 			if (typeof value !== 'string' || source === undefined) return;
 			const translation = value.trim();
-			if (translation && !isRunaway(translation, source)) onTranslation(index, translation);
+			if (translation && !isRunaway(translation, source, terms)) onTranslation(index, translation);
 		};
 		// JSONParser throws from `write` unless `onError` is set. After an error or the end of the
 		// JSON, it reports no more values.
@@ -175,7 +218,8 @@ export class PageAnswerStream {
 export function parsePageAnswer(
 	raw: string,
 	texts: readonly string[],
-	refresh: boolean
+	refresh: boolean,
+	terms: readonly GlossaryTerm[] = []
 ): PageAnswer {
 	let json: unknown;
 	try {
@@ -183,13 +227,14 @@ export function parsePageAnswer(
 	} catch {
 		throw new TranslationFormatError('The model did not answer with JSON');
 	}
-	return validatePageAnswer(json, texts, refresh);
+	return validatePageAnswer(json, texts, refresh, terms);
 }
 
 export function validatePageAnswer(
 	json: unknown,
 	texts: readonly string[],
-	refresh: boolean
+	refresh: boolean,
+	terms: readonly GlossaryTerm[] = []
 ): PageAnswer {
 	const count = texts.length;
 	const parsed = pageOutput(count, refresh).safeParse(json);
@@ -209,7 +254,7 @@ export function validatePageAnswer(
 		throw new TranslationFormatError(`The model left out text ${missing.join(', ')}`);
 	}
 	const runaway = translations.flatMap((text, index) =>
-		isRunaway(text ?? '', texts[index] ?? '') ? [index + 1] : []
+		isRunaway(text ?? '', texts[index] ?? '', terms) ? [index + 1] : []
 	);
 	if (runaway.length > 0) {
 		throw new TranslationFormatError(`The translation of text ${runaway.join(', ')} ran away`);
@@ -228,11 +273,17 @@ export interface PageRequest {
 	readonly texts: readonly string[];
 	readonly target: TargetLanguage;
 	readonly context: SeriesContext;
+
 	/**
 	 * Gets each translation as soon as the model has written it; when the answer fails its check,
 	 * the retry reports every text again.
 	 */
 	readonly onTranslation: TranslationListener;
+}
+
+export interface LocalInstructions {
+	readonly terms?: readonly GlossaryTerm[];
+	readonly notes?: TranslationNotes;
 }
 
 /** A translator that answers a whole page in one request. */
@@ -251,16 +302,17 @@ export async function answerPage(
 		prompt: PagePrompt;
 		stream: PageAnswerStream;
 		attempt: number;
-	}) => Promise<{ answer: string; finishReason: string | null | undefined }>
+	}) => Promise<{ answer: string; finishReason: string | null | undefined }>,
+	{ terms = [], notes = NO_NOTES }: LocalInstructions = {}
 ): Promise<PageAnswer> {
 	const refresh = needsRefresh(request.context);
-	const prompt = buildPagePrompt({ ...request, refresh });
+	const prompt = buildPagePrompt({ ...request, terms, notes, refresh });
 	let lastError: unknown;
 	for (let attempt = 0; attempt < 2; attempt++) {
-		const stream = new PageAnswerStream(request.texts, request.onTranslation);
+		const stream = new PageAnswerStream(request.texts, request.onTranslation, terms);
 		const { answer, finishReason } = await ask({ prompt, stream, attempt });
 		try {
-			return parsePageAnswer(answer, request.texts, refresh);
+			return parsePageAnswer(answer, request.texts, refresh, terms);
 		} catch (error) {
 			if (!(error instanceof TranslationFormatError)) throw error;
 			console.warn('Yomi: unexpected answer from the translator', {

@@ -6,6 +6,7 @@
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import { TRANSLATOR_DESCRIPTIONS, type TranslatorSetups } from '@/lib/translator-setups.svelte';
 	import ApiTranslatorFields from './ApiTranslatorFields.svelte';
+	import GlossaryCard from './GlossaryCard.svelte';
 	import NanoHelp from './NanoHelp.svelte';
 	import PlatformSelect from './PlatformSelect.svelte';
 	import SettingRow from './SettingRow.svelte';
@@ -99,3 +100,5 @@
 		{/snippet}
 	</RadioGroup.Root>
 </section>
+
+<GlossaryCard {settings} />

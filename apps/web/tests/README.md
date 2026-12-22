@@ -106,3 +106,16 @@ From `apps/web`, run the Playwright test.
 bunx playwright install chromium
 bun run test:reader
 ```
+
+## Check glossary placeholders
+
+Run this check after changing how Chrome's translator gets glossary terms. It translates the 28 OpenMantra lines that contain one of ten names, in Japanese to Spanish and Japanese to English, and counts the lines whose placeholders all came back. Use desktop Google Chrome with both language packs.
+
+From `apps/web`, start the dev server and print the URL.
+
+```sh
+bunx astro dev --background
+printf 'http://localhost:4321/@fs%s/tests/glossary-placeholders.html\n' "$PWD"
+```
+
+Open the URL and select **Measure**. The click lets Chrome download a missing language pack. When the status reads **Complete**, the report lists `placeholdersKept` out of `texts` for each language and, for each line, the text sent with placeholders and the translation.

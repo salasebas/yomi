@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, test } from 'bun:test';
 import type { PageRegion } from '../pipeline';
-import { emptyContext } from '../translation/series';
+import { emptyContext, withSeriesContext } from '../translation/series';
 import {
 	countCachedPages,
 	forgetExpired,
@@ -215,4 +215,35 @@ test('a page saved with bubbles only does not answer a job that wants every text
 	await putCachedPage(page({ regions: [speech], bubblesOnly: true }));
 	expect(await getCachedPage(page({}).imageKey, 'en', false)).toBeUndefined();
 	expect((await getCachedPage(page({}).imageKey, 'en', true))?.regions).toEqual([speech]);
+});
+
+test('a shared CDN image only reuses a translation on its original site', async () => {
+	const saved = page({});
+	await putCachedPage(saved);
+	expect(
+		await getCachedPage(saved.imageKey, 'en', false, 'https://other.example/manga')
+	).toBeUndefined();
+	expect(await getCachedPage(saved.imageKey, 'en', false, 'https://example.com/manga/2')).toEqual(
+		saved
+	);
+});
+
+test('the shared translator keeps repeated dialogue in both the request and saved history', async () => {
+	const location = { series: 'example.com/story', chapter: 'example.com/story/1' };
+	const seen: number[] = [];
+	const translate = withSeriesContext(
+		location,
+		'en',
+		{
+			async translatePage({ context }) {
+				seen.push(context.recentPages.length);
+				return { translations: ['Yes'] };
+			}
+		},
+		false
+	);
+	await translate(['はい'], () => {});
+	await translate(['はい'], () => {});
+	expect(seen).toEqual([0, 1]);
+	expect((await getSeriesContext(location.series))?.recentPages).toHaveLength(2);
 });

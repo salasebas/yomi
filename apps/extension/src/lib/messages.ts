@@ -113,3 +113,6 @@ export async function captureTab(): Promise<string> {
 export async function sendCommand(tabId: number, command: ReaderCommand): Promise<void> {
 	await browser.tabs.sendMessage(tabId, { type: 'run-command', command } satisfies RunCommand);
 }
+
+export const OpenTermForm = z.object({ type: z.literal('open-term-form'), id: z.uuid() });
+export const TermFormData = z.object({ site: z.string(), page: ComposeRequest.shape.page });

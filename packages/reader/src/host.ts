@@ -1,4 +1,9 @@
-import type { ResultLifetime, TargetLanguage } from '@yomi/engine';
+import type {
+	TranslatedPage,
+	ResultLifetime,
+	TargetLanguage,
+	TranslationNotes
+} from '@yomi/engine';
 import type { ComposeRequest, JobUpdate, TranslateJob, TranslatorKind } from './job';
 
 /** The settings a reader works with, for the page it runs on. */
@@ -8,6 +13,7 @@ export interface ReaderSettings {
 	readonly localModel: string;
 	/** How long translated pages stay saved. */
 	readonly resultLifetime: ResultLifetime;
+	readonly notes: TranslationNotes;
 	/** Translate each manga image as it scrolls into view. */
 	readonly autoTranslate: boolean;
 	/** Show the buttons over an image while the pointer is on it. Progress and errors show either way. */
@@ -35,6 +41,11 @@ export interface ReaderHost {
 	compose(request: ComposeRequest): Promise<Blob>;
 	/** The translators this app offers. */
 	readonly translators: readonly TranslatorKind[];
+	openTermForm(
+		node: HTMLElement,
+		page: TranslatedPage,
+		finish: (saved: boolean) => void
+	): () => void;
 	/** Shows where the user changes the translator and the language pack. */
 	openSettings(): void;
 	/** Saves the translator the user picked, then shows where they set it up. */

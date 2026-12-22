@@ -832,3 +832,86 @@ test('a language pack that fails to download keeps saying why', async ({
 	await expect(download).toHaveCount(0);
 	await expect(error).toHaveCount(0);
 });
+
+test('the host page receives no input events from the glossary window', async ({
+	context,
+	extensionOrigin
+}) => {
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await image.hover();
+	const imageKey = await image.evaluate((element) =>
+		element instanceof HTMLImageElement ? element.currentSrc : ''
+	);
+	const settings = await context.newPage();
+	await settings.goto(extensionOrigin + '/options.html');
+	await expect(settings.getByText('No terms yet.')).toBeVisible();
+	await settings.evaluate(
+		async ({ imageKey, pageUrl }) => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const request = indexedDB.open('yomi');
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+			const transaction = db.transaction('pages', 'readwrite');
+			transaction.objectStore('pages').put({
+				imageKey,
+				target: 'en',
+				bubblesOnly: false,
+				pageUrl,
+				pageTitle: 'Chapter',
+				savedAt: Date.now(),
+				width: 1000,
+				height: 1400,
+				regions: []
+			});
+			await new Promise<void>((resolve, reject) => {
+				transaction.oncomplete = () => resolve();
+				transaction.onerror = () => reject(transaction.error);
+			});
+			db.close();
+		},
+		{ imageKey, pageUrl: page.url() }
+	);
+	await page.bringToFront();
+	await page.evaluate(() => {
+		for (const event of ['beforeinput', 'input', 'keydown'])
+			window.addEventListener(
+				event,
+				() => document.body.setAttribute('data-input-seen', event),
+				true
+			);
+	});
+	await image.hover();
+	const reader = page.locator('yomi-reader');
+	await reader.getByRole('button', { name: 'Translate', exact: true }).click();
+	const addTerm = reader.getByRole('button', { name: 'Add a term' });
+	const initial = context.waitForEvent('page');
+	await addTerm.click();
+	const first = await initial;
+	await expect(first.getByRole('textbox', { name: 'Term', exact: true })).toBeVisible();
+	const dismissed = first.waitForEvent('close');
+	await settings.evaluate(() => chrome.storage.local.set({ settings: { translator: 'api' } }));
+	await dismissed;
+	await page.bringToFront();
+	await image.hover();
+	await expect(addTerm).toHaveCount(0);
+	await settings.evaluate(() => chrome.storage.local.set({ settings: { translator: 'chrome' } }));
+	await expect(addTerm).toHaveAttribute('aria-pressed', 'false');
+	const opened = context.waitForEvent('page');
+	await addTerm.click();
+	const form = await opened;
+	await expect(form).toHaveURL(new RegExp('^' + extensionOrigin + '/term.html#'));
+	await expect(form.locator('html')).toHaveClass(/\bdark\b/);
+	await form.getByRole('textbox', { name: 'Term', exact: true }).fill('相川');
+	await form.getByRole('textbox', { name: 'Translation', exact: true }).pressSequentially('Haruka');
+	await form.getByRole('textbox', { name: 'Note', exact: true }).fill('Private note');
+	const closed = form.waitForEvent('close');
+	await form.getByRole('button', { name: 'Save and translate' }).click();
+	await closed;
+	await expect(settings.getByText('相川 → Haruka', { exact: true })).toBeVisible();
+	await expect(page.locator('body')).not.toHaveAttribute('data-input-seen');
+	await expect(reader.locator('[data-yomi-frame="done"]')).toHaveCount(0);
+});

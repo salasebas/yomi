@@ -57,9 +57,9 @@
 					some do not.
 				</p>
 				<p>
-					Larger models work through your own API key. Fixing a bubble by hand (<a href={issue(18)}
-						>#18</a
-					>) and your own glossary (<a href={issue(19)}>#19</a>) are on the way.
+					Chrome's translator and the local Qwen3 model use your <a href={issue(19)}>glossary</a>
+					for names and terms. Qwen3 also uses your translation notes. Larger models work through your
+					own API key. Fixing a bubble by hand (<a href={issue(18)}>#18</a>) is on the way.
 				</p>
 			</Accordion.Content>
 		</Accordion.Item>

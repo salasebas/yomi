@@ -1,6 +1,7 @@
 import {
 	RESULT_LIFETIMES,
 	TARGET_LANGUAGES,
+	TranslationNotes,
 	type Box,
 	type DownloadProgress,
 	type PageRegion,
@@ -33,6 +34,7 @@ export const TranslateJob = z.object({
 	targetLanguage: z.enum(TARGET_LANGUAGES),
 	translator: z.enum(TRANSLATORS),
 	localModel: z.string(),
+	notes: TranslationNotes,
 	/** Translate only the text inside speech bubbles. */
 	bubblesOnly: z.boolean(),
 	/** Saved pages older than this are deleted before the job looks for its own. */

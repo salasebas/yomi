@@ -7,6 +7,7 @@ import {
 	LOCAL_MODELS,
 	locateSeries,
 	modelSize,
+	NO_NOTES,
 	pipelineModels,
 	putSeriesContext
 } from '@yomi/engine';
@@ -53,6 +54,7 @@ const settings: ReaderSettings = {
 	targetLanguage: 'es',
 	translator,
 	localModel: localModel.id,
+	notes: NO_NOTES,
 	autoTranslate: false,
 	bubblesOnly: false,
 	resultLifetime: 'forever',

@@ -10,6 +10,7 @@ import {
 	forgetExpired,
 	imageKey,
 	getCachedPage,
+	listGlossaryTerms,
 	locateSeries,
 	LocalTranslator,
 	missingApiSetting,
@@ -18,9 +19,12 @@ import {
 	PipelineModels,
 	prepareNano,
 	putCachedPage,
+	termsForPage,
+	translateWithTerms,
 	translateImage,
 	translateWithChrome,
 	withSeriesContext,
+	withoutPage,
 	type ApiConnection,
 	type LocalModel,
 	type ModelLibrary,
@@ -134,6 +138,14 @@ async function withImage<T>(url: string, use: (image: ImageBitmap) => Promise<T>
 	}
 }
 
+async function pageTerms(job: TranslateJob, texts: readonly string[]) {
+	return termsForPage({
+		terms: await listGlossaryTerms(),
+		texts,
+		site: new URL(job.pageUrl).hostname
+	});
+}
+
 /**
  * Runs translation jobs one at a time: the models share one GPU and one WASM heap. Create one per
  * page or document. ONNX Runtime has a single WASM instance there, and two runners would run
@@ -171,7 +183,7 @@ export class JobRunner {
 		const cached =
 			key === undefined || job.cache === 'refresh'
 				? undefined
-				: await getCachedPage(key, job.targetLanguage, job.bubblesOnly);
+				: await getCachedPage(key, job.targetLanguage, job.bubblesOnly, job.pageUrl);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
@@ -276,7 +288,13 @@ export class JobRunner {
 				"Download Chrome's Japanese language pack in Yomi's settings."
 			);
 		}
-		return (texts) => (chrome?.translate ?? translateWithChrome)(texts, job.targetLanguage);
+		const translate = chrome?.translate ?? translateWithChrome;
+		return async (texts) =>
+			translateWithTerms({
+				texts,
+				terms: await pageTerms(job, texts),
+				translate: (protectedTexts) => translate(protectedTexts, job.targetLanguage)
+			});
 	}
 
 	private async prepareLocalTranslator(
@@ -301,7 +319,16 @@ export class JobRunner {
 			);
 		}
 		report({ kind: 'stage', stage: 'load-translator' });
-		return this.localTranslator(model, libraryUrl, report);
+		const translator = await this.localTranslator(model, libraryUrl, report);
+		return {
+			translatePage: async (request) =>
+				translator.translatePage({
+					...request,
+					context: withoutPage(request.context, request.texts),
+					terms: await pageTerms(job, request.texts),
+					notes: job.notes
+				})
+		};
 	}
 
 	private async prepareApiTranslator(signal?: AbortSignal): Promise<PageTranslator> {

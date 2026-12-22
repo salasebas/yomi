@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BookPlusIcon from '@lucide/svelte/icons/book-plus';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import CropIcon from '@lucide/svelte/icons/crop';
 	import DownloadIcon from '@lucide/svelte/icons/download';
@@ -26,10 +27,16 @@
 
 	const ICON_ONLY_BELOW_WIDTH = 400;
 
+	let addingTerm = $state(false);
+	const usesGlossary = $derived(
+		reader.settings.translator === 'chrome' || reader.settings.translator === 'local'
+	);
+
 	const image = $derived(target instanceof PageArea ? undefined : target);
 	const peeked = $derived(hovered && reader.peeking);
 	const showsToolbar = $derived(
-		(hovered && (!image || reader.settings.hoverButtons)) ||
+		(usesGlossary && addingTerm) ||
+			(hovered && (!image || reader.settings.hoverButtons)) ||
 			target.status.kind === 'working' ||
 			target.status.kind === 'failed' ||
 			(image && image.download.kind !== 'idle')
@@ -137,6 +144,18 @@
 							<span class={label}>{toggle}</span>
 						</Button>
 						{#if image}
+							{#if usesGlossary}
+								<Button
+									size="icon-sm"
+									variant="secondary"
+									aria-label="Add a term"
+									title="Add a term"
+									aria-pressed={addingTerm}
+									onclick={(event) => event.isTrusted && (addingTerm = !addingTerm)}
+								>
+									<BookPlusIcon />
+								</Button>
+							{/if}
 							<Button
 								size="icon-sm"
 								variant="secondary"
@@ -165,6 +184,18 @@
 							{@render close(target)}
 						{/if}
 					</div>
+					{#if image && usesGlossary && addingTerm}
+						{@const page = target.status.page}
+						<div
+							{@attach (node) => {
+								const dispose = reader.openTermForm(node, image, page, () => (addingTerm = false));
+								return () => {
+									addingTerm = false;
+									dispose();
+								};
+							}}
+						></div>
+					{/if}
 				{:else if target.status.error.code === 'chrome-translator-unsupported'}
 					<TranslatorChoice
 						translators={reader.translators}
