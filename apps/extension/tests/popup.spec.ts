@@ -206,6 +206,33 @@ test('a click inside the buttons over an image stays off the page', async ({ con
 	await expect(image).not.toHaveAttribute('data-clicked');
 });
 
+test('the buttons over an image stay below the bars pinned over the page', async ({ context }) => {
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 7', exact: true });
+	const filters = page.locator('.filter-bar');
+	await image.evaluate((element) =>
+		window.scrollBy({ top: element.getBoundingClientRect().top + 60, behavior: 'instant' })
+	);
+	const bar = await filters.boundingBox();
+	const box = await image.boundingBox();
+	if (!bar || !box) throw new Error('The filters or the image have no box');
+	const barBottom = bar.y + bar.height;
+	expect(box.y).toBeLessThan(barBottom);
+
+	const translate = page
+		.locator('yomi-reader')
+		.getByRole('button', { name: 'Translate', exact: true });
+	await page.mouse.move(box.x + box.width / 2, barBottom + 100);
+	await expect(translate).toBeVisible();
+	const button = await translate.boundingBox();
+	expect(button?.y).toBeGreaterThanOrEqual(barBottom);
+
+	await page.mouse.move(box.x + box.width / 2, barBottom - 10);
+	await expect(translate).toHaveCount(0);
+});
+
 test('the popup translates the open page without turning on its site', async ({
 	context,
 	extensionOrigin

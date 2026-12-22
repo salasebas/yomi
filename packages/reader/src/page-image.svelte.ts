@@ -13,7 +13,7 @@ export interface Rect {
 	readonly height: number;
 }
 
-/** Where the image's pixels are drawn, and the part of them the page does not clip away. */
+/** Where the image's pixels are drawn, and the part of them the page neither clips nor covers with a bar. */
 export interface Placement {
 	readonly content: Rect;
 	readonly visible: Rect;
@@ -72,7 +72,10 @@ function sourceOf(image: HTMLImageElement): string {
 export function placementOf(image: HTMLImageElement): Placement {
 	const box = documentRect(image.getBoundingClientRect());
 	const content = contentRect(image, box);
-	return { content, visible: clipByAncestors(image, intersect(content, box)) };
+	return {
+		content,
+		visible: clipByPinnedBars(image, clipByAncestors(image, intersect(content, box)))
+	};
 }
 
 function documentRect(rect: Rect): Rect {
@@ -149,6 +152,62 @@ function clipByAncestors(image: HTMLImageElement, rect: Rect): Rect {
 		});
 	}
 	return clipped;
+}
+
+/** Shrinks `rect` to what lies between the headers and footers that stay in place while the image scrolls under them. */
+function clipByPinnedBars(image: HTMLImageElement, rect: Rect): Rect {
+	const left = Math.max(rect.left - window.scrollX, 0);
+	const right = Math.min(rect.left - window.scrollX + rect.width, window.innerWidth);
+	let top = rect.top - window.scrollY;
+	let bottom = top + rect.height;
+	if (left >= right || bottom <= 0 || top >= window.innerHeight) return rect;
+
+	const barAt = (y: number) =>
+		pinnedCoversAt(image, (left + right) / 2, y).find(
+			(cover) => cover.left <= left + 1 && cover.right >= right - 1
+		);
+	// Clipping one bar away can reveal another, such as filters pinned under a header.
+	while (top < bottom) {
+		const bar = barAt(Math.max(top, 0) + 1);
+		if (!bar || bar.bottom <= top) break;
+		top = bar.bottom;
+	}
+	while (top < bottom) {
+		const bar = barAt(Math.min(bottom, window.innerHeight) - 1);
+		if (!bar || bar.top >= bottom) break;
+		bottom = bar.top;
+	}
+	return { ...rect, top: top + window.scrollY, height: Math.max(0, bottom - top) };
+}
+
+/** The painted surfaces over `image` at a viewport point that are fixed or sticky, topmost first. */
+export function pinnedCoversAt(image: HTMLImageElement, x: number, y: number): DOMRect[] {
+	const stack = document.elementsFromPoint(x, y);
+	return stack
+		.slice(0, Math.max(0, stack.indexOf(image)))
+		.filter((element) => isPainted(element) && isPinnedOver(element, image))
+		.map((element) => element.getBoundingClientRect());
+}
+
+function isPainted(element: Element): boolean {
+	const { backgroundColor, backgroundImage, backdropFilter } = getComputedStyle(element);
+	const transparent = /^rgba\(.*, 0\)$|\/ 0\)$/.test(backgroundColor);
+	return (
+		(!transparent || backgroundImage !== 'none' || backdropFilter !== 'none') &&
+		element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+	);
+}
+
+/** A viewer that is itself fixed holds the image, so only what is pinned apart from it counts. */
+function isPinnedOver(element: Element, image: HTMLImageElement): boolean {
+	for (
+		let current: Element | null = element;
+		current && !current.contains(image);
+		current = current.parentElement
+	) {
+		if (/^(fixed|sticky)$/.test(getComputedStyle(current).position)) return true;
+	}
+	return false;
 }
 
 function paddingBox(element: HTMLElement): Rect {

@@ -22,6 +22,7 @@ import {
 import {
 	isMangaPage,
 	PageImage,
+	pinnedCoversAt,
 	placementOf,
 	type DecodedPatch,
 	type Rect,
@@ -352,7 +353,8 @@ export class Reader {
 				const known = this.known.get(candidate);
 				return (known?.status.kind === 'done' && !known.isStale) || isMangaPage(candidate);
 			});
-		const image = element ? this.imageFor(element) : undefined;
+		const covered = element && pinnedCoversAt(element, pointer.x, pointer.y).length > 0;
+		const image = element && !covered ? this.imageFor(element) : undefined;
 		if (image !== this.hovered) {
 			image?.measure();
 			this.hovered = image;
