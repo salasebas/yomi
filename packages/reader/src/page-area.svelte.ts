@@ -8,7 +8,7 @@ function placementOf(rect: ViewportRect): Placement {
 		width: rect.width,
 		height: rect.height
 	};
-	return { content, visible: content };
+	return { content, frame: content, visible: content };
 }
 
 /** An area of the tab the user selected, translated from a capture of the screen. */

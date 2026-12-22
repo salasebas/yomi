@@ -83,13 +83,13 @@ test('capture the Chrome Web Store screenshots and promo tile', async ({
 	await setTarget('en');
 
 	const options = await context.newPage();
-	await options.goto(`${extensionOrigin}/options.html`);
-	await expect(options.getByText(/^\d+ pages?, with the story so far/)).toBeVisible();
-	const clearSaved = options.getByRole('button', { name: 'Clear', exact: true });
+	await options.goto(`${extensionOrigin}/options.html#storage`);
+	await expect(options.getByText(/\d pages?$/)).toBeVisible();
+	const clearSaved = options.getByRole('button', { name: 'Clear saved translations' });
 	if (await clearSaved.isEnabled()) {
 		await clearSaved.click();
 		await options.getByRole('alertdialog').getByRole('button', { name: 'Clear' }).click();
-		await expect(options.getByText('0 pages, with the story so far')).toBeVisible();
+		await expect(options.getByText(/(^| )0 pages$/)).toBeVisible();
 	}
 	const localModel = options.locator('[data-model]').filter({ hasText: 'Qwen3 4B' }).first();
 	await expect(localModel).not.toHaveAttribute('data-status', 'checking');
@@ -119,10 +119,9 @@ test('capture the Chrome Web Store screenshots and promo tile', async ({
 		});
 
 	const settings = await test.step('the settings', async () => {
-		await options.reload();
-		await expect(localModel).toHaveAttribute('data-status', 'downloaded');
-		await options.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-		await expect(options.getByRole('heading', { name: 'Yomi', exact: true })).toBeInViewport();
+		await options.goto(`${extensionOrigin}/options.html`);
+		await expect(options.getByRole('radio', { name: 'Local model' })).toBeChecked();
+		await expect(options.getByText('Ready', { exact: true })).toBeVisible();
 		return options.screenshot();
 	});
 

@@ -1,8 +1,11 @@
-import { chromium, expect, test as base } from '@playwright/test';
+import { chromium, expect, test as base, type Worker } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const extension = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
 const playground = 'http://localhost:4321/playground';
+
+/** A page the reader translates, has translated or failed to translate; a hovered page is `idle`. */
+const started = 'yomi-reader [data-yomi-frame]:not([data-yomi-frame="idle"])';
 
 const test = base.extend<{ extensionOrigin: string; translatorApi: boolean }>({
 	translatorApi: [true, { option: true }],
@@ -76,9 +79,7 @@ test('the popup and Settings use the same control surface in both modes', async 
 		popup.goto(`${extensionOrigin}/popup.html`),
 		options.goto(`${extensionOrigin}/options.html`)
 	]);
-	const card = options
-		.locator('[data-slot="card"]')
-		.filter({ has: options.getByText('Translation', { exact: true }) });
+	const card = options.getByRole('radiogroup', { name: 'Translator' });
 	const darkMode = popup.getByRole('button', { name: 'Dark mode' });
 	const optionsMode = options.getByRole('button', { name: 'Dark mode' });
 	await expect(optionsMode).toHaveAttribute('aria-pressed', 'true');
@@ -141,7 +142,7 @@ test('Settings turns off the buttons over images', async ({ context, extensionOr
 	await expect(translate).toBeVisible();
 
 	const options = await context.newPage();
-	await options.goto(`${extensionOrigin}/options.html`);
+	await options.goto(`${extensionOrigin}/options.html#page`);
 	const hoverButtons = options.getByRole('switch', { name: 'Show buttons on hover' });
 	await expect(hoverButtons).toBeChecked();
 	await hoverButtons.click();
@@ -203,6 +204,283 @@ test('a click inside the buttons over an image stays off the page', async ({ con
 	await expect(image).not.toHaveAttribute('data-clicked');
 });
 
+test('the buttons keep the corner of their image and go under the bars pinned over the page', async ({
+	context
+}) => {
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 7', exact: true });
+	const scrollTopTo = (y: number) =>
+		image.evaluate(
+			(element, y) =>
+				window.scrollBy({ top: element.getBoundingClientRect().top - y, behavior: 'instant' }),
+			y
+		);
+	await scrollTopTo(0);
+	const bar = await page.locator('.filter-bar').boundingBox();
+	if (!bar) throw new Error('The filters have no box');
+	const barBottom = bar.y + bar.height;
+	await scrollTopTo(barBottom - 24);
+	const box = await image.boundingBox();
+	if (!box) throw new Error('The image has no box');
+
+	const translate = page
+		.locator('yomi-reader')
+		.getByRole('button', { name: 'Translate', exact: true });
+	await page.mouse.move(box.x + box.width / 2, barBottom + 100);
+	await expect(translate).toBeVisible();
+	const button = await translate.boundingBox();
+	if (!button) throw new Error('The button has no box');
+	expect(button.y).toBeCloseTo(box.y + 8, 0);
+	expect(button.x + button.width).toBeCloseTo(box.x + box.width - 8, 0);
+	const topmostAt = (y: number) =>
+		page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [
+			button.x + button.width / 2,
+			y
+		] as const);
+	expect(await topmostAt(barBottom - 4)).not.toBe('YOMI-READER');
+	expect(await topmostAt(barBottom + 4)).toBe('YOMI-READER');
+
+	await page.mouse.move(box.x + box.width / 2, barBottom - 10);
+	await expect(translate).toHaveCount(0);
+
+	const footerTop = await image.evaluate((element) => {
+		window.scrollBy({
+			top: element.getBoundingClientRect().top - window.innerHeight + 72,
+			behavior: 'instant'
+		});
+		const footer = document.createElement('footer');
+		footer.style.cssText = 'position:fixed;inset:auto 0 0;height:60px;background:black;z-index:5';
+		document.body.append(footer);
+		return footer.getBoundingClientRect().top;
+	});
+	const strip = await image.boundingBox();
+	if (!strip) throw new Error('The image has no box');
+	expect(strip.y).toBeLessThan(footerTop);
+	await page.mouse.move(strip.x + strip.width / 2, strip.y + 5);
+	await expect(translate).toBeAttached();
+	const topmost = await translate.evaluate((button, y) => {
+		const { left, width } = button.getBoundingClientRect();
+		return document.elementFromPoint(left + width / 2, y)?.tagName;
+	}, footerTop + 2);
+	expect(topmost).toBe('FOOTER');
+});
+
+test('the popup turns on its site and downloads a missing language in place of translating', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'Translator', {
+			value: {
+				availability: async ({ targetLanguage }: { targetLanguage: string }) =>
+					targetLanguage === 'es' ? 'downloadable' : 'available',
+				create: ({ signal }: { signal: AbortSignal }) =>
+					new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+			}
+		});
+	});
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const popup = await context.newPage();
+	await popup.goto(`${extensionOrigin}/popup.html`);
+	await page.bringToFront();
+	await popup.reload();
+
+	const language = popup.getByRole('button', { name: /^Translate into:/ });
+	const translate = popup.getByRole('button', { name: 'Translate this page' });
+	const download = popup.getByRole('button', { name: 'Download Spanish pack' });
+	const sites = () =>
+		popup.evaluate(async () => {
+			const { settings } = await chrome.storage.local.get('settings');
+			return settings.autoTranslateSites;
+		});
+	const scroll = popup.getByRole('switch', { name: 'Translate as you scroll' });
+	await language.click();
+	await popup.getByRole('radio', { name: 'Spanish' }).click();
+	await download.click();
+	await expect(language).toBeDisabled();
+	await scroll.click();
+	await expect.poll(sites).toEqual(['localhost']);
+	await scroll.click();
+	await expect.poll(sites).toEqual([]);
+	await popup.getByRole('button', { name: 'Stop Spanish pack download' }).click();
+	await expect(download).toBeVisible();
+	await popup.getByRole('radio', { name: 'English' }).click();
+	await expect(translate).toBeVisible();
+
+	await expect(popup.getByText('Only on localhost')).toBeVisible();
+	await scroll.click();
+	await expect(translate).toHaveCount(0);
+	await expect(page.locator(started).first()).toBeAttached();
+	await expect.poll(sites).toEqual(['localhost']);
+	await scroll.click();
+	await expect.poll(sites).toEqual([]);
+});
+
+test('the popup waits to know what the translator needs before it translates', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'Translator', {
+			value: {
+				availability: () =>
+					new Promise((resolve) =>
+						window.addEventListener('test:answer', () => resolve('downloadable'))
+					)
+			}
+		});
+	});
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const popup = await context.newPage();
+	await popup.goto(`${extensionOrigin}/popup.html`);
+	await page.bringToFront();
+	await popup.reload();
+
+	await expect(popup.getByText('Only on localhost')).toBeVisible();
+	await expect(popup.getByRole('button', { name: 'Translate this page' })).toBeDisabled();
+	await expect(popup.getByRole('button', { name: 'Select area' })).toBeDisabled();
+	await popup.evaluate(() => window.dispatchEvent(new Event('test:answer')));
+	await expect(popup.getByRole('button', { name: 'Download English pack' })).toBeVisible();
+});
+
+test('the popup translates the open page without turning on its site', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'Translator', {
+			value: { availability: async () => 'available' }
+		});
+	});
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const popup = await context.newPage();
+	await popup.goto(`${extensionOrigin}/popup.html`);
+	await page.bringToFront();
+	await popup.reload();
+
+	const closed = popup.waitForEvent('close');
+	await popup.getByRole('button', { name: 'Translate this page' }).click();
+	await closed;
+	await expect(page.locator(started).first()).toBeAttached();
+
+	const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+	const stored = await worker.evaluate(() => chrome.storage.local.get('settings'));
+	expect(stored.settings?.autoTranslateSites ?? []).not.toContain('localhost');
+});
+
+test('translating a page ends when the reader opens another chapter in place', async ({
+	context
+}) => {
+	const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const showImage = async (width: number) => {
+		await page.evaluate(async (width) => {
+			const image = new Image(width, 850);
+			image.src = `/samples/ja/openmantra-tojime_no_siora-004.jpg?${width}`;
+			await image.decode();
+			document.body.replaceChildren(image);
+			window.scrollTo({ top: 0, behavior: 'instant' });
+		}, width);
+		await page.mouse.move(200, 200);
+		await page.mouse.move(210, 210);
+	};
+	const frame = (width: number) =>
+		page.locator(`yomi-reader [data-yomi-frame][style*="width: ${width}px"]`);
+	const expectUntouched = async (width: number) => {
+		await expect(frame(width)).toHaveAttribute('data-yomi-frame', 'idle');
+		await page.waitForTimeout(500);
+		await expect(frame(width)).toHaveAttribute('data-yomi-frame', 'idle');
+	};
+	const expectStarted = (width: number) =>
+		expect(frame(width)).toHaveAttribute('data-yomi-frame', /working|done|failed/);
+
+	await showImage(600);
+	await expectUntouched(600);
+	await press(worker, 'translate-page');
+	await expectStarted(600);
+	await page.evaluate(() => history.replaceState({}, '', '?page=2'));
+	await page.evaluate(() => (location.hash = 'page-2'));
+	await showImage(610);
+	await expectStarted(610);
+
+	await page.evaluate(() => history.pushState({}, '', '?chapter=2'));
+	await showImage(620);
+	await expectUntouched(620);
+	await press(worker, 'translate-page');
+	await expectStarted(620);
+
+	await page.evaluate(() =>
+		window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+	);
+	await showImage(630);
+	await expectUntouched(630);
+});
+
+test('Chrome assigns every shortcut Yomi suggests', async ({ context }) => {
+	const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+	const unassigned = await worker.evaluate(async () => {
+		const suggested = chrome.runtime.getManifest().commands ?? {};
+		const commands = await chrome.commands.getAll();
+		return commands
+			.filter(({ name, shortcut }) => name && suggested[name]?.suggested_key && !shortcut)
+			.map(({ name }) => name);
+	});
+	expect(unassigned).toEqual([]);
+});
+
+/** Fires `commands.onCommand` in the service worker as if the user pressed the shortcut. */
+async function press(worker: Worker, command: string): Promise<void> {
+	await worker.evaluate(async (command) => {
+		const [tab] = await chrome.tabs.query({ url: 'http://localhost/*' });
+		if (!tab) throw new Error('The playground tab is missing');
+		const dispatch: unknown = Reflect.get(chrome.commands.onCommand, 'dispatch');
+		if (typeof dispatch !== 'function') throw new Error('Chrome no longer exposes dispatch');
+		Reflect.apply(dispatch, chrome.commands.onCommand, [command, tab]);
+	}, command);
+}
+
+test('the shortcuts translate the image under a still pointer, then the page', async ({
+	context
+}) => {
+	const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const frames = page.locator(started);
+
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await image.hover();
+	await press(worker, 'translate-image');
+	await expect(frames).toHaveCount(1);
+
+	const nextPage = await page
+		.getByRole('img', { name: 'Tojime no Siora, p. 7', exact: true })
+		.getAttribute('src');
+	if (!nextPage) throw new Error('The next page has no source');
+	await image.evaluate(async (element, source) => {
+		if (!(element instanceof HTMLImageElement)) throw new Error('Not an image');
+		element.removeAttribute('srcset');
+		element.src = source;
+		await element.decode();
+	}, nextPage);
+	await expect(frames).toHaveCount(0);
+	await press(worker, 'translate-image');
+	await expect(frames).toHaveCount(1);
+
+	await press(worker, 'translate-page');
+	await expect.poll(() => frames.count()).toBeGreaterThan(1);
+});
+
 test.describe("in a browser without Chrome's translator", () => {
 	test.use({ translatorApi: false });
 	test('repeating an area outside the viewport keeps its frame', async ({
@@ -221,7 +499,10 @@ test.describe("in a browser without Chrome's translator", () => {
 			worker.evaluate(async () => {
 				const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
 				if (tab?.id === undefined) throw new Error('No active tab');
-				await chrome.tabs.sendMessage(tab.id, { type: 'area', command: 'repeat-area' });
+				await chrome.tabs.sendMessage(tab.id, {
+					type: 'run-command',
+					command: 'repeat-area'
+				});
 			});
 		const reader = page.locator('yomi-reader');
 		await repeat();
@@ -265,8 +546,8 @@ test.describe("in a browser without Chrome's translator", () => {
 			.pages()
 			.find((open) => open.url() === `${extensionOrigin}/options.html`);
 		if (!options) throw new Error('Settings did not open');
-		await options.getByLabel('API key').fill('test-key');
-		await options.getByLabel('Model').fill('test-model');
+		await options.getByLabel('API key', { exact: true }).fill('test-key');
+		await options.getByLabel('Model', { exact: true }).fill('test-model');
 		await first.hover();
 		await expect(reader.getByRole('button', { name: 'Translate', exact: true })).toBeVisible();
 		await expect(reader.getByText('Choose a translator')).toHaveCount(0);
@@ -294,10 +575,14 @@ test('editing a model in another settings page preserves a cleared key', async (
 	);
 	const popup = await context.newPage();
 	await popup.goto(`${extensionOrigin}/popup.html`);
-	await expect(popup.getByLabel('API key', { exact: true })).toHaveValue('test-key');
+	const other = await context.newPage();
+	await other.goto(`${extensionOrigin}/options.html`);
+	await expect(other.getByLabel('API key', { exact: true })).toHaveValue('test-key');
+	await expect(popup.getByRole('button', { name: 'Translate this page' })).toBeVisible();
 	await options.getByLabel('API key', { exact: true }).fill('');
-	await expect(popup.getByLabel('API key', { exact: true })).toHaveValue('');
-	await popup.getByLabel('Model', { exact: true }).fill('updated');
+	await expect(other.getByLabel('API key', { exact: true })).toHaveValue('');
+	await expect(popup.getByRole('button', { name: 'Add your API key' })).toBeVisible();
+	await other.getByLabel('Model', { exact: true }).fill('updated');
 	await expect(options.getByLabel('Model', { exact: true })).toHaveValue('updated');
 	await expect
 		.poll(() => options.evaluate(() => chrome.storage.local.get('apiConnection')))
@@ -325,23 +610,27 @@ test('Gemini Nano is opt-in and downloads only on a click', async ({
 	});
 	const popup = await context.newPage();
 	await popup.goto(extensionOrigin + '/popup.html');
-	const translator = popup.getByRole('combobox', { name: 'Translator' });
-	await expect(translator).toHaveValue('chrome');
-	await translator.selectOption('nano');
-	const help = popup.getByRole('button', { name: 'How to set up Gemini Nano' });
-	await help.press('Enter');
-	const setup = popup.getByRole('dialog', { name: 'Gemini Nano setup' });
-	await expect(setup.getByRole('link', { name: 'Chrome requirements' })).toBeVisible();
-	await popup.keyboard.press('Escape');
-	await expect(setup).toBeHidden();
-	await expect(help).toBeFocused();
-	const model = popup.locator('[data-slot="item"]').filter({ hasText: 'Gemini Nano' });
-	await model.getByRole('button', { name: 'Download Gemini Nano', exact: true }).click();
-	await expect(model.getByText('Ready')).toBeVisible();
+	await popup.getByRole('button', { name: 'Translator: Chrome' }).click();
+	await popup.getByRole('radio', { name: 'Gemini Nano' }).click();
+	const download = popup.getByRole('button', { name: 'Download Gemini Nano' });
+	await expect(download).toBeVisible();
+
 	const settings = await context.newPage();
 	await settings.goto(extensionOrigin + '/options.html');
-	await expect(settings.getByRole('combobox', { name: 'Translator' })).toHaveValue('nano');
-	await expect(settings.getByText('Chrome runs this model on your device.')).toBeVisible();
+	await expect(settings.getByRole('radio', { name: 'Gemini Nano' })).toBeChecked();
+	const help = settings.getByRole('button', { name: 'How to set up Gemini Nano' });
+	await help.press('Enter');
+	const setup = settings.getByRole('dialog', { name: 'Gemini Nano setup' });
+	await expect(setup.getByRole('link', { name: 'Chrome requirements' })).toBeVisible();
+	await settings.keyboard.press('Escape');
+	await expect(setup).toBeHidden();
+	await expect(help).toBeFocused();
+
+	await download.click();
+	await expect(download).toHaveCount(0);
+	await expect(popup.getByRole('button', { name: 'Translate this page' })).toBeVisible();
+	await settings.reload();
+	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
 });
 
 test('a reload lets the reader reconnect to Chrome progress and cancel each request independently', async ({
@@ -381,24 +670,165 @@ test('a reload lets the reader reconnect to Chrome progress and cancel each requ
 	});
 	const settings = await context.newPage();
 	await settings.goto(extensionOrigin + '/options.html');
-	const translator = settings.getByRole('combobox', { name: 'Translator' });
-	await translator.selectOption('nano');
+	const language = settings.getByLabel('Translate into');
 	await settings.getByRole('button', { name: 'Download Gemini Nano' }).click();
 	await expect(settings.getByText('25%', { exact: true })).toBeVisible();
 	await settings.reload();
-	const show = settings.getByRole('button', { name: 'Show progress for Gemini Nano' });
+	const show = settings.getByRole('button', { name: 'Show Gemini Nano progress' });
 	await show.click();
 	await expect(settings.getByText('60%', { exact: true })).toBeVisible();
-	await settings.getByRole('button', { name: 'Download Japanese to English' }).click();
-	await settings.getByRole('button', { name: 'Cancel Gemini Nano request' }).click();
+	await settings.getByRole('button', { name: 'Download English pack' }).click();
+	await settings.getByRole('button', { name: 'Stop Gemini Nano download' }).click();
 	await expect(show).toBeVisible();
 	await expect(settings.getByText('25%', { exact: true })).toBeVisible();
-	await expect(translator).toBeDisabled();
-	await settings.getByRole('button', { name: 'Cancel Japanese to English request' }).click();
-	await expect(
-		settings.getByRole('button', { name: 'Download Japanese to English' })
-	).toBeVisible();
-	await expect(translator).toBeEnabled();
+	await expect(language).toBeDisabled();
+	await settings.getByRole('button', { name: 'Stop English pack download' }).click();
+	await expect(settings.getByRole('button', { name: 'Download English pack' })).toBeVisible();
+	await expect(language).toBeEnabled();
 	await settings.evaluate(() => localStorage.setItem('LanguageModel', 'available'));
 	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
+});
+
+test('Settings links to each section and says when the translator is not ready', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'Translator', {
+			value: { availability: async () => 'available' }
+		});
+	});
+	const settings = await context.newPage();
+	await settings.goto(`${extensionOrigin}/options.html`);
+	const nav = settings.getByRole('navigation', { name: 'Settings' });
+	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
+	await expect(nav.getByText('Set up')).toHaveCount(0);
+	await settings.getByRole('radio', { name: 'Your API key' }).click();
+	await expect(nav.getByText('Set up')).toBeVisible();
+
+	await nav.getByRole('link', { name: 'Storage' }).click();
+	await expect(settings.getByRole('heading', { name: 'Storage', level: 1 })).toBeVisible();
+	await expect(settings.getByText('0 pages')).toBeVisible();
+	await settings.reload();
+	await expect(settings.getByRole('heading', { name: 'Storage', level: 1 })).toBeVisible();
+	await settings.goBack();
+	await expect(settings.getByRole('heading', { name: 'Translation', level: 1 })).toBeVisible();
+
+	await settings.setViewportSize({ width: 500, height: 800 });
+	await expect(nav).toHaveCount(0);
+	await settings.getByRole('button', { name: 'Toggle Sidebar' }).click();
+	await nav.getByRole('link', { name: 'Shortcuts' }).click();
+	await expect(settings.getByRole('heading', { name: 'Shortcuts', level: 1 })).toBeVisible();
+	await expect(nav).toHaveCount(0);
+});
+
+test('clearing saved translations empties History and closes the question', async ({
+	context,
+	extensionOrigin
+}) => {
+	const settings = await context.newPage();
+	await settings.goto(`${extensionOrigin}/options.html#history`);
+	await expect(settings.getByRole('heading', { name: 'History', level: 1 })).toBeVisible();
+	await settings.evaluate(async () => {
+		const database = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('yomi');
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		const transaction = database.transaction('pages', 'readwrite');
+		transaction.objectStore('pages').put({
+			imageKey: 'image',
+			target: 'en',
+			bubblesOnly: false,
+			pageUrl: 'https://manga.example/chapter-1',
+			pageTitle: 'Chapter 1',
+			savedAt: Date.now()
+		});
+		await new Promise<void>((resolve, reject) => {
+			transaction.oncomplete = () => resolve();
+			transaction.onerror = () => reject(transaction.error);
+		});
+		database.close();
+	});
+	await settings.reload();
+	await expect(settings.getByText('Chapter 1')).toBeVisible();
+
+	const nav = settings.getByRole('navigation', { name: 'Settings' });
+	await nav.getByRole('link', { name: 'Storage' }).click();
+	await settings.getByRole('button', { name: 'Clear saved translations' }).click();
+	const question = settings.getByRole('alertdialog');
+	await question.getByRole('button', { name: 'Clear' }).click();
+	await expect(question).toHaveCount(0);
+	await expect(settings.getByText('0 pages')).toBeVisible();
+	await nav.getByRole('link', { name: 'History' }).click();
+	await expect(settings.getByText('Chapter 1')).toHaveCount(0);
+});
+
+test('Settings follows a translator that changes outside its section', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'Translator', {
+			value: { availability: async () => localStorage.getItem('language-pack') ?? 'downloadable' }
+		});
+		const deleted = new Set<string>();
+		Object.defineProperty(caches, 'open', {
+			value: async () => ({
+				match: async (url: string) => (deleted.has(url) ? undefined : new Response()),
+				delete: async (url: string) => deleted.add(url)
+			})
+		});
+	});
+	const settings = await context.newPage();
+	await settings.goto(`${extensionOrigin}/options.html`);
+	const nav = settings.getByRole('navigation', { name: 'Settings' });
+	const ready = settings.getByText('Ready', { exact: true });
+	const downloadPack = settings.getByRole('button', { name: 'Download English pack' });
+	await expect(downloadPack).toBeVisible();
+	await expect(ready).toHaveCount(1);
+	await settings.evaluate(() => {
+		localStorage.setItem('language-pack', 'available');
+		window.dispatchEvent(new Event('focus'));
+	});
+	await expect(downloadPack).toHaveCount(0);
+	await expect(ready).toHaveCount(2);
+
+	await nav.getByRole('link', { name: 'Storage' }).click();
+	await settings.getByRole('button', { name: 'Delete Qwen3 4B' }).click();
+	await settings.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+	await nav.getByRole('link', { name: 'Translation' }).click();
+	await expect(settings.getByRole('button', { name: 'Download Qwen3 4B' })).toBeVisible();
+	await expect(ready).toHaveCount(1);
+});
+
+test('a language pack that fails to download keeps saying why', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'Translator', {
+			value: {
+				availability: async () => localStorage.getItem('language-pack') ?? 'downloadable',
+				create: async () => {
+					throw new Error('Not enough space');
+				}
+			}
+		});
+	});
+	const settings = await context.newPage();
+	await settings.goto(`${extensionOrigin}/options.html`);
+	const download = settings.getByRole('button', { name: 'Download English pack' });
+	const error = settings.getByText('Not enough space');
+	await download.click();
+	await expect(error).toBeVisible();
+	await expect(download).toBeVisible();
+	await settings.waitForTimeout(300);
+	await expect(error).toBeVisible();
+	await settings.evaluate(() => {
+		localStorage.setItem('language-pack', 'available');
+		window.dispatchEvent(new Event('focus'));
+	});
+	await expect(download).toHaveCount(0);
+	await expect(error).toHaveCount(0);
 });

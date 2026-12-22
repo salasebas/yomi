@@ -9,7 +9,7 @@
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import { Input } from '@yomi/svelte-ui/components/input';
 	import { onMount } from 'svelte';
-	import { watchApiConnection, updateApiConnection } from '../api-connection';
+	import { watchApiConnection, updateApiConnection } from '@/lib/api-connection';
 	import PlatformSelect from './PlatformSelect.svelte';
 
 	const MODEL_EXAMPLES: Record<ApiProvider, string> = {
@@ -67,65 +67,67 @@
 
 {#if connection}
 	{@const name = API_PROVIDER_NAMES[connection.provider]}
-	<Field.Field>
-		<Field.Label for="yomi-api-provider">Provider</Field.Label>
-		<PlatformSelect
-			id="yomi-api-provider"
-			options={providerOptions}
-			bind:value={() => connection?.provider ?? '', setProvider}
-		/>
-		<Field.Description>
-			Sends the text of each page's bubbles to {name}, never the images.
-		</Field.Description>
-	</Field.Field>
-
-	{#if 'apiKey' in connection}
-		{@const current = connection}
-		<Field.Field>
-			<Field.Label for="yomi-api-key">API key</Field.Label>
-			<Input
-				id="yomi-api-key"
-				type="password"
-				autocomplete="off"
-				spellcheck={false}
-				value={current.apiKey}
-				oninput={(event) => setField(current.provider, 'apiKey', event.currentTarget.value)}
-			/>
-			<Field.Description>Stays on this device and goes only to {name}.</Field.Description>
-		</Field.Field>
-	{:else}
-		{@const current = connection}
-		<Field.Field>
-			<Field.Label for="yomi-api-url">Server address</Field.Label>
-			<Input
-				id="yomi-api-url"
-				type="url"
-				autocomplete="off"
-				spellcheck={false}
-				value={current.baseUrl}
-				oninput={(event) => setField(current.provider, 'baseUrl', event.currentTarget.value)}
-			/>
-			{#if current.provider === 'ollama'}
-				<Field.Description>
-					Start Ollama with <code>OLLAMA_ORIGINS=chrome-extension://*</code> so it accepts Yomi's requests.
-				</Field.Description>
+	<div class="flex flex-col gap-3">
+		<div class="grid gap-3 sm:grid-cols-3">
+			<Field.Field>
+				<Field.Label for="yomi-api-provider">Provider</Field.Label>
+				<PlatformSelect
+					id="yomi-api-provider"
+					options={providerOptions}
+					bind:value={() => connection?.provider ?? '', setProvider}
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.Label for="yomi-api-model">Model</Field.Label>
+				<Input
+					id="yomi-api-model"
+					autocomplete="off"
+					spellcheck={false}
+					placeholder={`${MODEL_EXAMPLES[connection.provider]}…`}
+					value={connection.model}
+					oninput={(event) =>
+						connection && setField(connection.provider, 'model', event.currentTarget.value)}
+				/>
+			</Field.Field>
+			{#if 'apiKey' in connection}
+				{@const current = connection}
+				<Field.Field>
+					<Field.Label for="yomi-api-key">API key</Field.Label>
+					<Input
+						id="yomi-api-key"
+						type="password"
+						autocomplete="off"
+						spellcheck={false}
+						value={current.apiKey}
+						oninput={(event) => setField(current.provider, 'apiKey', event.currentTarget.value)}
+					/>
+				</Field.Field>
+			{:else}
+				{@const current = connection}
+				<Field.Field>
+					<Field.Label for="yomi-api-url">Server address</Field.Label>
+					<Input
+						id="yomi-api-url"
+						type="url"
+						autocomplete="off"
+						spellcheck={false}
+						value={current.baseUrl}
+						oninput={(event) => setField(current.provider, 'baseUrl', event.currentTarget.value)}
+					/>
+				</Field.Field>
 			{/if}
-		</Field.Field>
-	{/if}
-
-	<Field.Field>
-		<Field.Label for="yomi-api-model">Model</Field.Label>
-		<Input
-			id="yomi-api-model"
-			autocomplete="off"
-			spellcheck={false}
-			placeholder={`${MODEL_EXAMPLES[connection.provider]}…`}
-			value={connection.model}
-			oninput={(event) =>
-				connection && setField(connection.provider, 'model', event.currentTarget.value)}
-		/>
+		</div>
 		{#if saveError}
 			<Field.Error>Could not save. Try again.</Field.Error>
 		{/if}
-	</Field.Field>
+		<Field.Description>
+			{'apiKey' in connection ? `The key stays on this device and goes only to ${name}. ` : ''}Yomi
+			sends {name} the text of the bubbles, never the images.
+		</Field.Description>
+		{#if connection.provider === 'ollama'}
+			<Field.Description>
+				Start Ollama with <code>OLLAMA_ORIGINS=chrome-extension://*</code> so it accepts Yomi’s requests.
+			</Field.Description>
+		{/if}
+	</div>
 {/if}

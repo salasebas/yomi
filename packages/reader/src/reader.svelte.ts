@@ -1,6 +1,7 @@
 import type { PageRegion } from '@yomi/engine';
 import { boxBetween, cropCapture, MIN_AREA_SIDE, type ViewportRect } from './area';
 import { blobToDataUrl } from './base64';
+import { isTypingTarget, PEEK_KEY, type ReaderCommand } from './commands';
 import { decodePatches } from './drawing';
 import type { ReaderHost, ReaderSettings, TabCapture } from './host';
 import {
@@ -19,8 +20,10 @@ import {
 	type PageFile
 } from './page-files';
 import {
+	drawingOf,
 	isMangaPage,
 	PageImage,
+	pinnedCoversAt,
 	placementOf,
 	type DecodedPatch,
 	type Rect,
@@ -39,6 +42,10 @@ function documentOrder(a: Element, b: Element): number {
 async function transferableUrl(url: string): Promise<string> {
 	if (!url.startsWith('blob:')) return url;
 	return blobToDataUrl(await (await fetch(url)).blob());
+}
+
+function withoutHash(url: string): string {
+	return url.split('#', 1)[0] ?? url;
 }
 
 /** Resolves once the browser has painted the DOM as it is now. */
@@ -114,6 +121,10 @@ export class Reader {
 
 	/** Every translated image of the page is being saved into one ZIP. */
 	savingAll = $state(false);
+	/** The peek key is held, so the hovered image shows its original. */
+	peeking = $state(false);
+	/** Every image of this page translates as it scrolls into view, whatever the settings say. */
+	translatingPage = $state(false);
 	settings: ReaderSettings;
 
 	private readonly known = new WeakMap<HTMLImageElement, PageImage>();
@@ -136,10 +147,23 @@ export class Reader {
 	private readonly onImageLoad = (event: Event) => {
 		if (event.target instanceof HTMLImageElement) this.sendNext();
 	};
+	/** Many sites replace the history entry to number the pages of a chapter; that is still one page. */
+	private readonly onNavigate = ({ navigationType, from }: NavigationCurrentEntryChangeEvent) => {
+		if (navigationType === 'replace') return;
+		if (from.url && withoutHash(from.url) === withoutHash(location.href)) return;
+		this.leavePage();
+	};
+	/** Also ends when the page goes to the back-forward cache, which keeps this reader alive. */
+	private readonly leavePage = () => {
+		if (!this.translatingPage) return;
+		this.translatingPage = false;
+		if (!this.autoTranslate) this.stopAutoTranslate();
+	};
 	private requests: Request[] = [];
 	private jobInHost?: string;
 	private running = false;
 	private measuring = false;
+	private hovering = false;
 	private pointer?: { x: number; y: number };
 
 	constructor(
@@ -180,7 +204,7 @@ export class Reader {
 	}
 
 	private get autoTranslate(): boolean {
-		return this.settings.autoTranslate;
+		return this.settings.autoTranslate || this.translatingPage;
 	}
 
 	updateSettings(settings: ReaderSettings): void {
@@ -205,16 +229,39 @@ export class Reader {
 	start(): () => void {
 		this.running = true;
 		const onPointerMove = (event: PointerEvent) => {
-			const scheduled = this.pointer !== undefined;
 			this.pointer = { x: event.clientX, y: event.clientY };
-			if (!scheduled) requestAnimationFrame(() => this.updateHover());
+			this.scheduleHover();
 		};
-		const onScroll = () => this.scheduleMeasure();
-		const onLeave = () => (this.hovered = undefined);
+		const onScroll = () => {
+			this.scheduleMeasure();
+			this.scheduleHover();
+		};
+		const onLeave = () => {
+			this.pointer = undefined;
+			this.hovered = undefined;
+		};
+		const onKeyDown = (event: KeyboardEvent) => {
+			this.peeking =
+				event.key === PEEK_KEY &&
+				!event.altKey &&
+				!event.ctrlKey &&
+				!event.metaKey &&
+				!isTypingTarget(event.target);
+		};
+		const onKeyUp = (event: KeyboardEvent) => {
+			if (event.key === PEEK_KEY) this.peeking = false;
+		};
+		const onBlur = () => (this.peeking = false);
 		window.addEventListener('pointermove', onPointerMove, { passive: true });
+		window.addEventListener('keydown', onKeyDown, true);
+		window.addEventListener('keyup', onKeyUp, true);
+		window.addEventListener('blur', onBlur);
 		document.documentElement.addEventListener('pointerleave', onLeave);
 		window.addEventListener('scroll', onScroll, { capture: true, passive: true });
 		window.addEventListener('resize', onScroll, { passive: true });
+		const navigation = 'navigation' in window ? window.navigation : undefined;
+		navigation?.addEventListener('currententrychange', this.onNavigate);
+		window.addEventListener('pagehide', this.leavePage);
 		const interval = setInterval(() => this.measure(), 1000);
 		this.sources.observe(document.documentElement, {
 			subtree: true,
@@ -227,18 +274,99 @@ export class Reader {
 			this.cancelSelection();
 			this.sources.disconnect();
 			window.removeEventListener('pointermove', onPointerMove);
+			window.removeEventListener('keydown', onKeyDown, true);
+			window.removeEventListener('keyup', onKeyUp, true);
+			window.removeEventListener('blur', onBlur);
 			document.documentElement.removeEventListener('pointerleave', onLeave);
 			window.removeEventListener('scroll', onScroll, { capture: true });
 			window.removeEventListener('resize', onScroll);
+			navigation?.removeEventListener('currententrychange', this.onNavigate);
+			window.removeEventListener('pagehide', this.leavePage);
 			clearInterval(interval);
 			this.stopAutoTranslate();
 			this.resizes.disconnect();
 		};
 	}
 
+	run(command: ReaderCommand): void {
+		switch (command) {
+			case 'translate-image':
+				this.updateHover();
+				if (this.hoveredImage) this.showTranslation(this.hoveredImage);
+				return;
+			case 'select-area':
+				void this.selectArea();
+				return;
+			case 'repeat-area':
+				void this.repeatArea();
+				return;
+			case 'translate-page':
+				this.translatePage();
+				return;
+			case 'toggle-originals':
+				this.toggleOriginals();
+				return;
+			default: {
+				const _exhaustive: never = command;
+				return _exhaustive;
+			}
+		}
+	}
+
+	/** Shows the image's translation, translating it first when it has none. */
+	private showTranslation(image: PageImage): void {
+		switch (image.status.kind) {
+			case 'done':
+				image.showOriginal = false;
+				return;
+			case 'working':
+				return;
+			case 'idle':
+			case 'failed':
+				this.translate(image);
+				return;
+			default: {
+				const _exhaustive: never = image.status;
+				return _exhaustive;
+			}
+		}
+	}
+
+	/**
+	 * Translates every image of this page as it scrolls into view, until the page is left. Images
+	 * that failed get another try.
+	 */
+	translatePage(): void {
+		for (const image of this.images) {
+			image.showOriginal = false;
+			if (image.status.kind === 'failed') image.status = { kind: 'idle' };
+		}
+		if (this.autoTranslate) {
+			this.sendNext();
+			return;
+		}
+		this.translatingPage = true;
+		if (this.running) this.startAutoTranslate();
+	}
+
+	/** Shows every original while any translation shows, and every translation otherwise. */
+	private toggleOriginals(): void {
+		const translated = [...this.images, ...this.areas].filter(({ status }) => drawingOf(status));
+		const showOriginal = translated.some((image) => !image.showOriginal);
+		for (const image of translated) image.showOriginal = showOriginal;
+	}
+
+	private scheduleHover(): void {
+		if (this.hovering) return;
+		this.hovering = true;
+		requestAnimationFrame(() => {
+			this.hovering = false;
+			this.updateHover();
+		});
+	}
+
 	private updateHover(): void {
 		const pointer = this.pointer;
-		this.pointer = undefined;
 		if (!pointer) return;
 		const area = this.areas.findLast((candidate) =>
 			contains(candidate.placement.content, pointer.x + scrollX, pointer.y + scrollY)
@@ -254,7 +382,8 @@ export class Reader {
 				const known = this.known.get(candidate);
 				return (known?.status.kind === 'done' && !known.isStale) || isMangaPage(candidate);
 			});
-		const image = element ? this.imageFor(element) : undefined;
+		const covered = element && pinnedCoversAt(element, pointer.x, pointer.y).length > 0;
+		const image = element && !covered ? this.imageFor(element) : undefined;
 		if (image !== this.hovered) {
 			image?.measure();
 			this.hovered = image;

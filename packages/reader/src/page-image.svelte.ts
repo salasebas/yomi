@@ -13,9 +13,13 @@ export interface Rect {
 	readonly height: number;
 }
 
-/** Where the image's pixels are drawn, and the part of them the page does not clip away. */
+/** Where the image is, in three nested parts. */
 export interface Placement {
+	/** Where its pixels are drawn. */
 	readonly content: Rect;
+	/** The part of `content` that the image's box and its ancestors do not clip. */
+	readonly frame: Rect;
+	/** The part of `frame` that no bar pinned over the page covers. */
 	readonly visible: Rect;
 }
 
@@ -46,6 +50,12 @@ export type ImageStatus =
 	  } & Drawing)
 	| { readonly kind: 'failed'; readonly error: JobError };
 
+/** The translation to draw: whole once the job ends, the bubbles so far while it works. */
+export function drawingOf(status: ImageStatus): Drawing | undefined {
+	if (status.kind === 'done') return status;
+	return status.kind === 'working' ? status.drawing : undefined;
+}
+
 /** Saving the translated image as a file. */
 export type DownloadStatus =
 	| { readonly kind: 'idle' }
@@ -72,7 +82,8 @@ function sourceOf(image: HTMLImageElement): string {
 export function placementOf(image: HTMLImageElement): Placement {
 	const box = documentRect(image.getBoundingClientRect());
 	const content = contentRect(image, box);
-	return { content, visible: clipByAncestors(image, intersect(content, box)) };
+	const frame = clipByAncestors(image, intersect(content, box));
+	return { content, frame, visible: clipByPinnedBars(image, frame) };
 }
 
 function documentRect(rect: Rect): Rect {
@@ -151,6 +162,62 @@ function clipByAncestors(image: HTMLImageElement, rect: Rect): Rect {
 	return clipped;
 }
 
+/** Shrinks `rect` to what lies between the headers and footers that stay in place while the image scrolls under them. */
+function clipByPinnedBars(image: HTMLImageElement, rect: Rect): Rect {
+	const left = Math.max(rect.left - window.scrollX, 0);
+	const right = Math.min(rect.left - window.scrollX + rect.width, window.innerWidth);
+	let top = rect.top - window.scrollY;
+	let bottom = top + rect.height;
+	if (left >= right || bottom <= 0 || top >= window.innerHeight) return rect;
+
+	const barAt = (y: number) =>
+		pinnedCoversAt(image, (left + right) / 2, y).find(
+			(cover) => cover.left <= left + 1 && cover.right >= right - 1
+		);
+	// Clipping one bar away can reveal another, such as filters pinned under a header.
+	while (top < bottom) {
+		const bar = barAt(Math.max(top, 0) + 1);
+		if (!bar || bar.bottom <= top) break;
+		top = bar.bottom;
+	}
+	while (top < bottom) {
+		const bar = barAt(Math.min(bottom, window.innerHeight) - 1);
+		if (!bar || bar.top >= bottom) break;
+		bottom = bar.top;
+	}
+	return { ...rect, top: top + window.scrollY, height: Math.max(0, bottom - top) };
+}
+
+/** The painted surfaces over `image` at a viewport point that are fixed or sticky, topmost first. */
+export function pinnedCoversAt(image: HTMLImageElement, x: number, y: number): DOMRect[] {
+	const stack = document.elementsFromPoint(x, y);
+	return stack
+		.slice(0, Math.max(0, stack.indexOf(image)))
+		.filter((element) => isPainted(element) && isPinnedOver(element, image))
+		.map((element) => element.getBoundingClientRect());
+}
+
+function isPainted(element: Element): boolean {
+	const { backgroundColor, backgroundImage, backdropFilter } = getComputedStyle(element);
+	const transparent = /^rgba\(.*, 0\)$|\/ 0\)$/.test(backgroundColor);
+	return (
+		(!transparent || backgroundImage !== 'none' || backdropFilter !== 'none') &&
+		element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+	);
+}
+
+/** A viewer that is itself fixed holds the image, so only what is pinned apart from it counts. */
+function isPinnedOver(element: Element, image: HTMLImageElement): boolean {
+	for (
+		let current: Element | null = element;
+		current && !current.contains(image);
+		current = current.parentElement
+	) {
+		if (/^(fixed|sticky)$/.test(getComputedStyle(current).position)) return true;
+	}
+	return false;
+}
+
 function paddingBox(element: HTMLElement): Rect {
 	const rect = element.getBoundingClientRect();
 	const scaleX = element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1;
@@ -176,7 +243,9 @@ function sameRect(a: Rect, b: Rect): boolean {
 }
 
 function samePlacement(a: Placement, b: Placement): boolean {
-	return sameRect(a.content, b.content) && sameRect(a.visible, b.visible);
+	return (
+		sameRect(a.content, b.content) && sameRect(a.visible, b.visible) && sameRect(a.frame, b.frame)
+	);
 }
 
 /** One `<img>` of the page that Yomi has translated, is translating, or is hovered. */
@@ -184,6 +253,7 @@ export class PageImage {
 	readonly url: string;
 	placement = $state<Placement>({
 		content: { left: 0, top: 0, width: 0, height: 0 },
+		frame: { left: 0, top: 0, width: 0, height: 0 },
 		visible: { left: 0, top: 0, width: 0, height: 0 }
 	});
 	status = $state.raw<ImageStatus>({ kind: 'idle' });

@@ -8,10 +8,9 @@ import App from './App.svelte';
 import '@/lib/styles.css';
 
 const downloads = new OffscreenDownloads();
-const [settings, [tab], commands] = await Promise.all([
+const [settings, [tab]] = await Promise.all([
 	SettingsState.load(),
-	browser.tabs.query({ active: true, currentWindow: true }),
-	browser.commands.getAll()
+	browser.tabs.query({ active: true, currentWindow: true })
 ]);
 const site = siteOf(tab?.url);
 
@@ -20,7 +19,6 @@ mount(App, {
 	props: {
 		settings,
 		downloads,
-		tab: site && tab?.id !== undefined ? { id: tab.id, site } : undefined,
-		shortcut: commands.find((command) => command.name === 'select-area')?.shortcut || undefined
+		tab: site && tab?.id !== undefined ? { id: tab.id, site } : undefined
 	}
 });

@@ -14,7 +14,13 @@ import {
 
 const HISTORY_STEP = 10;
 
-/** The translations saved in this browser, shared by the history and the storage cards. */
+const counts = new Intl.NumberFormat();
+
+export function pagesLabel(pages: number): string {
+	return `${counts.format(pages)} ${pages === 1 ? 'page' : 'pages'}`;
+}
+
+/** The translations saved in this browser, shared by the history, the storage and the sidebar. */
 export class SavedTranslations {
 	/** Undefined until the first count. */
 	pages = $state<number>();
