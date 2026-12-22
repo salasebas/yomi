@@ -33,18 +33,22 @@ export class ChromePack {
 			if (active) return () => active.abort();
 
 			let disposed = false;
+			let checkFailed = false;
 			let timer: ReturnType<typeof setTimeout> | undefined;
 			const refresh = async (): Promise<void> => {
 				clearTimeout(timer);
 				try {
 					const value = await check(language);
 					if (disposed) return;
-					if (this.availability === undefined) this.error = undefined;
+					if (checkFailed || value === 'available') this.error = undefined;
+					checkFailed = false;
 					this.availability = value;
 					clearTimeout(timer);
 					if (value === 'downloading') timer = setTimeout(refresh, POLL_MS);
 				} catch (cause) {
-					if (!disposed) this.error = cause instanceof Error ? cause.message : String(cause);
+					if (disposed) return;
+					checkFailed = true;
+					this.error = cause instanceof Error ? cause.message : String(cause);
 				}
 			};
 			void refresh();

@@ -368,34 +368,47 @@ test('translating a page ends when the reader opens another chapter in place', a
 	const page = await context.newPage();
 	await page.goto(playground);
 	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
-	const showImage = (name: string) =>
-		page.evaluate(async (name) => {
-			const image = new Image(600, 850);
-			image.src = `/samples/ja/openmantra-tojime_no_siora-004.jpg?${name}`;
-			image.alt = name;
+	const showImage = async (width: number) => {
+		await page.evaluate(async (width) => {
+			const image = new Image(width, 850);
+			image.src = `/samples/ja/openmantra-tojime_no_siora-004.jpg?${width}`;
 			await image.decode();
-			document.body.prepend(image);
+			document.body.replaceChildren(image);
 			window.scrollTo({ top: 0, behavior: 'instant' });
-		}, name);
-	const frames = page.locator(started);
+		}, width);
+		await page.mouse.move(200, 200);
+		await page.mouse.move(210, 210);
+	};
+	const frame = (width: number) =>
+		page.locator(`yomi-reader [data-yomi-frame][style*="width: ${width}px"]`);
+	const expectUntouched = async (width: number) => {
+		await expect(frame(width)).toHaveAttribute('data-yomi-frame', 'idle');
+		await page.waitForTimeout(500);
+		await expect(frame(width)).toHaveAttribute('data-yomi-frame', 'idle');
+	};
+	const expectStarted = (width: number) =>
+		expect(frame(width)).toHaveAttribute('data-yomi-frame', /working|done|failed/);
 
-	await page.evaluate(() => document.body.replaceChildren());
-	await showImage('first');
+	await showImage(600);
+	await expectUntouched(600);
 	await press(worker, 'translate-page');
-	await expect(frames).toHaveCount(1);
+	await expectStarted(600);
 	await page.evaluate(() => history.replaceState({}, '', '?page=2'));
 	await page.evaluate(() => (location.hash = 'page-2'));
-	await showImage('second');
-	await expect(frames).toHaveCount(2);
+	await showImage(610);
+	await expectStarted(610);
 
 	await page.evaluate(() => history.pushState({}, '', '?chapter=2'));
-	await showImage('third');
-	await page.getByRole('img', { name: 'third' }).hover();
-	await expect(page.locator('yomi-reader [data-yomi-frame="idle"]')).toBeAttached();
-	await page.waitForTimeout(500);
-	await expect(frames).toHaveCount(2);
+	await showImage(620);
+	await expectUntouched(620);
 	await press(worker, 'translate-page');
-	await expect(frames).toHaveCount(3);
+	await expectStarted(620);
+
+	await page.evaluate(() =>
+		window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+	);
+	await showImage(630);
+	await expectUntouched(630);
 });
 
 test('Chrome assigns every shortcut Yomi suggests', async ({ context }) => {
@@ -772,4 +785,35 @@ test('Settings follows a translator that changes outside its section', async ({
 	await nav.getByRole('link', { name: 'Translation' }).click();
 	await expect(settings.getByRole('button', { name: 'Download Qwen3 4B' })).toBeVisible();
 	await expect(ready).toHaveCount(1);
+});
+
+test('a language pack that fails to download keeps saying why', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'Translator', {
+			value: {
+				availability: async () => localStorage.getItem('language-pack') ?? 'downloadable',
+				create: async () => {
+					throw new Error('Not enough space');
+				}
+			}
+		});
+	});
+	const settings = await context.newPage();
+	await settings.goto(`${extensionOrigin}/options.html`);
+	const download = settings.getByRole('button', { name: 'Download English pack' });
+	const error = settings.getByText('Not enough space');
+	await download.click();
+	await expect(error).toBeVisible();
+	await expect(download).toBeVisible();
+	await settings.waitForTimeout(300);
+	await expect(error).toBeVisible();
+	await settings.evaluate(() => {
+		localStorage.setItem('language-pack', 'available');
+		window.dispatchEvent(new Event('focus'));
+	});
+	await expect(download).toHaveCount(0);
+	await expect(error).toHaveCount(0);
 });

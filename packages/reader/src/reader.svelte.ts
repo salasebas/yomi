@@ -149,8 +149,13 @@ export class Reader {
 	};
 	/** Many sites replace the history entry to number the pages of a chapter; that is still one page. */
 	private readonly onNavigate = ({ navigationType, from }: NavigationCurrentEntryChangeEvent) => {
-		if (!this.translatingPage || navigationType === 'replace') return;
+		if (navigationType === 'replace') return;
 		if (from.url && withoutHash(from.url) === withoutHash(location.href)) return;
+		this.leavePage();
+	};
+	/** Also ends when the page goes to the back-forward cache, which keeps this reader alive. */
+	private readonly leavePage = () => {
+		if (!this.translatingPage) return;
 		this.translatingPage = false;
 		if (!this.autoTranslate) this.stopAutoTranslate();
 	};
@@ -256,6 +261,7 @@ export class Reader {
 		window.addEventListener('resize', onScroll, { passive: true });
 		const navigation = 'navigation' in window ? window.navigation : undefined;
 		navigation?.addEventListener('currententrychange', this.onNavigate);
+		window.addEventListener('pagehide', this.leavePage);
 		const interval = setInterval(() => this.measure(), 1000);
 		this.sources.observe(document.documentElement, {
 			subtree: true,
@@ -275,6 +281,7 @@ export class Reader {
 			window.removeEventListener('scroll', onScroll, { capture: true });
 			window.removeEventListener('resize', onScroll);
 			navigation?.removeEventListener('currententrychange', this.onNavigate);
+			window.removeEventListener('pagehide', this.leavePage);
 			clearInterval(interval);
 			this.stopAutoTranslate();
 			this.resizes.disconnect();
@@ -325,10 +332,19 @@ export class Reader {
 		}
 	}
 
-	/** Translates every image of this page as it scrolls into view, until the page is left. */
+	/**
+	 * Translates every image of this page as it scrolls into view, until the page is left. Images
+	 * that failed get another try.
+	 */
 	translatePage(): void {
-		for (const image of this.images) image.showOriginal = false;
-		if (this.autoTranslate) return;
+		for (const image of this.images) {
+			image.showOriginal = false;
+			if (image.status.kind === 'failed') image.status = { kind: 'idle' };
+		}
+		if (this.autoTranslate) {
+			this.sendNext();
+			return;
+		}
 		this.translatingPage = true;
 		if (this.running) this.startAutoTranslate();
 	}
