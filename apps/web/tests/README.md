@@ -95,3 +95,14 @@ bun run test:download
 ```
 
 The test starts the dev server, or reuses one on port 4321. Its profile under `node_modules/.cache/download-profile` keeps the models between runs, so only the first run downloads them. The page is not cross-origin isolated, like the playground. The pages show at their natural size with a device pixel ratio of 1, so the overlay's canvas has the image's resolution. The test fails when the downloaded PNG differs from the page with its overlay on more than 0.1% of the pixels, when it barely differs from the original page, or when the ZIP does not hold the pages in document order, the first one byte for byte as downloaded alone.
+
+## Check the reader
+
+Run this check after any change to how the reader shows a translation. It opens the playground, replaces the worker that translates with a stand-in that needs no model, and presses the shortcuts while a translation is still arriving. Shortcuts that Chrome assigns to the extension are covered by `apps/extension/tests/popup.spec.ts`.
+
+From `apps/web`, run the Playwright test.
+
+```sh
+bunx playwright install chromium
+bun run test:reader
+```

@@ -16,7 +16,7 @@
 		setup: Setup;
 		error: string | undefined;
 		openSettings: () => void;
-		children: Snippet;
+		children: Snippet<[checking: boolean]>;
 	} = $props();
 
 	const step = $derived.by(() => {
@@ -33,7 +33,7 @@
 </script>
 
 {#if setup.kind === 'ready' || setup.kind === 'checking'}
-	{@render children()}
+	{@render children(setup.kind === 'checking')}
 {:else if setup.kind === 'unavailable'}
 	<Field.Description>{setup.note} Pick another translator above.</Field.Description>
 {:else if step}

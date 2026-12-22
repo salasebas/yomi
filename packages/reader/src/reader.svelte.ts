@@ -20,6 +20,7 @@ import {
 	type PageFile
 } from './page-files';
 import {
+	drawingOf,
 	isMangaPage,
 	PageImage,
 	pinnedCoversAt,
@@ -41,6 +42,10 @@ function documentOrder(a: Element, b: Element): number {
 async function transferableUrl(url: string): Promise<string> {
 	if (!url.startsWith('blob:')) return url;
 	return blobToDataUrl(await (await fetch(url)).blob());
+}
+
+function withoutHash(url: string): string {
+	return url.split('#', 1)[0] ?? url;
 }
 
 /** Resolves once the browser has painted the DOM as it is now. */
@@ -142,6 +147,13 @@ export class Reader {
 	private readonly onImageLoad = (event: Event) => {
 		if (event.target instanceof HTMLImageElement) this.sendNext();
 	};
+	/** Many sites replace the history entry to number the pages of a chapter; that is still one page. */
+	private readonly onNavigate = ({ navigationType, from }: NavigationCurrentEntryChangeEvent) => {
+		if (!this.translatingPage || navigationType === 'replace') return;
+		if (from.url && withoutHash(from.url) === withoutHash(location.href)) return;
+		this.translatingPage = false;
+		if (!this.autoTranslate) this.stopAutoTranslate();
+	};
 	private requests: Request[] = [];
 	private jobInHost?: string;
 	private running = false;
@@ -242,6 +254,8 @@ export class Reader {
 		document.documentElement.addEventListener('pointerleave', onLeave);
 		window.addEventListener('scroll', onScroll, { capture: true, passive: true });
 		window.addEventListener('resize', onScroll, { passive: true });
+		const navigation = 'navigation' in window ? window.navigation : undefined;
+		navigation?.addEventListener('currententrychange', this.onNavigate);
 		const interval = setInterval(() => this.measure(), 1000);
 		this.sources.observe(document.documentElement, {
 			subtree: true,
@@ -260,6 +274,7 @@ export class Reader {
 			document.documentElement.removeEventListener('pointerleave', onLeave);
 			window.removeEventListener('scroll', onScroll, { capture: true });
 			window.removeEventListener('resize', onScroll);
+			navigation?.removeEventListener('currententrychange', this.onNavigate);
 			clearInterval(interval);
 			this.stopAutoTranslate();
 			this.resizes.disconnect();
@@ -320,9 +335,7 @@ export class Reader {
 
 	/** Shows every original while any translation shows, and every translation otherwise. */
 	private toggleOriginals(): void {
-		const translated = [...this.images, ...this.areas].filter(
-			(image) => image.status.kind === 'done'
-		);
+		const translated = [...this.images, ...this.areas].filter(({ status }) => drawingOf(status));
 		const showOriginal = translated.some((image) => !image.showOriginal);
 		for (const image of translated) image.showOriginal = showOriginal;
 	}

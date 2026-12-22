@@ -13,7 +13,7 @@
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { isFixedInSettings, progressLabel } from '../labels';
 	import { PageArea } from '../page-area.svelte';
-	import type { PageImage, Rect } from '../page-image.svelte';
+	import { drawingOf, type PageImage, type Rect } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
 	import Overlay from './Overlay.svelte';
 	import TranslatorChoice from './TranslatorChoice.svelte';
@@ -35,13 +35,7 @@
 			(image && image.download.kind !== 'idle')
 	);
 
-	const drawing = $derived(
-		target.status.kind === 'done'
-			? target.status
-			: target.status.kind === 'working'
-				? target.status.drawing
-				: undefined
-	);
+	const drawing = $derived(drawingOf(target.status));
 
 	const content = $derived(target.placement.content);
 	const visible = $derived(target.placement.visible);
@@ -64,7 +58,10 @@
 </script>
 
 <div
-	class="pointer-events-none absolute inset-s-0 inset-bs-0"
+	class={[
+		'pointer-events-none absolute inset-s-0 inset-bs-0',
+		target.placement.footerBelow && 'overflow-clip'
+	]}
 	data-yomi-frame={target.status.kind}
 	data-yomi-area={target instanceof PageArea ? '' : undefined}
 	{@attach place(visible)}

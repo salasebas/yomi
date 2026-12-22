@@ -11,6 +11,7 @@
 		"check": "astro check",
 		"test:ocr-quality": "playwright test ocr-quality",
 		"test:download": "playwright test tests/download.spec.ts",
+		"test:reader": "playwright test tests/reader.spec.ts",
 		"bench:local-translation": "playwright test local-translation",
 		"bench:page-scheduling": "playwright test page-scheduling"
 	},

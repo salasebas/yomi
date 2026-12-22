@@ -12,7 +12,8 @@ const POLL_MS = 1000;
 
 /**
  * A model Chrome downloads and owns: Gemini Nano, or the language pack for one target language.
- * Create it while a component initializes; it watches Chrome until the component goes away.
+ * Create it while a component initializes; until the component goes away it follows a download and
+ * asks Chrome again when the reader returns to the page, since another page can change the answer.
  */
 export class ChromePack {
 	/** `undefined` until Chrome answers. */
@@ -32,20 +33,25 @@ export class ChromePack {
 			if (active) return () => active.abort();
 
 			let disposed = false;
-			let timer: ReturnType<typeof setTimeout>;
+			let timer: ReturnType<typeof setTimeout> | undefined;
 			const refresh = async (): Promise<void> => {
+				clearTimeout(timer);
 				try {
 					const value = await check(language);
 					if (disposed) return;
+					if (this.availability === undefined) this.error = undefined;
 					this.availability = value;
+					clearTimeout(timer);
 					if (value === 'downloading') timer = setTimeout(refresh, POLL_MS);
 				} catch (cause) {
 					if (!disposed) this.error = cause instanceof Error ? cause.message : String(cause);
 				}
 			};
 			void refresh();
+			window.addEventListener('focus', refresh);
 			return () => {
 				disposed = true;
+				window.removeEventListener('focus', refresh);
 				clearTimeout(timer);
 				this.error = undefined;
 				this.availability = undefined;

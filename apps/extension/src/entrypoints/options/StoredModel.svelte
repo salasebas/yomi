@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { deleteModel, type ModelDefinition } from '@yomi/engine';
+	import type { ModelDefinition } from '@yomi/engine';
 	import { formatBytes, ModelStatus, type ModelDownloads } from '@yomi/reader';
 	import { modelSetup } from '@/lib/translator-setups.svelte';
 	import ConfirmButton from './ConfirmButton.svelte';
@@ -14,11 +14,6 @@
 	);
 	const setup = $derived(modelSetup(status, model.name));
 	const size = $derived(formatBytes(status.size));
-
-	async function remove(): Promise<void> {
-		await deleteModel(model);
-		await status.count();
-	}
 </script>
 
 <div data-model={model.id} data-status={status.state.kind}>
@@ -29,7 +24,7 @@
 				label="Delete {model.name}"
 				question="Delete this model?"
 				consequence={`${model.name} takes ${size}. Yomi downloads it again the next time it needs it.`}
-				onconfirm={remove}
+				onconfirm={() => status.delete()}
 			/>
 		{:else}
 			<SetupControl {setup} />

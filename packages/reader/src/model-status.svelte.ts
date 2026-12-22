@@ -1,4 +1,4 @@
-import { downloadedBytes, modelSize, type ModelDefinition } from '@yomi/engine';
+import { deleteModel, downloadedBytes, modelSize, type ModelDefinition } from '@yomi/engine';
 import type { ModelDownloads } from './downloads';
 
 export type ModelState =
@@ -8,9 +8,11 @@ export type ModelState =
 	| { readonly kind: 'downloading'; readonly loaded: number }
 	| { readonly kind: 'downloaded' };
 
+let deletions = $state(0);
+
 /**
  * How much of a model this device holds. Create it while a component initializes; it counts the
- * stored files again whenever a download ends or the model changes.
+ * stored files again whenever a download ends, a model is deleted or `model` changes.
  */
 export class ModelStatus {
 	private stored = $state<number | undefined>();
@@ -20,6 +22,7 @@ export class ModelStatus {
 		private readonly downloads: () => ModelDownloads
 	) {
 		$effect(() => {
+			void deletions;
 			if (!downloads().progress(model().id)) void this.count();
 		});
 	}
@@ -40,7 +43,7 @@ export class ModelStatus {
 		return this.stored > 0 ? { kind: 'paused', loaded: this.stored } : { kind: 'missing' };
 	}
 
-	async count(): Promise<void> {
+	private async count(): Promise<void> {
 		const counted = this.model();
 		const bytes = await downloadedBytes(counted);
 		if (counted === this.model()) this.stored = bytes;
@@ -51,6 +54,11 @@ export class ModelStatus {
 			loaded: this.stored ?? 0,
 			total: this.size
 		});
+	}
+
+	async delete(): Promise<void> {
+		await deleteModel(this.model());
+		deletions += 1;
 	}
 
 	stop(): void {

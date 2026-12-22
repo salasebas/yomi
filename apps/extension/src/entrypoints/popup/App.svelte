@@ -141,15 +141,26 @@
 	}
 </script>
 
-{#snippet pageActions()}
+{#snippet pageActions(checking: boolean)}
 	{#if autoTranslate}
-		<Button variant="secondary" size="lg" class="w-full" onclick={() => runOnPage('select-area')}>
+		<Button
+			variant="secondary"
+			size="lg"
+			class="w-full"
+			disabled={checking}
+			onclick={() => runOnPage('select-area')}
+		>
 			<CropIcon />
 			Select area
 		</Button>
 	{:else}
 		<div class="flex gap-2">
-			<Button size="lg" class="flex-1" disabled={!tab} onclick={() => runOnPage('translate-page')}>
+			<Button
+				size="lg"
+				class="flex-1"
+				disabled={!tab || checking}
+				onclick={() => runOnPage('translate-page')}
+			>
 				<LanguagesIcon />
 				Translate this page
 			</Button>
@@ -158,7 +169,7 @@
 				size="icon-lg"
 				aria-label="Select area"
 				title="Select area"
-				disabled={!tab}
+				disabled={!tab || checking}
 				onclick={() => runOnPage('select-area')}
 			>
 				<CropIcon />

@@ -17,6 +17,8 @@ export interface Rect {
 export interface Placement {
 	readonly content: Rect;
 	readonly visible: Rect;
+	/** A footer pinned over the image cuts `visible` short. */
+	readonly footerBelow: boolean;
 }
 
 export interface DecodedPatch {
@@ -46,6 +48,12 @@ export type ImageStatus =
 	  } & Drawing)
 	| { readonly kind: 'failed'; readonly error: JobError };
 
+/** The translation to draw: whole once the job ends, the bubbles so far while it works. */
+export function drawingOf(status: ImageStatus): Drawing | undefined {
+	if (status.kind === 'done') return status;
+	return status.kind === 'working' ? status.drawing : undefined;
+}
+
 /** Saving the translated image as a file. */
 export type DownloadStatus =
 	| { readonly kind: 'idle' }
@@ -74,7 +82,7 @@ export function placementOf(image: HTMLImageElement): Placement {
 	const content = contentRect(image, box);
 	return {
 		content,
-		visible: clipByPinnedBars(image, clipByAncestors(image, intersect(content, box)))
+		...clipByPinnedBars(image, clipByAncestors(image, intersect(content, box)))
 	};
 }
 
@@ -155,12 +163,16 @@ function clipByAncestors(image: HTMLImageElement, rect: Rect): Rect {
 }
 
 /** Shrinks `rect` to what lies between the headers and footers that stay in place while the image scrolls under them. */
-function clipByPinnedBars(image: HTMLImageElement, rect: Rect): Rect {
+function clipByPinnedBars(
+	image: HTMLImageElement,
+	rect: Rect
+): Pick<Placement, 'visible' | 'footerBelow'> {
 	const left = Math.max(rect.left - window.scrollX, 0);
 	const right = Math.min(rect.left - window.scrollX + rect.width, window.innerWidth);
 	let top = rect.top - window.scrollY;
 	let bottom = top + rect.height;
-	if (left >= right || bottom <= 0 || top >= window.innerHeight) return rect;
+	if (left >= right || bottom <= 0 || top >= window.innerHeight)
+		return { visible: rect, footerBelow: false };
 
 	const barAt = (y: number) =>
 		pinnedCoversAt(image, (left + right) / 2, y).find(
@@ -172,12 +184,17 @@ function clipByPinnedBars(image: HTMLImageElement, rect: Rect): Rect {
 		if (!bar || bar.bottom <= top) break;
 		top = bar.bottom;
 	}
+	let footerBelow = false;
 	while (top < bottom) {
 		const bar = barAt(Math.min(bottom, window.innerHeight) - 1);
 		if (!bar || bar.top >= bottom) break;
 		bottom = bar.top;
+		footerBelow = true;
 	}
-	return { ...rect, top: top + window.scrollY, height: Math.max(0, bottom - top) };
+	return {
+		visible: { ...rect, top: top + window.scrollY, height: Math.max(0, bottom - top) },
+		footerBelow
+	};
 }
 
 /** The painted surfaces over `image` at a viewport point that are fixed or sticky, topmost first. */
@@ -235,7 +252,11 @@ function sameRect(a: Rect, b: Rect): boolean {
 }
 
 function samePlacement(a: Placement, b: Placement): boolean {
-	return sameRect(a.content, b.content) && sameRect(a.visible, b.visible);
+	return (
+		sameRect(a.content, b.content) &&
+		sameRect(a.visible, b.visible) &&
+		a.footerBelow === b.footerBelow
+	);
 }
 
 /** One `<img>` of the page that Yomi has translated, is translating, or is hovered. */
@@ -243,7 +264,8 @@ export class PageImage {
 	readonly url: string;
 	placement = $state<Placement>({
 		content: { left: 0, top: 0, width: 0, height: 0 },
-		visible: { left: 0, top: 0, width: 0, height: 0 }
+		visible: { left: 0, top: 0, width: 0, height: 0 },
+		footerBelow: false
 	});
 	status = $state.raw<ImageStatus>({ kind: 'idle' });
 	download = $state.raw<DownloadStatus>({ kind: 'idle' });
