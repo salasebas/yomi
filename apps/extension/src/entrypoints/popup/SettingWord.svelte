@@ -9,9 +9,7 @@
 		disabled = false,
 		onToggle
 	}: {
-		/** The word as the sentence reads it. */
 		value: string;
-		/** What the word sets, for screen readers. */
 		label: string;
 		open: boolean;
 		disabled?: boolean;

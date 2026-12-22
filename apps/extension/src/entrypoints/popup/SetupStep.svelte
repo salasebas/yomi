@@ -16,7 +16,6 @@
 		setup: Setup;
 		error: string | undefined;
 		openSettings: () => void;
-		/** What takes the place of the step once the translator is ready. */
 		children: Snippet;
 	} = $props();
 

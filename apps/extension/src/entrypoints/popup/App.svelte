@@ -50,7 +50,6 @@
 		readonly choose: (value: string) => void;
 	}
 
-	/** Each translator as the sentence names it. */
 	const TRANSLATOR_WORDS: Record<TranslatorKind, string> = {
 		chrome: 'Chrome',
 		nano: 'Gemini Nano',

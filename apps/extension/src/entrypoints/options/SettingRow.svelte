@@ -12,7 +12,6 @@
 		title: string;
 		description?: string;
 		error?: string;
-		/** The id of the control the title labels. */
 		labelFor?: string;
 		children: Snippet;
 	} = $props();

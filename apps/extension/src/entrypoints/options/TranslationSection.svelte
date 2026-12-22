@@ -3,11 +3,11 @@
 	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
 	import { Label } from '@yomi/svelte-ui/components/label';
 	import * as RadioGroup from '@yomi/svelte-ui/components/radio-group';
-	import * as ToggleGroup from '@yomi/svelte-ui/components/toggle-group';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import { TRANSLATOR_DESCRIPTIONS, type TranslatorSetups } from '@/lib/translator-setups.svelte';
 	import ApiTranslatorFields from './ApiTranslatorFields.svelte';
 	import NanoHelp from './NanoHelp.svelte';
+	import PlatformSelect from './PlatformSelect.svelte';
 	import SettingRow from './SettingRow.svelte';
 	import SetupControl from './SetupControl.svelte';
 	import Welcome from './Welcome.svelte';
@@ -15,6 +15,16 @@
 	let { settings, setups }: { settings: SettingsState; setups: TranslatorSetups } = $props();
 
 	const current = $derived(settings.current);
+
+	const languageOptions = TARGET_LANGUAGES.map((language) => ({
+		value: language,
+		label: LANGUAGE_NAMES[language],
+		disabled: false
+	}));
+
+	function setTargetLanguage(value: string): void {
+		if (isTargetLanguage(value)) void settings.update({ targetLanguage: value });
+	}
 </script>
 
 {#if !current.onboarded}
@@ -22,25 +32,15 @@
 {/if}
 
 <div class="rounded-2xl border bg-card">
-	<SettingRow title="Translate into">
-		<ToggleGroup.Root
-			type="single"
-			variant="outline"
-			size="sm"
-			spacing={0}
-			aria-label="Translate into"
-			disabled={setups.languageLocked}
-			bind:value={
-				() => current.targetLanguage,
-				(targetLanguage) => {
-					if (isTargetLanguage(targetLanguage)) void settings.update({ targetLanguage });
-				}
-			}
-		>
-			{#each TARGET_LANGUAGES as language (language)}
-				<ToggleGroup.Item value={language}>{LANGUAGE_NAMES[language]}</ToggleGroup.Item>
-			{/each}
-		</ToggleGroup.Root>
+	<SettingRow title="Translate into" labelFor="yomi-target-language">
+		<div class="w-40">
+			<PlatformSelect
+				id="yomi-target-language"
+				options={languageOptions}
+				disabled={setups.languageLocked}
+				bind:value={() => current.targetLanguage, setTargetLanguage}
+			/>
+		</div>
 	</SettingRow>
 </div>
 

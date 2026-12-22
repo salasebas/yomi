@@ -555,7 +555,7 @@ test('a reload lets the reader reconnect to Chrome progress and cancel each requ
 	});
 	const settings = await context.newPage();
 	await settings.goto(extensionOrigin + '/options.html');
-	const language = settings.getByRole('radio', { name: 'English' });
+	const language = settings.getByLabel('Translate into');
 	await settings.getByRole('button', { name: 'Download Gemini Nano' }).click();
 	await expect(settings.getByText('25%', { exact: true })).toBeVisible();
 	await settings.reload();

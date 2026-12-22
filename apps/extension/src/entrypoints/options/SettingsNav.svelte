@@ -25,7 +25,6 @@
 		details
 	}: {
 		current: SectionId;
-		/** What a section wants to say before the reader opens it. */
 		details: Partial<Record<SectionId, string>>;
 	} = $props();
 

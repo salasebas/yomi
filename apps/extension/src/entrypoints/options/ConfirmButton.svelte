@@ -11,7 +11,6 @@
 		onconfirm
 	}: {
 		action: string;
-		/** The action and what it is for, for screen readers. */
 		label: string;
 		question: string;
 		consequence: string;
