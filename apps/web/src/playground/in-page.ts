@@ -1,4 +1,9 @@
-import { chromeTranslatorAvailability, translateWithChrome } from '@yomi/engine';
+import {
+	chromeTranslatorAvailability,
+	putGlossaryTerms,
+	translateWithChrome,
+	type GlossaryTerm
+} from '@yomi/engine';
 import { Reader, type ReaderHost, type ReaderSettings, type TabCapture } from '@yomi/reader';
 import {
 	isFinal,
@@ -102,6 +107,11 @@ class InPageHost implements ReaderHost {
 		readonly openSettings: () => void,
 		readonly chooseTranslator: (translator: TranslatorKind) => void
 	) {}
+
+	/** The worker that runs jobs shares this page's origin, so it reads the same glossary. */
+	saveTerm(term: GlossaryTerm): Promise<void> {
+		return putGlossaryTerms([term]);
+	}
 
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void {
 		this.jobs.set(jobId, listener);

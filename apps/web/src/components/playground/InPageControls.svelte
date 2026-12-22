@@ -12,11 +12,14 @@
 	import {
 		ChromeLanguagePack,
 		COMMAND_SHORTCUTS,
+		GlossaryEditor,
 		ModelRow,
 		ShortcutList,
+		TranslationNotesFields,
 		type ReaderSettings
 	} from '@yomi/reader';
 	import { TRANSLATOR_NAMES, type TranslatorKind } from '@yomi/reader/job';
+	import * as Accordion from '@yomi/svelte-ui/components/accordion';
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Field from '@yomi/svelte-ui/components/field';
@@ -41,6 +44,7 @@
 	let autoTranslate = $state(initial.autoTranslate);
 	let hoverButtons = $state(initial.hoverButtons);
 	let bubblesOnly = $state(initial.bubblesOnly);
+	let notes = $state.raw(initial.notes);
 	let session = $state.raw<InPageSession>();
 	let extensionActive = $state(false);
 	let webGpu = $state<boolean | undefined>();
@@ -50,6 +54,7 @@
 		targetLanguage,
 		translator,
 		localModel: localModel?.id ?? '',
+		notes,
 		resultLifetime: 'forever',
 		autoTranslate,
 		hoverButtons,
@@ -89,7 +94,14 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({ targetLanguage, translator, autoTranslate, hoverButtons, bubblesOnly });
+		savePreferences({
+			targetLanguage,
+			translator,
+			autoTranslate,
+			hoverButtons,
+			bubblesOnly,
+			notes
+		});
 	});
 
 	function setTarget(value: string): void {
@@ -251,5 +263,24 @@
 			<Field.Legend variant="label">Shortcuts</Field.Legend>
 			<ShortcutList {shortcuts} />
 		</Field.Set>
+
+		<Field.Separator />
+
+		<Accordion.Root type="multiple">
+			<Accordion.Item value="glossary">
+				<Accordion.Trigger>Glossary</Accordion.Trigger>
+				<Accordion.Content>
+					<GlossaryEditor />
+				</Accordion.Content>
+			</Accordion.Item>
+			<Accordion.Item value="notes">
+				<Accordion.Trigger>Translation notes</Accordion.Trigger>
+				<Accordion.Content>
+					<Field.Group>
+						<TranslationNotesFields {notes} onChange={(next) => (notes = next)} />
+					</Field.Group>
+				</Accordion.Content>
+			</Accordion.Item>
+		</Accordion.Root>
 	</Field.Group>
 {/if}

@@ -21,6 +21,7 @@ export default defineContentScript({
 			css: ':host { position: absolute !important; top: 0 !important; left: 0 !important; z-index: 2147483647 !important; }',
 			anchor: 'html',
 			append: 'first',
+			isolateEvents: true,
 			onMount(container) {
 				const connection = new OffscreenConnection();
 				const reader = new Reader(connection, readerSettings(settings, location.hostname));

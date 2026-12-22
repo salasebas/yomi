@@ -4,6 +4,7 @@ import type { TranslatedPage } from '../pipeline';
 import { TARGET_LANGUAGES, type TargetLanguage } from '../translation/languages';
 import { locateSeries, nanoSeriesKey, type SeriesContext } from '../translation/series';
 import { sha256Hex } from './model-store';
+import type { GlossaryTerm, GlossaryTermKey } from '../translation/glossary';
 
 /** A translated page: boxes, source text and translations, never the image itself. */
 export interface CachedPage extends TranslatedPage {
@@ -55,20 +56,27 @@ export interface ForgottenEntry {
 interface YomiDatabase extends DBSchema {
 	pages: { key: [string, TargetLanguage]; value: CachedPage; indexes: { savedAt: number } };
 	series: { key: string; value: SavedSeries; indexes: { savedAt: number } };
+	glossary: { key: [string, string]; value: GlossaryTerm };
 }
 
 let database: Promise<IDBPDatabase<YomiDatabase>> | undefined;
 
 function open(): Promise<IDBPDatabase<YomiDatabase>> {
 	if (database) return database;
-	const opening = openDB<YomiDatabase>('yomi', 3, {
-		upgrade(db) {
-			for (const name of db.objectStoreNames) db.deleteObjectStore(name);
-			db.createObjectStore('pages', { keyPath: ['imageKey', 'target'] }).createIndex(
-				'savedAt',
-				'savedAt'
-			);
-			db.createObjectStore('series', { keyPath: 'series' }).createIndex('savedAt', 'savedAt');
+	const opening = openDB<YomiDatabase>('yomi', 4, {
+		upgrade(db, oldVersion) {
+			if (oldVersion < 3) {
+				for (const name of ['pages', 'series'] as const) {
+					if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name);
+				}
+				db.createObjectStore('pages', { keyPath: ['imageKey', 'target'] }).createIndex(
+					'savedAt',
+					'savedAt'
+				);
+				db.createObjectStore('series', { keyPath: 'series' }).createIndex('savedAt', 'savedAt');
+			}
+			if (!db.objectStoreNames.contains('glossary'))
+				db.createObjectStore('glossary', { keyPath: ['site', 'source'] });
 		},
 		// An open connection blocks another extension page from upgrading or deleting the
 		// database until it closes; close it and reopen on the next call.
@@ -224,4 +232,37 @@ export async function putSeriesContext(context: SavedSeries): Promise<void> {
 
 export async function clearSeriesContexts(): Promise<void> {
 	await (await open()).clear('series');
+}
+
+/** Tells every page and worker of this origin that the glossary changed. */
+const GLOSSARY_CHANNEL = 'yomi:glossary';
+
+function announceGlossaryChange(): void {
+	const channel = new BroadcastChannel(GLOSSARY_CHANNEL);
+	channel.postMessage('changed');
+	channel.close();
+}
+
+/** Calls `listener` when another page or worker of this origin changes the glossary. */
+export function watchGlossary(listener: () => void): () => void {
+	const channel = new BroadcastChannel(GLOSSARY_CHANNEL);
+	channel.onmessage = () => listener();
+	return () => channel.close();
+}
+
+/** Every term, ordered by site and then source. */
+export async function listGlossaryTerms(): Promise<GlossaryTerm[]> {
+	return (await open()).getAll('glossary');
+}
+
+/** Saves terms, replacing any with the same source and site. */
+export async function putGlossaryTerms(terms: readonly GlossaryTerm[]): Promise<void> {
+	const transaction = (await open()).transaction('glossary', 'readwrite');
+	await Promise.all([...terms.map((term) => transaction.store.put(term)), transaction.done]);
+	announceGlossaryChange();
+}
+
+export async function deleteGlossaryTerm(key: GlossaryTermKey): Promise<void> {
+	await (await open()).delete('glossary', [key.site, key.source]);
+	announceGlossaryChange();
 }

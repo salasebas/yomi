@@ -1,4 +1,4 @@
-import { ApiConnection, type DownloadEvent, type ModelDownload } from '@yomi/engine';
+import { ApiConnection, GlossaryTerm, type DownloadEvent, type ModelDownload } from '@yomi/engine';
 import { READER_COMMANDS, type ReaderCommand } from '@yomi/reader/commands';
 import { ComposeRequest, TranslateJob, type JobUpdate } from '@yomi/reader/job';
 import { z } from 'zod';
@@ -49,6 +49,15 @@ export const RunCommand = z.object({
 	command: z.enum(READER_COMMANDS)
 });
 export type RunCommand = z.infer<typeof RunCommand>;
+
+/** From a content script to the offscreen document, which owns the extension's glossary. */
+export const SaveTerm = z.object({ type: z.literal('save-term'), term: GlossaryTerm });
+export const SaveTermReply = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('saved') }),
+	z.object({ kind: z.literal('failed'), message: z.string() })
+]);
+
+export type SaveTermReply = z.infer<typeof SaveTermReply>;
 
 export const PageRequest = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('translate'), jobId: z.string(), job: TranslateJob }),
@@ -112,4 +121,15 @@ export async function captureTab(): Promise<string> {
 /** Asks the reader in `tabId` to run `command`; rejects when Yomi does not run on that tab. */
 export async function sendCommand(tabId: number, command: ReaderCommand): Promise<void> {
 	await browser.tabs.sendMessage(tabId, { type: 'run-command', command } satisfies RunCommand);
+}
+
+/** Saves a term from a content script, whose own IndexedDB belongs to the page's origin. */
+export async function saveTerm(term: GlossaryTerm): Promise<void> {
+	await ensureOffscreen();
+	const reply = SaveTermReply.parse(
+		await browser.runtime.sendMessage({ type: 'save-term', term } satisfies z.input<
+			typeof SaveTerm
+		>)
+	);
+	if (reply.kind === 'failed') throw new Error(reply.message);
 }

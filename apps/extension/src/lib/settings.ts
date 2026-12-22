@@ -1,4 +1,11 @@
-import { findLocalModel, LOCAL_MODELS, RESULT_LIFETIMES, TARGET_LANGUAGES } from '@yomi/engine';
+import {
+	findLocalModel,
+	LOCAL_MODELS,
+	NO_NOTES,
+	RESULT_LIFETIMES,
+	TARGET_LANGUAGES,
+	TranslationNotes
+} from '@yomi/engine';
 import type { ReaderSettings } from '@yomi/reader';
 import { TRANSLATORS } from '@yomi/reader/job';
 import { z } from 'zod';
@@ -16,6 +23,7 @@ export const Settings = z.object({
 		.refine((id) => findLocalModel(id) !== undefined)
 		.catch(DEFAULT_LOCAL_MODEL),
 	resultLifetime: z.enum(RESULT_LIFETIMES).catch('forever'),
+	notes: TranslationNotes.catch(NO_NOTES),
 	/** Hostnames where images translate as they scroll into view. */
 	autoTranslateSites: z.array(z.string()).catch([]),
 	hoverButtons: z.boolean().catch(true),
@@ -57,6 +65,7 @@ export function readerSettings(settings: Settings, hostname: string): ReaderSett
 		targetLanguage: settings.targetLanguage,
 		translator: settings.translator,
 		localModel: settings.localModel,
+		notes: settings.notes,
 		resultLifetime: settings.resultLifetime,
 		autoTranslate: isAutoTranslated(settings, hostname),
 		hoverButtons: settings.hoverButtons,

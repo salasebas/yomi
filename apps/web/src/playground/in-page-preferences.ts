@@ -1,4 +1,4 @@
-import { TARGET_LANGUAGES } from '@yomi/engine';
+import { NO_NOTES, TARGET_LANGUAGES, TranslationNotes } from '@yomi/engine';
 import type { TranslatorKind } from '@yomi/reader/job';
 import { z } from 'zod';
 
@@ -19,7 +19,8 @@ const Preferences = z.object({
 		.catch(() => ('Translator' in globalThis ? 'chrome' : 'local')),
 	autoTranslate: z.boolean().catch(false),
 	hoverButtons: z.boolean().catch(true),
-	bubblesOnly: z.boolean().catch(false)
+	bubblesOnly: z.boolean().catch(false),
+	notes: TranslationNotes.catch(NO_NOTES)
 });
 
 export type Preferences = z.infer<typeof Preferences>;

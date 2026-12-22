@@ -7,6 +7,7 @@ import {
 	LOCAL_MODELS,
 	modelLibraryPath,
 	modelSize,
+	NO_NOTES,
 	pipelineModels,
 	useOnnxRuntimeFiles
 } from '@yomi/engine';
@@ -123,6 +124,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 					targetLanguage,
 					translator,
 					localModel: model.id,
+					notes: NO_NOTES,
 					bubblesOnly: false,
 					resultLifetime: 'forever',
 					cache: 'refresh'

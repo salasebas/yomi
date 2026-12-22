@@ -1,4 +1,4 @@
-import type { PageRegion } from '@yomi/engine';
+import type { GlossaryTerm, PageRegion } from '@yomi/engine';
 import { boxBetween, cropCapture, MIN_AREA_SIDE, type ViewportRect } from './area';
 import { blobToDataUrl } from './base64';
 import { isTypingTarget, PEEK_KEY, type ReaderCommand } from './commands';
@@ -170,7 +170,7 @@ export class Reader {
 		private readonly host: ReaderHost,
 		settings: ReaderSettings
 	) {
-		this.settings = $state(settings);
+		this.settings = $state.raw(settings);
 	}
 
 	get fontUrl(): string {
@@ -196,6 +196,17 @@ export class Reader {
 
 	get hoveredImage(): PageImage | undefined {
 		return this.hovered instanceof PageImage ? this.hovered : undefined;
+	}
+
+	/** The hostname a term added from this page can be limited to. */
+	get site(): string {
+		return location.hostname;
+	}
+
+	/** Saves `term` to the glossary, then translates `image` again with it. */
+	async addTerm(image: PageImage, term: GlossaryTerm): Promise<void> {
+		await this.host.saveTerm(term);
+		this.translate(image, true);
 	}
 
 	get shown(): PageImage[] {
@@ -738,6 +749,7 @@ export class Reader {
 				targetLanguage: this.settings.targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
+				notes: this.settings.notes,
 				bubblesOnly: this.settings.bubblesOnly,
 				cache: 'crop' in request ? 'off' : request.force ? 'refresh' : 'read'
 			},

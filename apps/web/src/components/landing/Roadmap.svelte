@@ -57,6 +57,11 @@
 			issue: 16,
 			title: 'Right-click and shortcuts',
 			detail: 'Translate the image under the pointer, or the whole page.'
+		},
+		{
+			issue: 19,
+			title: 'Glossary and notes',
+			detail: 'Set terms for Chrome and Qwen3, and honorifics and tone for Qwen3.'
 		}
 	];
 
@@ -83,11 +88,6 @@
 			issue: 18,
 			title: 'Fix a bubble by hand',
 			detail: 'Edit a line, add a missed bubble, remove a wrong one.'
-		},
-		{
-			issue: 19,
-			title: 'Glossary and notes',
-			detail: 'Your names and terms, honorifics and tone.'
 		},
 		{ issue: 20, title: 'Selectable Japanese', detail: 'So Yomitan and 10ten work on manga.' },
 		{ issue: 22, title: 'Lettering settings', detail: 'Font, size, case and outline.' },

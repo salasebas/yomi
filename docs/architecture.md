@@ -22,7 +22,8 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 8. Keyboard shortcuts come through Chrome's `commands`: `Alt+Shift+M` translates the image under the pointer, `Alt+Shift+Y` selects an area, `Alt+Shift+L` translates the last area again, and `Alt+Shift+O` switches every translation between its original and back. Translating the page has a command without a default key, because Chrome refuses to load an extension that suggests more than four. The letters avoid the `Alt+Shift` shortcuts Chrome keeps for itself on Windows and Linux. The user remaps them at `chrome://extensions/shortcuts`. The popup and the options page list them.
 9. The popup states the current setup in one sentence: "Japanese into **English** with **Chrome**". Each marked word opens its choices in place. Its **Translate as you scroll** switch translates each image of that site as it nears the viewport. The page on screen goes first, then the page below it. The **Translate this page** button does the same for the open page only, until the user leaves or reloads it. Opening another chapter without a reload counts as leaving, but replacing the address of the same history entry does not, because many sites do that to number the pages of a chapter. While the chosen translator still needs a download or an API key, that step takes the button's place.
 10. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-11. The options page has a sidebar with five sections: **Translation**, **On the page**, **Shortcuts**, **History** and **Storage**. Each has its own address, such as `options.html#storage`. **Translation** lists the four translators with what each still needs, so the reader can compare them and download one before choosing it. The sidebar shows **Set up** while the chosen translator cannot translate yet. The popup and the options page hold the target language and the translator. The options page also holds the API connection, whether the buttons show over images and whether to translate bubbles only, lets readers choose when translations expire, and lists translation history, the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
+11. The options page has a sidebar with five sections: **Translation**, **On the page**, **Shortcuts**, **History** and **Storage**. Each has its own address, such as `options.html#storage`. **Translation** lists the four translators with what each still needs, so the reader can compare them and download one before choosing it. The sidebar shows **Set up** while the chosen translator cannot translate yet. The popup and the options page hold the target language and the translator. The options page also holds the API connection, whether the buttons show over images and whether to translate bubbles only, lets readers choose when translations expire, and holds the glossary and translation notes, and lists translation history, the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
+12. On a translated image, **Add a term** lists the source text of its bubbles. Select a name to fill the term, then save it to translate the image again.
 
 ## Pipeline
 
@@ -34,7 +35,7 @@ One image goes through these steps in order. Steps 4 and 5 are independent and r
 | 1. Detect    | bitmap → text and bubble boxes                 | RT-DETR detector at 640 × 640. An image longer than twice its width, such as a webtoon strip, is split into overlapping tiles. A text the detector reports twice, as `text_bubble` and as `text_free` or as a box inside a larger one, keeps one box: the larger one when it holds the other, otherwise the higher score. |
 | 2. Mask      | text boxes → text pixel mask                   | Inside each text box, the minority side of Otsu's threshold: dark strokes on a light bubble, light strokes on a dark one. The mask grows to cover anti-aliasing.                                                                                                                                                          |
 | 3. Read      | text box crops → source text, in reading order | manga-ocr. One encoder run reads up to 16 crops. Manga reads right to left, then top to bottom.                                                                                                                                                                                                                           |
-| 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages. It streams its answer, one text after another.                                                                                                              |
+| 4. Translate | all text of the page → translations            | The chosen translator. An LLM gets the whole page in one request with a JSON schema, plus the series context: a short summary, a glossary and the last pages. It streams its answer, one text after another. Chrome's translator and WebLLM use matching glossary terms. WebLLM also uses translation notes.              |
 | 5. Remove    | mask → cleaned patches                         | A text mask picks the letters among the strokes of step 2. Letters on a plain band take its colors; the rest goes to AOT-GAN. See below.                                                                                                                                                                                  |
 | 6. Render    | patches + translations → overlay               | A canvas in the overlay. A text is drawn once it is translated and its region is cleaned. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size.                                                                                                      |
 
@@ -56,7 +57,7 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 | Service worker     | Routes messages, handles the image menu and the shortcuts, captures the visible tab and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
 | Offscreen document | Fetches images, runs models and translators, and draws downloads. No lifetime limit.                                                                                               |
 | Popup              | The target language, the translator and when to translate the current site, **Translate this page** or the setup step it needs, **Select area** and the shortcuts.                 |
-| Options page       | Onboarding, settings, the shortcuts, sites, the history, the model manager and the saved translations.                                                                             |
+| Options page       | Onboarding, settings, the glossary and translation notes, the shortcuts, sites, the history, the model manager and the saved translations.                                         |
 
 Yomi downloads pinned model files in the offscreen document. The popup and Settings connect to it over a port, get a snapshot of active transfers and receive progress updates. Closing either page leaves the transfers running. Stopping a model aborts its active requests for everyone sharing that download. The next download reuses verified files and fetches the missing ones, six at a time. An unfinished file starts over.
 
@@ -79,7 +80,7 @@ The content script and the offscreen document get their code from `packages/read
 The **Try Yomi without the extension** panel at `/playground` mounts the same `Reader` and starts a dedicated Web Worker on the first translation. The worker runs `JobRunner`, so ONNX inference can run while the page responds to clicks and scrolling. The worker asks the page to translate bubble text when the user picks Chrome's translator because the [Translator API is only available in windows](https://developer.chrome.com/docs/ai/translator-api). The playground reader stays off when the extension already runs on the page. It differs from the extension in five ways:
 
 - A web page cannot add items to Chrome's menu, so the playground has no right-click actions. Its shortcuts are the extension's defaults, and they cannot be remapped.
-- The models and the saved translations go to the playground's own storage, apart from the extension's.
+- The models, saved translations and glossary go to the playground's own storage, apart from the extension's.
 - The page is not cross-origin isolated, so the WASM models run on one thread and a page takes longer.
 - The page has no host permission, so an image from another origin fails to load.
 - Each time the reader selects an area, the playground requests permission to share the tab with `getDisplayMedia` and reads one frame.
@@ -164,13 +165,46 @@ The patch also compiles every WebGPU pipeline of the model while the model loads
 
 WebLLM and the API key translator share the series context. It comes from the page URL: the series is the host and the path up to the first segment with a digit, and the chapter is the whole path. Reading the next chapter keeps the last two pages; jumping elsewhere keeps only the summary and the glossary. Every four pages, the request also asks the model to refresh the summary and the glossary. Per-site rules were not needed for the readers tested, and a site whose URLs break this rule can get one later.
 
+### The reader's glossary and notes
+
+The user writes glossary terms: a source term, its translation, an optional note, and either one site or every site. They live in IndexedDB, and the glossary imports and exports as a JSON file. The reader loads the glossary for each translation and selects terms that appear in the source text. A site-specific term applies to the matching hostname and takes precedence over a global term with the same source. A term applies to every target language.
+
+The extension's glossary belongs to the extension's origin, which a content script cannot open, so **Add a term** sends the term to the offscreen document and waits for it to be saved before translating again. Every write announces itself on a `BroadcastChannel`, and an open options page or playground lists the new term.
+
+The local model gets the matching terms, with their notes, in its system prompt. The prompt omits series glossary entries and previous-page lines whose sources overlap a matching term. Qwen3 4B followed the series entry `相川さん → Sensei Shikawa` over the term `相川 → Haruka` while both were in the prompt. The story summary keeps the old name until the next refresh. On page 14 of Balloon Dream, Qwen3 4B recorded 相川さん as `Hirayama-san` in its series glossary, history and summary. After adding `相川 → Haruka`, all three translations of page 8 used `Haruka-san`. Translation notes let the reader keep or drop honorifics, choose a casual or formal tone, and add up to 300 characters of free text. The system prompt starts with the instructions, the notes, and the matching terms sorted by source. It stays byte for byte the same up to the series context while those terms and notes do not change. WebLLM 0.2.89 still prefills the whole prompt on each page (see [What to optimize](#what-to-optimize)).
+
+Yomi replaces each term with a numbered placeholder such as `{1}` before sending the text to Chrome’s translator. After translation, Yomi replaces each placeholder with the term’s translation. Where terms overlap, the one that starts first wins, and of those starting at the same place the longest, so `桜野ツバメ` wins over `ツバメ`. A text whose placeholders do not all come back is translated again without them, and its terms are then not applied.
+
+The [placeholder check](../apps/web/tests/README.md#check-glossary-placeholders) translates the 28 OpenMantra lines that contain one of ten names with Chrome's translator. Before choosing `{n}`, twelve formats ran on the same lines in headless Google Chrome 158; the table counts the lines where every placeholder came back.
+
+| Placeholder                       | Japanese → Spanish | Japanese → English |
+| --------------------------------- | -----------------: | -----------------: |
+| `{1}`                             |                 28 |                 28 |
+| `[1]`                             |                 28 |                 28 |
+| `<1>`                             |                 27 |                 27 |
+| `#1`                              |                 27 |                 28 |
+| `__1__`                           |                 22 |                 27 |
+| The term's translation, unchanged |                 17 |                 12 |
+| `⟦1⟧`                             |                 19 |                 19 |
+| `X1`                              |                 15 |                 26 |
+| `ZX1Q`                            |                 18 |                 26 |
+| `XQZA`                            |                 21 |                 25 |
+| `<b1/>`                           |                 14 |                 12 |
+| `TERM1`                           |                  1 |                  2 |
+
+`[1]` also survived, but it moved honorifics to the wrong side, as in `[2] Sr.` for `相川さん`, while `{1}` kept the sentence closest to the translation without placeholders. Placeholders still change some sentences: `相川さんもいっぱい膨らませちゃってください!` became `¡Por favor, infla un montón de {2}!`, where Aikawa turns from the person addressed into what gets inflated. With the shipped code, all 28 lines kept their placeholders in both languages.
+
+When WebLLM translates a page again, it omits the earlier translation of that page from its history. This prevents the model from copying a translation that predates a new glossary term.
+
 ## Storage
 
-| Store                  | Holds                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights and model libraries in the caches WebLLM reads.                                 |
-| IndexedDB              | Translations, image keys, page URLs and titles, series contexts and save times.                                                             |
-| `chrome.storage.local` | Settings, and the API key translator's provider, model and key under their own key, which content scripts never read. Never `storage.sync`. |
+| Store                  | Holds                                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights and model libraries in the caches WebLLM reads.                                                              |
+| IndexedDB              | Translations, image keys, page URLs and titles, series contexts, save times and glossary terms.                                                                          |
+| `chrome.storage.local` | Settings, including translation notes, and the API key translator's provider, model and key under their own key, which content scripts never read. Never `storage.sync`. |
+
+Use **Translate again** to apply glossary or notes changes to a saved translation. **Add a term** translates the current image again when you save the term.
 
 Yomi never caches a screenshot or an area translation. Outside incognito tabs, the selected text can still enter the translator’s series context. The API key translator sends the text and series context to the configured provider.
 
@@ -184,7 +218,7 @@ A job from an incognito tab saves neither its result nor the series context. The
 
 Results and series contexts stay until the user clears them, or until one day, one week or 30 days after they were last saved, as set under **Auto-delete translations** in the options page. Each job deletes the expired ones before it looks for its own result, and the options page does the same when it opens and when the setting changes. Nothing deletes them while Yomi is idle, because the service worker only routes messages.
 
-**History** lists the results newest first, one row per run of results saved on the same page, with a link to that page. Each result keeps the page's URL and `document.title` for it. Deleting a row deletes its results and the series context of its page, and a toast offers to undo it. Version 3 of the database added the page, the image key and the save times. Upgrading clears saved translations and series contexts because old pages lack the referring page address and old series contexts lack a save time.
+**History** lists the results newest first, one row per run of results saved on the same page, with a link to that page. Each result keeps the page's URL and `document.title` for it. Deleting a row deletes its results and the series context of its page, and a toast offers to undo it. Version 3 of the database added the page, the image key and the save times. Upgrades from earlier versions clear saved translations and series contexts because the old records lack the referring page address or save time. Version 4 adds the glossary store and keeps version 3 translations and series contexts. The upgrade also preserves the glossary from earlier builds.
 
 The storage card shows the size of IndexedDB from `usageDetails` in `navigator.storage.estimate()`, which only Chromium reports. In the extension's origin, IndexedDB holds only Yomi's database, because WebLLM keeps its weights in the Cache API.
 

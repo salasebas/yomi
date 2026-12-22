@@ -10,6 +10,7 @@ import {
 	forgetExpired,
 	imageKey,
 	getCachedPage,
+	listGlossaryTerms,
 	locateSeries,
 	LocalTranslator,
 	missingApiSetting,
@@ -18,6 +19,8 @@ import {
 	PipelineModels,
 	prepareNano,
 	putCachedPage,
+	termsForPage,
+	translateWithTerms,
 	translateImage,
 	translateWithChrome,
 	withSeriesContext,
@@ -132,6 +135,15 @@ async function withImage<T>(url: string, use: (image: ImageBitmap) => Promise<T>
 	} finally {
 		image.close();
 	}
+}
+
+/** The reader's glossary terms that apply to the job's site and appear in `texts`. */
+async function pageTerms(job: TranslateJob, texts: readonly string[]) {
+	return termsForPage({
+		terms: await listGlossaryTerms(),
+		texts,
+		site: new URL(job.pageUrl).hostname
+	});
 }
 
 /**
@@ -276,7 +288,13 @@ export class JobRunner {
 				"Download Chrome's Japanese language pack in Yomi's settings."
 			);
 		}
-		return (texts) => (chrome?.translate ?? translateWithChrome)(texts, job.targetLanguage);
+		const translate = chrome?.translate ?? translateWithChrome;
+		return async (texts) =>
+			translateWithTerms({
+				texts,
+				terms: await pageTerms(job, texts),
+				translate: (protectedTexts) => translate(protectedTexts, job.targetLanguage)
+			});
 	}
 
 	private async prepareLocalTranslator(
@@ -301,7 +319,15 @@ export class JobRunner {
 			);
 		}
 		report({ kind: 'stage', stage: 'load-translator' });
-		return this.localTranslator(model, libraryUrl, report);
+		const translator = await this.localTranslator(model, libraryUrl, report);
+		return {
+			translatePage: async (request) =>
+				translator.translatePage({
+					...request,
+					terms: await pageTerms(job, request.texts),
+					notes: job.notes
+				})
+		};
 	}
 
 	private async prepareApiTranslator(signal?: AbortSignal): Promise<PageTranslator> {

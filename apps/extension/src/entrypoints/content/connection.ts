@@ -1,3 +1,4 @@
+import type { GlossaryTerm } from '@yomi/engine';
 import type { ReaderHost, TabCapture } from '@yomi/reader';
 import { base64ToBytes } from '@yomi/reader/base64';
 import {
@@ -16,6 +17,7 @@ import {
 	openSettings,
 	PAGE_PORT,
 	PageRequest,
+	saveTerm,
 	type PageResponse
 } from '@/lib/messages';
 import { saveSettings } from '@/lib/settings';
@@ -93,6 +95,10 @@ export class OffscreenConnection implements ReaderHost {
 			},
 			stop() {}
 		};
+	}
+
+	saveTerm(term: GlossaryTerm): Promise<void> {
+		return saveTerm(term);
 	}
 
 	openSettings(): void {

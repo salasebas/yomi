@@ -3,6 +3,7 @@ import {
 	deleteUnlistedModelFiles,
 	downloadModel,
 	modelLibraryPath,
+	putGlossaryTerms,
 	runningDownloads,
 	stopDownload,
 	useOnnxRuntimeFiles,
@@ -21,8 +22,10 @@ import {
 	PAGE_PORT,
 	PageRequest,
 	readApiConnection,
+	SaveTerm,
 	type ModelsResponse,
-	type PageResponse
+	type PageResponse,
+	type SaveTermReply
 } from '@/lib/messages';
 import { ONNX_RUNTIME_MJS } from '@/lib/onnx-runtime-files';
 
@@ -151,6 +154,17 @@ function serveModels(port: Port): void {
 		});
 	});
 }
+
+browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+	const request = SaveTerm.safeParse(message);
+	if (!request.success) return;
+	putGlossaryTerms([request.data.term]).then(
+		() => sendResponse({ kind: 'saved' } satisfies SaveTermReply),
+		(error: unknown) =>
+			sendResponse({ kind: 'failed', message: String(error) } satisfies SaveTermReply)
+	);
+	return true;
+});
 
 browser.runtime.onConnect.addListener((port) => {
 	if (port.name === PAGE_PORT) servePage(port);
