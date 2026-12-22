@@ -13,7 +13,7 @@
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { isFixedInSettings, progressLabel } from '../labels';
 	import { PageArea } from '../page-area.svelte';
-	import { drawingOf, type PageImage, type Rect } from '../page-image.svelte';
+	import { drawingOf, type PageImage, type Placement, type Rect } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
 	import Overlay from './Overlay.svelte';
 	import TranslatorChoice from './TranslatorChoice.svelte';
@@ -38,8 +38,8 @@
 	const drawing = $derived(drawingOf(target.status));
 
 	const content = $derived(target.placement.content);
-	const visible = $derived(target.placement.visible);
-	const iconOnly = $derived(visible.width < ICON_ONLY_BELOW_WIDTH);
+	const frame = $derived(target.placement.frame);
+	const iconOnly = $derived(frame.width < ICON_ONLY_BELOW_WIDTH);
 	const size = $derived(iconOnly ? 'icon-sm' : 'sm');
 	const label = $derived(iconOnly ? 'sr-only' : undefined);
 
@@ -55,16 +55,24 @@
 			node.style.height = `${height}px`;
 		};
 	}
+
+	/** Everything drawn over the image goes under a bar pinned over the page, as the image does. */
+	function hideUnderBars({ frame, visible }: Placement) {
+		const above = visible.top - frame.top;
+		const below = frame.top + frame.height - visible.top - visible.height;
+		const inset = (covered: number) => (covered >= 1 ? `${covered}px` : '-100vmax');
+		return (node: HTMLElement) => {
+			node.style.clipPath = `inset(${inset(above)} -100vmax ${inset(below)})`;
+		};
+	}
 </script>
 
 <div
-	class={[
-		'pointer-events-none absolute inset-s-0 inset-bs-0',
-		target.placement.footerBelow && 'overflow-clip'
-	]}
+	class="pointer-events-none absolute inset-s-0 inset-bs-0"
 	data-yomi-frame={target.status.kind}
 	data-yomi-area={target instanceof PageArea ? '' : undefined}
-	{@attach place(visible)}
+	{@attach place(frame)}
+	{@attach hideUnderBars(target.placement)}
 >
 	{#if drawing && !target.showOriginal && !peeked}
 		<div class="absolute inset-0 overflow-hidden">
@@ -72,8 +80,8 @@
 				class="absolute inset-s-0 inset-bs-0"
 				{@attach place({
 					...content,
-					left: content.left - visible.left,
-					top: content.top - visible.top
+					left: content.left - frame.left,
+					top: content.top - frame.top
 				})}
 			>
 				<Overlay

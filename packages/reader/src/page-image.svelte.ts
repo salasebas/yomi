@@ -13,12 +13,14 @@ export interface Rect {
 	readonly height: number;
 }
 
-/** Where the image's pixels are drawn, and the part of them the page neither clips nor covers with a bar. */
+/** Where the image is, in three nested parts. */
 export interface Placement {
+	/** Where its pixels are drawn. */
 	readonly content: Rect;
+	/** The part of `content` that the image's box and its ancestors do not clip. */
+	readonly frame: Rect;
+	/** The part of `frame` that no bar pinned over the page covers. */
 	readonly visible: Rect;
-	/** A footer pinned over the image cuts `visible` short. */
-	readonly footerBelow: boolean;
 }
 
 export interface DecodedPatch {
@@ -80,10 +82,8 @@ function sourceOf(image: HTMLImageElement): string {
 export function placementOf(image: HTMLImageElement): Placement {
 	const box = documentRect(image.getBoundingClientRect());
 	const content = contentRect(image, box);
-	return {
-		content,
-		...clipByPinnedBars(image, clipByAncestors(image, intersect(content, box)))
-	};
+	const frame = clipByAncestors(image, intersect(content, box));
+	return { content, frame, visible: clipByPinnedBars(image, frame) };
 }
 
 function documentRect(rect: Rect): Rect {
@@ -163,16 +163,12 @@ function clipByAncestors(image: HTMLImageElement, rect: Rect): Rect {
 }
 
 /** Shrinks `rect` to what lies between the headers and footers that stay in place while the image scrolls under them. */
-function clipByPinnedBars(
-	image: HTMLImageElement,
-	rect: Rect
-): Pick<Placement, 'visible' | 'footerBelow'> {
+function clipByPinnedBars(image: HTMLImageElement, rect: Rect): Rect {
 	const left = Math.max(rect.left - window.scrollX, 0);
 	const right = Math.min(rect.left - window.scrollX + rect.width, window.innerWidth);
 	let top = rect.top - window.scrollY;
 	let bottom = top + rect.height;
-	if (left >= right || bottom <= 0 || top >= window.innerHeight)
-		return { visible: rect, footerBelow: false };
+	if (left >= right || bottom <= 0 || top >= window.innerHeight) return rect;
 
 	const barAt = (y: number) =>
 		pinnedCoversAt(image, (left + right) / 2, y).find(
@@ -184,17 +180,12 @@ function clipByPinnedBars(
 		if (!bar || bar.bottom <= top) break;
 		top = bar.bottom;
 	}
-	let footerBelow = false;
 	while (top < bottom) {
 		const bar = barAt(Math.min(bottom, window.innerHeight) - 1);
 		if (!bar || bar.top >= bottom) break;
 		bottom = bar.top;
-		footerBelow = true;
 	}
-	return {
-		visible: { ...rect, top: top + window.scrollY, height: Math.max(0, bottom - top) },
-		footerBelow
-	};
+	return { ...rect, top: top + window.scrollY, height: Math.max(0, bottom - top) };
 }
 
 /** The painted surfaces over `image` at a viewport point that are fixed or sticky, topmost first. */
@@ -253,9 +244,7 @@ function sameRect(a: Rect, b: Rect): boolean {
 
 function samePlacement(a: Placement, b: Placement): boolean {
 	return (
-		sameRect(a.content, b.content) &&
-		sameRect(a.visible, b.visible) &&
-		a.footerBelow === b.footerBelow
+		sameRect(a.content, b.content) && sameRect(a.visible, b.visible) && sameRect(a.frame, b.frame)
 	);
 }
 
@@ -264,8 +253,8 @@ export class PageImage {
 	readonly url: string;
 	placement = $state<Placement>({
 		content: { left: 0, top: 0, width: 0, height: 0 },
-		visible: { left: 0, top: 0, width: 0, height: 0 },
-		footerBelow: false
+		frame: { left: 0, top: 0, width: 0, height: 0 },
+		visible: { left: 0, top: 0, width: 0, height: 0 }
 	});
 	status = $state.raw<ImageStatus>({ kind: 'idle' });
 	download = $state.raw<DownloadStatus>({ kind: 'idle' });

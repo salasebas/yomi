@@ -204,20 +204,26 @@ test('a click inside the buttons over an image stays off the page', async ({ con
 	await expect(image).not.toHaveAttribute('data-clicked');
 });
 
-test('the buttons over an image stay below the bars pinned over the page', async ({ context }) => {
+test('the buttons keep the corner of their image and go under the bars pinned over the page', async ({
+	context
+}) => {
 	const page = await context.newPage();
 	await page.goto(playground);
 	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 7', exact: true });
-	const filters = page.locator('.filter-bar');
-	await image.evaluate((element) =>
-		window.scrollBy({ top: element.getBoundingClientRect().top + 60, behavior: 'instant' })
-	);
-	const bar = await filters.boundingBox();
-	const box = await image.boundingBox();
-	if (!bar || !box) throw new Error('The filters or the image have no box');
+	const scrollTopTo = (y: number) =>
+		image.evaluate(
+			(element, y) =>
+				window.scrollBy({ top: element.getBoundingClientRect().top - y, behavior: 'instant' }),
+			y
+		);
+	await scrollTopTo(0);
+	const bar = await page.locator('.filter-bar').boundingBox();
+	if (!bar) throw new Error('The filters have no box');
 	const barBottom = bar.y + bar.height;
-	expect(box.y).toBeLessThan(barBottom);
+	await scrollTopTo(barBottom - 24);
+	const box = await image.boundingBox();
+	if (!box) throw new Error('The image has no box');
 
 	const translate = page
 		.locator('yomi-reader')
@@ -225,7 +231,16 @@ test('the buttons over an image stay below the bars pinned over the page', async
 	await page.mouse.move(box.x + box.width / 2, barBottom + 100);
 	await expect(translate).toBeVisible();
 	const button = await translate.boundingBox();
-	expect(button?.y).toBeGreaterThanOrEqual(barBottom);
+	if (!button) throw new Error('The button has no box');
+	expect(button.y).toBeCloseTo(box.y + 8, 0);
+	expect(button.x + button.width).toBeCloseTo(box.x + box.width - 8, 0);
+	const topmostAt = (y: number) =>
+		page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [
+			button.x + button.width / 2,
+			y
+		] as const);
+	expect(await topmostAt(barBottom - 4)).not.toBe('YOMI-READER');
+	expect(await topmostAt(barBottom + 4)).toBe('YOMI-READER');
 
 	await page.mouse.move(box.x + box.width / 2, barBottom - 10);
 	await expect(translate).toHaveCount(0);
