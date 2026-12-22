@@ -241,3 +241,14 @@ describe('withoutPage', () => {
 		expect(withoutPage(context, ['相川さん', 'いいの!?']).recentPages).toEqual([earlier, same]);
 	});
 });
+
+test('streaming and final checks allow a long glossary expansion only for the matching text', () => {
+	const target = 'The Grand Master of the Royal Order of the Silver Moon';
+	const terms = [GlossaryTerm.parse({ source: '枢', target })];
+	const answer = JSON.stringify({ translations: { 1: target } });
+	const streamed: string[] = [];
+	new PageAnswerStream(['枢'], (_, text) => streamed.push(text), terms).write(answer);
+	expect(streamed).toEqual([target]);
+	expect(parsePageAnswer(answer, ['枢'], false, terms).translations).toEqual([target]);
+	expect(() => parsePageAnswer(answer, ['月'], false, terms)).toThrow(TranslationFormatError);
+});

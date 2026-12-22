@@ -24,6 +24,7 @@ import {
 	translateImage,
 	translateWithChrome,
 	withSeriesContext,
+	withoutPage,
 	type ApiConnection,
 	type LocalModel,
 	type ModelLibrary,
@@ -137,7 +138,6 @@ async function withImage<T>(url: string, use: (image: ImageBitmap) => Promise<T>
 	}
 }
 
-/** The reader's glossary terms that apply to the job's site and appear in `texts`. */
 async function pageTerms(job: TranslateJob, texts: readonly string[]) {
 	return termsForPage({
 		terms: await listGlossaryTerms(),
@@ -183,7 +183,7 @@ export class JobRunner {
 		const cached =
 			key === undefined || job.cache === 'refresh'
 				? undefined
-				: await getCachedPage(key, job.targetLanguage, job.bubblesOnly);
+				: await getCachedPage(key, job.targetLanguage, job.bubblesOnly, job.pageUrl);
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
@@ -324,6 +324,7 @@ export class JobRunner {
 			translatePage: async (request) =>
 				translator.translatePage({
 					...request,
+					context: withoutPage(request.context, request.texts),
 					terms: await pageTerms(job, request.texts),
 					notes: job.notes
 				})

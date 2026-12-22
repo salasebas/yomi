@@ -1,4 +1,4 @@
-import type { GlossaryTerm, PageRegion } from '@yomi/engine';
+import type { TranslatedPage, PageRegion } from '@yomi/engine';
 import { boxBetween, cropCapture, MIN_AREA_SIDE, type ViewportRect } from './area';
 import { blobToDataUrl } from './base64';
 import { isTypingTarget, PEEK_KEY, type ReaderCommand } from './commands';
@@ -198,15 +198,17 @@ export class Reader {
 		return this.hovered instanceof PageImage ? this.hovered : undefined;
 	}
 
-	/** The hostname a term added from this page can be limited to. */
-	get site(): string {
-		return location.hostname;
-	}
-
-	/** Saves `term` to the glossary, then translates `image` again with it. */
-	async addTerm(image: PageImage, term: GlossaryTerm): Promise<void> {
-		await this.host.saveTerm(term);
-		this.translate(image, true);
+	openTermForm(
+		node: HTMLElement,
+		image: PageImage,
+		page: TranslatedPage,
+		close: () => void
+	): () => void {
+		return this.host.openTermForm(node, page, (saved) => {
+			close();
+			if (saved && image.status.kind === 'done' && image.status.page === page)
+				this.translate(image, true);
+		});
 	}
 
 	get shown(): PageImage[] {

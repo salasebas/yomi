@@ -1,4 +1,9 @@
-import type { GlossaryTerm, ResultLifetime, TargetLanguage, TranslationNotes } from '@yomi/engine';
+import type {
+	TranslatedPage,
+	ResultLifetime,
+	TargetLanguage,
+	TranslationNotes
+} from '@yomi/engine';
 import type { ComposeRequest, JobUpdate, TranslateJob, TranslatorKind } from './job';
 
 /** The settings a reader works with, for the page it runs on. */
@@ -36,8 +41,11 @@ export interface ReaderHost {
 	compose(request: ComposeRequest): Promise<Blob>;
 	/** The translators this app offers. */
 	readonly translators: readonly TranslatorKind[];
-	/** Saves a term to the glossary that jobs read; resolves once a new job would use it. */
-	saveTerm(term: GlossaryTerm): Promise<void>;
+	openTermForm(
+		node: HTMLElement,
+		page: TranslatedPage,
+		finish: (saved: boolean) => void
+	): () => void;
 	/** Shows where the user changes the translator and the language pack. */
 	openSettings(): void;
 	/** Saves the translator the user picked, then shows where they set it up. */

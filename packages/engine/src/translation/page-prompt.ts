@@ -75,17 +75,12 @@ function termsBlock(terms: readonly GlossaryTerm[]): string {
 		.join('\n')}`;
 }
 
-/**
- * The series context, leaving out the glossary entries and the lines of previous pages that the
- * reader's terms replace: those whose source contains a term or is part of one, such as
- * `相川さん` for the term `相川`.
- */
 function contextBlock(context: SeriesContext, terms: readonly GlossaryTerm[]): string {
-	const replaced = (source: string) =>
+	const overlapsReaderTerm = (source: string) =>
 		terms.some((term) => source.includes(term.source) || term.source.includes(source));
 	const parts: string[] = [];
 	if (context.summary) parts.push(`Story so far: ${context.summary}`);
-	const glossary = context.glossary.filter((entry) => !replaced(entry.source));
+	const glossary = context.glossary.filter((entry) => !overlapsReaderTerm(entry.source));
 	if (glossary.length > 0) {
 		parts.push(
 			`Glossary (always translate these the same way):\n${glossary
@@ -94,7 +89,7 @@ function contextBlock(context: SeriesContext, terms: readonly GlossaryTerm[]): s
 		);
 	}
 	const recentPages = context.recentPages
-		.map((page) => page.filter((line) => !replaced(line.source)))
+		.map((page) => page.filter((line) => !overlapsReaderTerm(line.source)))
 		.filter((page) => page.length > 0);
 	if (recentPages.length > 0) {
 		parts.push(`Previous pages:\n${recentDialogue({ ...context, recentPages })}`);
@@ -162,8 +157,17 @@ const LEADING_REASONING = /^\s*<think>[\s\S]*?<\/think>/;
  * Spanish and English run up to about four characters per Japanese one; a translation far past
  * that is a model repeating itself, not a translation.
  */
-function isRunaway(translation: string, source: string): boolean {
-	return translation.length > 40 + 10 * source.length;
+function isRunaway(translation: string, source: string, terms: readonly GlossaryTerm[]): boolean {
+	let limit = 40 + 10 * source.length;
+	if (translation.length <= limit) return false;
+	for (const term of terms) {
+		const expansion = term.target.length - 10 * term.source.length;
+		if (expansion <= 0) continue;
+		const matches =
+			Math.min(source.split(term.source).length, translation.split(term.target).length) - 1;
+		limit += matches * expansion;
+	}
+	return translation.length > limit;
 }
 
 /** Gets the translation of the text at `index`, in reading order. */
@@ -181,13 +185,17 @@ export class PageAnswerStream {
 	private head = '';
 	private inJson = false;
 
-	constructor(texts: readonly string[], onTranslation: TranslationListener) {
+	constructor(
+		texts: readonly string[],
+		onTranslation: TranslationListener,
+		terms: readonly GlossaryTerm[] = []
+	) {
 		this.parser.onValue = ({ key, value }) => {
 			const index = Number(key) - 1;
 			const source = texts[index];
 			if (typeof value !== 'string' || source === undefined) return;
 			const translation = value.trim();
-			if (translation && !isRunaway(translation, source)) onTranslation(index, translation);
+			if (translation && !isRunaway(translation, source, terms)) onTranslation(index, translation);
 		};
 		// JSONParser throws from `write` unless `onError` is set. After an error or the end of the
 		// JSON, it reports no more values.
@@ -210,7 +218,8 @@ export class PageAnswerStream {
 export function parsePageAnswer(
 	raw: string,
 	texts: readonly string[],
-	refresh: boolean
+	refresh: boolean,
+	terms: readonly GlossaryTerm[] = []
 ): PageAnswer {
 	let json: unknown;
 	try {
@@ -218,13 +227,14 @@ export function parsePageAnswer(
 	} catch {
 		throw new TranslationFormatError('The model did not answer with JSON');
 	}
-	return validatePageAnswer(json, texts, refresh);
+	return validatePageAnswer(json, texts, refresh, terms);
 }
 
 export function validatePageAnswer(
 	json: unknown,
 	texts: readonly string[],
-	refresh: boolean
+	refresh: boolean,
+	terms: readonly GlossaryTerm[] = []
 ): PageAnswer {
 	const count = texts.length;
 	const parsed = pageOutput(count, refresh).safeParse(json);
@@ -244,7 +254,7 @@ export function validatePageAnswer(
 		throw new TranslationFormatError(`The model left out text ${missing.join(', ')}`);
 	}
 	const runaway = translations.flatMap((text, index) =>
-		isRunaway(text ?? '', texts[index] ?? '') ? [index + 1] : []
+		isRunaway(text ?? '', texts[index] ?? '', terms) ? [index + 1] : []
 	);
 	if (runaway.length > 0) {
 		throw new TranslationFormatError(`The translation of text ${runaway.join(', ')} ran away`);
@@ -263,13 +273,17 @@ export interface PageRequest {
 	readonly texts: readonly string[];
 	readonly target: TargetLanguage;
 	readonly context: SeriesContext;
-	readonly terms?: readonly GlossaryTerm[];
-	readonly notes?: TranslationNotes;
+
 	/**
 	 * Gets each translation as soon as the model has written it; when the answer fails its check,
 	 * the retry reports every text again.
 	 */
 	readonly onTranslation: TranslationListener;
+}
+
+export interface LocalInstructions {
+	readonly terms?: readonly GlossaryTerm[];
+	readonly notes?: TranslationNotes;
 }
 
 /** A translator that answers a whole page in one request. */
@@ -288,16 +302,17 @@ export async function answerPage(
 		prompt: PagePrompt;
 		stream: PageAnswerStream;
 		attempt: number;
-	}) => Promise<{ answer: string; finishReason: string | null | undefined }>
+	}) => Promise<{ answer: string; finishReason: string | null | undefined }>,
+	{ terms = [], notes = NO_NOTES }: LocalInstructions = {}
 ): Promise<PageAnswer> {
 	const refresh = needsRefresh(request.context);
-	const prompt = buildPagePrompt({ terms: [], notes: NO_NOTES, ...request, refresh });
+	const prompt = buildPagePrompt({ ...request, terms, notes, refresh });
 	let lastError: unknown;
 	for (let attempt = 0; attempt < 2; attempt++) {
-		const stream = new PageAnswerStream(request.texts, request.onTranslation);
+		const stream = new PageAnswerStream(request.texts, request.onTranslation, terms);
 		const { answer, finishReason } = await ask({ prompt, stream, attempt });
 		try {
-			return parsePageAnswer(answer, request.texts, refresh);
+			return parsePageAnswer(answer, request.texts, refresh, terms);
 		} catch (error) {
 			if (!(error instanceof TranslationFormatError)) throw error;
 			console.warn('Yomi: unexpected answer from the translator', {

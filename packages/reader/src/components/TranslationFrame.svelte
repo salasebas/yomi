@@ -17,7 +17,6 @@
 	import { drawingOf, type PageImage, type Placement, type Rect } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
 	import Overlay from './Overlay.svelte';
-	import TermForm from './TermForm.svelte';
 	import TranslatorChoice from './TranslatorChoice.svelte';
 
 	let {
@@ -186,15 +185,16 @@
 						{/if}
 					</div>
 					{#if image && usesGlossary && addingTerm}
-						<TermForm
-							page={target.status.page}
-							site={reader.site}
-							onSave={async (term) => {
-								await reader.addTerm(image, term);
-								addingTerm = false;
+						{@const page = target.status.page}
+						<div
+							{@attach (node) => {
+								const dispose = reader.openTermForm(node, image, page, () => (addingTerm = false));
+								return () => {
+									addingTerm = false;
+									dispose();
+								};
 							}}
-							onCancel={() => (addingTerm = false)}
-						/>
+						></div>
 					{/if}
 				{:else if target.status.error.code === 'chrome-translator-unsupported'}
 					<TranslatorChoice

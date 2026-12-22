@@ -2,9 +2,16 @@ import {
 	chromeTranslatorAvailability,
 	putGlossaryTerms,
 	translateWithChrome,
-	type GlossaryTerm
+	type GlossaryTerm,
+	type TranslatedPage
 } from '@yomi/engine';
-import { Reader, type ReaderHost, type ReaderSettings, type TabCapture } from '@yomi/reader';
+import {
+	Reader,
+	TermForm,
+	type ReaderHost,
+	type ReaderSettings,
+	type TabCapture
+} from '@yomi/reader';
 import {
 	isFinal,
 	type ComposeRequest,
@@ -108,9 +115,24 @@ class InPageHost implements ReaderHost {
 		readonly chooseTranslator: (translator: TranslatorKind) => void
 	) {}
 
-	/** The worker that runs jobs shares this page's origin, so it reads the same glossary. */
-	saveTerm(term: GlossaryTerm): Promise<void> {
-		return putGlossaryTerms([term]);
+	openTermForm(
+		node: HTMLElement,
+		page: TranslatedPage,
+		finish: (saved: boolean) => void
+	): () => void {
+		const form = mount(TermForm, {
+			target: node,
+			props: {
+				page,
+				site: location.hostname,
+				onSave: async (term: GlossaryTerm) => {
+					await putGlossaryTerms([term]);
+					finish(true);
+				},
+				onCancel: () => finish(false)
+			}
+		});
+		return () => void unmount(form);
 	}
 
 	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void {

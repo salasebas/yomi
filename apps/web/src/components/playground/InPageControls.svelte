@@ -31,34 +31,25 @@
 	import {
 		loadPreferences,
 		PLAYGROUND_TRANSLATORS,
-		savePreferences
+		savePreferences,
+		watchPreferences,
+		type Preferences
 	} from '../../playground/in-page-preferences';
 	import { shortcutKeys } from '../../playground/shortcuts';
 
 	let { onShowSettings }: { onShowSettings: () => void } = $props();
 
 	const localModel = LOCAL_MODELS[0];
-	const initial = loadPreferences();
-	let targetLanguage = $state(initial.targetLanguage);
-	let translator = $state(initial.translator);
-	let autoTranslate = $state(initial.autoTranslate);
-	let hoverButtons = $state(initial.hoverButtons);
-	let bubblesOnly = $state(initial.bubblesOnly);
-	let notes = $state.raw(initial.notes);
+	let preferences = $state.raw(loadPreferences());
 	let session = $state.raw<InPageSession>();
 	let extensionActive = $state(false);
 	let webGpu = $state<boolean | undefined>();
 	let languagePackDownloading = $state(false);
 
 	const settings: ReaderSettings = $derived({
-		targetLanguage,
-		translator,
+		...preferences,
 		localModel: localModel?.id ?? '',
-		notes,
-		resultLifetime: 'forever',
-		autoTranslate,
-		hoverButtons,
-		bubblesOnly
+		resultLifetime: 'forever'
 	});
 
 	const shortcuts = COMMAND_SHORTCUTS.map(({ description, key }) => ({
@@ -84,7 +75,9 @@
 		const observer = new MutationObserver(updateReader);
 		observer.observe(document.documentElement, { childList: true });
 		updateReader();
+		const stopWatching = watchPreferences((next) => (preferences = next));
 		return () => {
+			stopWatching();
 			observer.disconnect();
 			session?.stop();
 		};
@@ -94,23 +87,20 @@
 		const next = settings;
 		const reader = session?.reader;
 		untrack(() => reader?.updateSettings(next));
-		savePreferences({
-			targetLanguage,
-			translator,
-			autoTranslate,
-			hoverButtons,
-			bubblesOnly,
-			notes
-		});
 	});
 
+	function updatePreferences(patch: Partial<Preferences>): void {
+		preferences = { ...preferences, ...patch };
+		savePreferences(patch);
+	}
+
 	function setTarget(value: string): void {
-		if (isTargetLanguage(value)) targetLanguage = value;
+		if (isTargetLanguage(value)) updatePreferences({ targetLanguage: value });
 	}
 
 	function setTranslator(value: string): void {
 		const kind = PLAYGROUND_TRANSLATORS.find((candidate) => candidate === value);
-		if (kind) translator = kind;
+		if (kind) updatePreferences({ translator: kind });
 	}
 
 	function chooseTranslator(kind: TranslatorKind): void {
@@ -136,10 +126,10 @@
 				<Select.Root
 					disabled={languagePackDownloading}
 					type="single"
-					bind:value={() => targetLanguage, setTarget}
+					bind:value={() => preferences.targetLanguage, setTarget}
 				>
 					<Select.Trigger id="in-page-language" class="w-full">
-						{LANGUAGE_NAMES[targetLanguage]}
+						{LANGUAGE_NAMES[preferences.targetLanguage]}
 					</Select.Trigger>
 					<Select.Content>
 						<Select.Group>
@@ -153,9 +143,9 @@
 
 			<Field.Field>
 				<Field.Label for="in-page-translator">Translator</Field.Label>
-				<Select.Root type="single" bind:value={() => translator, setTranslator}>
+				<Select.Root type="single" bind:value={() => preferences.translator, setTranslator}>
 					<Select.Trigger id="in-page-translator" class="w-full">
-						{TRANSLATOR_NAMES[translator]}
+						{TRANSLATOR_NAMES[preferences.translator]}
 					</Select.Trigger>
 					<Select.Content>
 						<Select.Group>
@@ -172,7 +162,7 @@
 				<Field.Description>
 					{#if webGpu === false}
 						This device has no WebGPU, so only Chrome's translator is available.
-					{:else if translator === 'chrome'}
+					{:else if preferences.translator === 'chrome'}
 						Built into Chrome. Translates each bubble on its own.
 					{:else}
 						Runs on your GPU and reads the whole page, so names and tone stay consistent.
@@ -181,8 +171,11 @@
 			</Field.Field>
 		</div>
 
-		{#if translator === 'chrome'}
-			<ChromeLanguagePack target={targetLanguage} bind:downloading={languagePackDownloading} />
+		{#if preferences.translator === 'chrome'}
+			<ChromeLanguagePack
+				target={preferences.targetLanguage}
+				bind:downloading={languagePackDownloading}
+			/>
 		{:else if localModel}
 			<ModelRow model={localModel} downloads={inPageDownloads} />
 		{/if}
@@ -196,7 +189,12 @@
 					Each page translates when it enters the viewport, every time you open the playground.
 				</Field.Description>
 			</Field.Content>
-			<Switch id="in-page-auto" bind:checked={autoTranslate} />
+			<Switch
+				id="in-page-auto"
+				bind:checked={
+					() => preferences.autoTranslate, (value) => updatePreferences({ autoTranslate: value })
+				}
+			/>
 		</Field.Field>
 
 		<Field.Field orientation="horizontal">
@@ -207,7 +205,7 @@
 				</Field.Description>
 			</Field.Content>
 			<Button
-				disabled={!session || autoTranslate || session.reader.translatingPage}
+				disabled={!session || preferences.autoTranslate || session.reader.translatingPage}
 				onclick={() => session?.reader.translatePage()}
 			>
 				<LanguagesIcon />
@@ -223,7 +221,12 @@
 					select an area or translate as you scroll.</Field.Description
 				>
 			</Field.Content>
-			<Switch id="in-page-hover" bind:checked={hoverButtons} />
+			<Switch
+				id="in-page-hover"
+				bind:checked={
+					() => preferences.hoverButtons, (value) => updatePreferences({ hoverButtons: value })
+				}
+			/>
 		</Field.Field>
 
 		<Field.Field orientation="horizontal">
@@ -233,7 +236,12 @@
 					>Sound effects, signs and other text outside speech bubbles stay as drawn.</Field.Description
 				>
 			</Field.Content>
-			<Switch id="in-page-bubbles-only" bind:checked={bubblesOnly} />
+			<Switch
+				id="in-page-bubbles-only"
+				bind:checked={
+					() => preferences.bubblesOnly, (value) => updatePreferences({ bubblesOnly: value })
+				}
+			/>
 		</Field.Field>
 
 		<Field.Separator />
@@ -277,7 +285,10 @@
 				<Accordion.Trigger>Translation notes</Accordion.Trigger>
 				<Accordion.Content>
 					<Field.Group>
-						<TranslationNotesFields {notes} onChange={(next) => (notes = next)} />
+						<TranslationNotesFields
+							notes={preferences.notes}
+							onChange={(notes) => updatePreferences({ notes })}
+						/>
 					</Field.Group>
 				</Accordion.Content>
 			</Accordion.Item>

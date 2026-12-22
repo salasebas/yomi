@@ -244,3 +244,20 @@ describe('ApiTranslator', () => {
 		expect(String(error)).not.toContain(KEY);
 	});
 });
+
+test('extra local instructions on a page request never reach the API provider', async () => {
+	const sent = fakeProvider([openAiStream(ANSWER)]);
+	const request = {
+		texts: TEXTS,
+		target: 'en' as const,
+		context: CONTEXT,
+		onTranslation: () => {},
+		notes: { text: 'Private guidance', tone: 'formal', honorifics: 'keep' },
+		terms: [{ source: 'こんにちは', target: 'Private greeting', site: '', note: '' }]
+	};
+	await new ApiTranslator({ provider: 'openai', model: 'test-model', apiKey: KEY }).translatePage(
+		request
+	);
+	expect(sent).toHaveLength(1);
+	expect(sent[0]?.body).not.toContain('Private');
+});

@@ -7,7 +7,13 @@ import type {
 import { downloadModel, type ModelDefinition, type ProgressListener } from '../storage/model-store';
 import qwen3_4b from './local-models/Qwen3-4B-q4f16_1-MLC.json';
 import { QWEN3_4B_LIBRARY, type ModelLibrary } from './model-libraries';
-import { answerPage, type PageAnswer, type PageRequest, type PageTranslator } from './page-prompt';
+import {
+	answerPage,
+	type LocalInstructions,
+	type PageAnswer,
+	type PageRequest,
+	type PageTranslator
+} from './page-prompt';
 
 /** A WebLLM model whose files are pinned and verified like every other model. */
 export interface LocalModel extends ModelDefinition {
@@ -113,35 +119,39 @@ export class LocalTranslator implements PageTranslator {
 	}
 
 	/** Translates the texts of one page in one request. */
-	translatePage(request: PageRequest): Promise<PageAnswer> {
-		return answerPage(request, async ({ prompt, stream, attempt }) => {
-			const start = performance.now();
-			const chunks = await this.engine.chat.completions.create({
-				messages: [
-					{ role: 'system', content: prompt.system },
-					{ role: 'user', content: prompt.user }
-				],
-				temperature: 0.3,
-				max_tokens: prompt.maxTokens,
-				response_format: { type: 'json_object', schema: prompt.schema },
-				extra_body: { enable_thinking: false },
-				stream: true,
-				stream_options: { include_usage: true }
-			});
-			let answer = '';
-			let finishReason: ChatCompletionFinishReason | undefined;
-			let usage: CompletionUsage | undefined;
-			for await (const chunk of chunks) {
-				const choice = chunk.choices[0];
-				const delta = choice?.delta.content ?? '';
-				answer += delta;
-				stream.write(delta);
-				finishReason = choice?.finish_reason ?? finishReason;
-				usage = chunk.usage ?? usage;
-			}
-			this.onReply?.({ attempt, ms: performance.now() - start, finishReason, usage, answer });
-			return { answer, finishReason };
-		});
+	translatePage(request: PageRequest & LocalInstructions): Promise<PageAnswer> {
+		return answerPage(
+			request,
+			async ({ prompt, stream, attempt }) => {
+				const start = performance.now();
+				const chunks = await this.engine.chat.completions.create({
+					messages: [
+						{ role: 'system', content: prompt.system },
+						{ role: 'user', content: prompt.user }
+					],
+					temperature: 0.3,
+					max_tokens: prompt.maxTokens,
+					response_format: { type: 'json_object', schema: prompt.schema },
+					extra_body: { enable_thinking: false },
+					stream: true,
+					stream_options: { include_usage: true }
+				});
+				let answer = '';
+				let finishReason: ChatCompletionFinishReason | undefined;
+				let usage: CompletionUsage | undefined;
+				for await (const chunk of chunks) {
+					const choice = chunk.choices[0];
+					const delta = choice?.delta.content ?? '';
+					answer += delta;
+					stream.write(delta);
+					finishReason = choice?.finish_reason ?? finishReason;
+					usage = chunk.usage ?? usage;
+				}
+				this.onReply?.({ attempt, ms: performance.now() - start, finishReason, usage, answer });
+				return { answer, finishReason };
+			},
+			request
+		);
 	}
 
 	async unload(): Promise<void> {

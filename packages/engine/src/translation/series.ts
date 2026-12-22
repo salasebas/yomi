@@ -134,10 +134,7 @@ export function withSeriesContext(
 	incognito: boolean
 ): PageTranslate {
 	return async (texts, onTranslation) => {
-		const context = withoutPage(
-			contextFor(await getSeriesContext(location.series), location),
-			texts
-		);
+		const context = contextFor(await getSeriesContext(location.series), location);
 		const answer = await translator.translatePage({
 			texts,
 			target,

@@ -28,7 +28,6 @@ const TONE_RULES: Record<TranslationNotes['tone'], string | undefined> = {
 	formal: 'Use a formal, polite tone.'
 };
 
-/** The notes as lines for the model's instructions; empty when every choice is left to the model. */
 export function notesLines(notes: TranslationNotes): string[] {
 	const text = notes.text.trim();
 	return [

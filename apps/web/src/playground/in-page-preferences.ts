@@ -25,22 +25,43 @@ const Preferences = z.object({
 
 export type Preferences = z.infer<typeof Preferences>;
 
-/** The in-page reader's settings from this browser's storage; missing or invalid fields take their defaults. */
+/** Missing fields fall back to the original settings record, then to their defaults. */
 export function loadPreferences(): Preferences {
-	let stored: unknown = {};
+	const stored: Record<string, unknown> = {};
 	try {
-		stored = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+		Object.assign(stored, JSON.parse(localStorage.getItem(KEY) ?? '{}'));
 	} catch (error) {
 		console.warn('The playground could not read its in-page settings', error);
 	}
-	const parsed = Preferences.safeParse(stored);
-	return parsed.success ? parsed.data : Preferences.parse({});
+	for (const field of Object.keys(Preferences.shape)) {
+		try {
+			const value = localStorage.getItem(`${KEY}:${field}`);
+			if (value !== null) stored[field] = JSON.parse(value);
+		} catch (error) {
+			console.warn('The playground could not read an in-page preference', error);
+		}
+	}
+	return Preferences.parse(stored);
 }
 
-export function savePreferences(preferences: Preferences): void {
+export function savePreferences(patch: Partial<Preferences>): void {
 	try {
-		localStorage.setItem(KEY, JSON.stringify(preferences));
+		for (const [field, value] of Object.entries(patch)) {
+			localStorage.setItem(`${KEY}:${field}`, JSON.stringify(value));
+		}
 	} catch (error) {
 		console.warn('The playground could not save its in-page settings', error);
 	}
+}
+
+export function watchPreferences(onChange: (preferences: Preferences) => void): () => void {
+	function update(event: StorageEvent): void {
+		if (event.storageArea !== localStorage) return;
+		if (event.key === null || event.key === KEY || event.key.startsWith(`${KEY}:`)) {
+			onChange(loadPreferences());
+		}
+	}
+
+	window.addEventListener('storage', update);
+	return () => window.removeEventListener('storage', update);
 }

@@ -73,3 +73,66 @@ test('Translate this page tries again the images that failed', async ({ page }) 
 	await expect(failed).toHaveCount(0);
 	await expect(page.locator('[data-yomi-frame="working"]')).toHaveCount(1);
 });
+
+test('only a user action saves a glossary term and retranslates the image', async ({ page }) => {
+	await page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
+	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
+	await page.keyboard.press('Alt+Shift+KeyM');
+	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
+	const box = { x1: 100, y1: 100, x2: 300, y2: 300 };
+	const region = { kind: 'free', texts: [box], source: '猫', translation: 'Cat' };
+	await report(page, {
+		kind: 'done',
+		result: { page: { width: 1000, height: 1400, regions: [region] }, patches: [] }
+	});
+	await page.getByRole('button', { name: 'Add a term' }).click();
+	const term = page.locator('[data-yomi-frame]').getByLabel('Term', { exact: true });
+	await page.getByRole('list', { name: 'Bubbles on this page' }).getByText('猫').selectText();
+	await expect(term).toHaveValue('猫');
+	await page.locator('[data-yomi-frame]').getByLabel('Translation', { exact: true }).fill('Kitty');
+	const save = page.getByRole('button', { name: 'Save and translate' });
+	await save.evaluate((button) => {
+		if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a save button');
+		button.click();
+		button.form?.requestSubmit();
+	});
+	await expect(save).toBeEnabled();
+	await save.click();
+	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
+});
+
+test('changing a separate preference in another tab preserves translation notes', async ({
+	page,
+	context
+}) => {
+	const other = await context.newPage();
+	await other.goto('/playground', { waitUntil: 'networkidle' });
+	for (const tab of [page, other])
+		await tab.getByRole('button', { name: 'Translation notes' }).click();
+	const notes = (tab: Page) => tab.getByRole('textbox', { name: 'Notes', exact: true });
+	await page.bringToFront();
+	await notes(page).fill('Keep the original name.');
+	await other.bringToFront();
+	await expect(notes(other)).toHaveValue('Keep the original name.');
+	await other.locator('#in-page-hover').click();
+	await page.reload({ waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Translation notes' }).click();
+	await expect(notes(page)).toHaveValue('Keep the original name.');
+});
+
+test('a site address without a hostname cannot replace a global term', async ({ page }) => {
+	await page.getByRole('button', { name: 'Glossary', exact: true }).click();
+	const source = page.getByRole('textbox', { name: 'Term', exact: true });
+	const target = page.getByRole('textbox', { name: 'Translation', exact: true });
+	const add = page.getByRole('button', { name: 'Add term', exact: true });
+	await source.fill('猫');
+	await target.fill('Cat');
+	await add.click();
+	await expect(page.getByText('猫 → Cat', { exact: true })).toBeVisible();
+	await source.fill('猫');
+	await target.fill('Kitty');
+	await page.getByRole('textbox', { name: 'Site', exact: true }).fill('file:///tmp/manga.html');
+	await add.click();
+	await expect(page.getByText('file:///tmp/manga.html is not a site address.')).toBeVisible();
+	await expect(page.getByText('猫 → Cat', { exact: true })).toBeVisible();
+});

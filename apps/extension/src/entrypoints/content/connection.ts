@@ -1,4 +1,4 @@
-import type { GlossaryTerm } from '@yomi/engine';
+import type { TranslatedPage } from '@yomi/engine';
 import type { ReaderHost, TabCapture } from '@yomi/reader';
 import { base64ToBytes } from '@yomi/reader/base64';
 import {
@@ -17,7 +17,7 @@ import {
 	openSettings,
 	PAGE_PORT,
 	PageRequest,
-	saveTerm,
+	OpenTermForm,
 	type PageResponse
 } from '@/lib/messages';
 import { saveSettings } from '@/lib/settings';
@@ -97,8 +97,40 @@ export class OffscreenConnection implements ReaderHost {
 		};
 	}
 
-	saveTerm(term: GlossaryTerm): Promise<void> {
-		return saveTerm(term);
+	openTermForm(
+		_node: HTMLElement,
+		page: TranslatedPage,
+		finish: (saved: boolean) => void
+	): () => void {
+		const id = crypto.randomUUID();
+		let form: Browser.runtime.Port | undefined;
+		const connect = (port: Browser.runtime.Port) => {
+			if (
+				port.name !== id ||
+				!port.sender?.url?.startsWith(browser.runtime.getURL('/term.html') + '#')
+			)
+				return;
+			browser.runtime.onConnect.removeListener(connect);
+			form = port;
+			port.onDisconnect.addListener(() => finish(false));
+			port.onMessage.addListener((message) => {
+				if (message === 'saved') finish(true);
+			});
+			port.postMessage({ page, site: location.hostname });
+		};
+		browser.runtime.onConnect.addListener(connect);
+		void browser.runtime
+			.sendMessage({ type: 'open-term-form', id } satisfies z.input<typeof OpenTermForm>)
+			.then(
+				(opened) => {
+					if (!opened) finish(false);
+				},
+				() => finish(false)
+			);
+		return () => {
+			browser.runtime.onConnect.removeListener(connect);
+			form?.disconnect();
+		};
 	}
 
 	openSettings(): void {

@@ -4,6 +4,7 @@ import {
 	ImageMenuItem,
 	ImageMenuState,
 	OpenSettings,
+	OpenTermForm,
 	ReadApiConnection,
 	RunCommand,
 	sendCommand,
@@ -143,6 +144,16 @@ export default defineBackground(() => {
 		if (ReadApiConnection.safeParse(message).success) {
 			if (!isOffscreenDocument(sender)) return;
 			void loadApiConnection().then(sendResponse);
+			return true;
+		}
+		const term = OpenTermForm.safeParse(message);
+		if (term.success && sender.tab?.id !== undefined) {
+			const url = new URL(browser.runtime.getURL('/term.html'));
+			url.hash = new URLSearchParams({ tab: String(sender.tab.id), id: term.data.id }).toString();
+			void browser.windows.create({ url: url.href, type: 'popup', width: 400, height: 720 }).then(
+				() => sendResponse(true),
+				() => sendResponse(false)
+			);
 			return true;
 		}
 		if (OpenSettings.safeParse(message).success) {

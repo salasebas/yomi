@@ -104,10 +104,13 @@ export async function imageKey(imageUrl: string): Promise<string> {
 export async function getCachedPage(
 	imageKey: string,
 	target: TargetLanguage,
-	bubblesOnly: boolean
+	bubblesOnly: boolean,
+	pageUrl?: string
 ): Promise<CachedPage | undefined> {
 	const stored = await (await open()).get('pages', [imageKey, target]);
 	if (!stored) return undefined;
+	if (pageUrl !== undefined && new URL(stored.pageUrl).hostname !== new URL(pageUrl).hostname)
+		return undefined;
 
 	if (stored.bubblesOnly && !bubblesOnly) return undefined;
 	return {
@@ -234,7 +237,6 @@ export async function clearSeriesContexts(): Promise<void> {
 	await (await open()).clear('series');
 }
 
-/** Tells every page and worker of this origin that the glossary changed. */
 const GLOSSARY_CHANNEL = 'yomi:glossary';
 
 function announceGlossaryChange(): void {
@@ -243,7 +245,7 @@ function announceGlossaryChange(): void {
 	channel.close();
 }
 
-/** Calls `listener` when another page or worker of this origin changes the glossary. */
+/** Calls `listener` when a page or worker of this origin changes the glossary. */
 export function watchGlossary(listener: () => void): () => void {
 	const channel = new BroadcastChannel(GLOSSARY_CHANNEL);
 	channel.onmessage = () => listener();

@@ -74,7 +74,7 @@ export function parseGlossaryFile(text: string): GlossaryTerm[] {
 	return parsed.data.terms;
 }
 
-const PLACEHOLDER = /\{(\d+)\}/g;
+const PLACEHOLDER = /\{\d+\}/g;
 
 function count(text: string, part: string): number {
 	return text.split(part).length - 1;
@@ -86,51 +86,47 @@ function escapeRegExp(text: string): string {
 
 interface ProtectedText {
 	readonly text: string;
-	/** The target of placeholder `{n}` at index `n - 1`. */
-	readonly targets: readonly string[];
+	readonly targets: ReadonlyMap<string, string>;
 }
 
-/**
- * Replaces each term in `text` with a numbered placeholder, `{1}`, `{2}` and so on, in one pass
- * that takes the term starting first, and the longest of the terms starting at the same place.
- */
-function protect(text: string, terms: readonly GlossaryTerm[]): ProtectedText {
+function protectTerms(text: string, terms: readonly GlossaryTerm[]): ProtectedText {
+	const targets = new Map<string, string>();
 	const found = terms
 		.filter((term) => text.includes(term.source))
 		.sort((a, b) => b.source.length - a.source.length);
-	if (found.length === 0) return { text, targets: [] };
+	if (found.length === 0) return { text, targets };
 	const targetOf = new Map(found.map((term) => [term.source, term.target]));
-	const numbers = new Map<string, number>();
-	const targets: string[] = [];
+	const placeholders = new Map<string, string>();
+	let next = 1;
 	const pattern = new RegExp(found.map((term) => escapeRegExp(term.source)).join('|'), 'g');
 	const result = text.replace(pattern, (source) => {
-		let number = numbers.get(source);
-		if (number === undefined) {
-			targets.push(targetOf.get(source) ?? source);
-			number = targets.length;
-			numbers.set(source, number);
+		let placeholder = placeholders.get(source);
+		if (!placeholder) {
+			do {
+				placeholder = `{${next++}}`;
+			} while (text.includes(placeholder));
+			placeholders.set(source, placeholder);
+			targets.set(placeholder, targetOf.get(source) ?? source);
 		}
-		return `{${number}}`;
+		return placeholder;
 	});
 	return { text: result, targets };
 }
 
-/** The translation with each placeholder replaced by its term's target, or undefined if one was lost. */
-function restore(translation: string, original: ProtectedText): string | undefined {
-	const lost = original.targets.some(
-		(_, index) => count(translation, `{${index + 1}}`) !== count(original.text, `{${index + 1}}`)
-	);
-	if (lost) return undefined;
+function restoreTerms(translation: string, original: ProtectedText): string | undefined {
+	for (const placeholder of original.targets.keys()) {
+		if (count(translation, placeholder) !== count(original.text, placeholder)) return undefined;
+	}
 	return translation.replace(
 		PLACEHOLDER,
-		(placeholder, number: string) => original.targets[Number(number) - 1] ?? placeholder
+		(placeholder) => original.targets.get(placeholder) ?? placeholder
 	);
 }
 
 /**
  * Translates `texts` with a translator that takes no instructions, such as Chrome's: each term
  * becomes a numbered placeholder before translating and its target after. A text whose
- * placeholders did not all come back is translated again without them.
+ * placeholder counts changed is translated again without them.
  */
 export async function translateWithTerms(input: {
 	texts: readonly string[];
@@ -138,9 +134,11 @@ export async function translateWithTerms(input: {
 	translate: (texts: readonly string[]) => Promise<readonly string[]>;
 }): Promise<string[]> {
 	if (input.terms.length === 0) return [...(await input.translate(input.texts))];
-	const protectedTexts = input.texts.map((text) => protect(text, input.terms));
+	const protectedTexts = input.texts.map((text) => protectTerms(text, input.terms));
 	const translations = await input.translate(protectedTexts.map((text) => text.text));
-	const restored = protectedTexts.map((text, index) => restore(translations[index] ?? '', text));
+	const restored = protectedTexts.map((text, index) =>
+		restoreTerms(translations[index] ?? '', text)
+	);
 	const lost = restored.flatMap((text, index) => (text === undefined ? [index] : []));
 	if (lost.length === 0) return restored.filter((text) => text !== undefined);
 	const retried = await input.translate(lost.map((index) => input.texts[index] ?? ''));

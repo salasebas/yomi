@@ -39,12 +39,11 @@
 		return watchGlossary(() => void refresh());
 	});
 
-	/** The hostname pages report for `value`, which may be an address or a hostname with a port. */
 	function hostnameOf(value: string): string | undefined {
 		const site = value.trim();
 		if (!site) return '';
 		if (/\s/.test(site)) return undefined;
-		return URL.parse(site.includes('://') ? site : `https://${site}`)?.hostname;
+		return URL.parse(site.includes('://') ? site : `https://${site}`)?.hostname || undefined;
 	}
 
 	async function add(event: SubmitEvent): Promise<void> {

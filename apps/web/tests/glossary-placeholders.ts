@@ -31,8 +31,7 @@ const texts = Object.values(references)
 	.map((line) => line.ja)
 	.filter((text) => TERMS.some((term) => text.includes(term.source)));
 
-/** Translates each text on its own and counts the texts whose placeholders did not survive. */
-async function measure(target: TargetLanguage) {
+async function measurePlaceholderRetention(target: TargetLanguage) {
 	const translator = await createChromeTranslator(target);
 	const lines = [];
 	for (const text of texts) {
@@ -66,7 +65,7 @@ status.textContent = 'Ready';
 button.addEventListener('click', async () => {
 	button.disabled = true;
 	status.textContent = 'Measuring';
-	const report = [await measure('es'), await measure('en')];
+	const report = [await measurePlaceholderRetention('es'), await measurePlaceholderRetention('en')];
 	output.textContent = JSON.stringify(report, null, 2);
 	status.textContent = 'Complete';
 });

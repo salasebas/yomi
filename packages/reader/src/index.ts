@@ -5,6 +5,7 @@ export { default as GlossaryEditor } from './components/GlossaryEditor.svelte';
 export { default as ModelRow } from './components/ModelRow.svelte';
 export { default as ReaderLayer } from './components/ReaderLayer.svelte';
 export { default as ShortcutList } from './components/ShortcutList.svelte';
+export { default as TermForm } from './components/TermForm.svelte';
 export { default as TranslationNotesFields } from './components/TranslationNotesFields.svelte';
 export type { ModelDownloads } from './downloads';
 export { formatBytes, percent } from './format';

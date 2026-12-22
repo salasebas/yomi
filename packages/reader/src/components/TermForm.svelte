@@ -34,28 +34,28 @@
 
 	let bubbles = $state<HTMLElement | null>(null);
 
-	/** The text selected in a bubble becomes the term, also inside the extension's shadow root. */
 	$effect(() => {
 		const list = bubbles;
 		if (!list) return;
-		const root = list.getRootNode();
-		const shadowRoots = root instanceof ShadowRoot ? [root] : [];
 		const onSelectionChange = () => {
-			const [range] = document.getSelection()?.getComposedRanges({ shadowRoots }) ?? [];
-			if (!range || range.collapsed) return;
-			if (!list.contains(range.startContainer) || !list.contains(range.endContainer)) return;
-			const selected = document.createRange();
-			selected.setStart(range.startContainer, range.startOffset);
-			selected.setEnd(range.endContainer, range.endOffset);
-			const text = selected.toString().trim();
+			const selection = document.getSelection();
+			if (
+				!selection ||
+				selection.isCollapsed ||
+				!list.contains(selection.anchorNode) ||
+				!list.contains(selection.focusNode)
+			)
+				return;
+			const text = selection.toString().trim();
 			if (text) source = text.slice(0, MAX_TERM_LENGTH);
 		};
 		document.addEventListener('selectionchange', onSelectionChange);
 		return () => document.removeEventListener('selectionchange', onSelectionChange);
 	});
 
-	async function save(event: SubmitEvent): Promise<void> {
+	async function save(event: MouseEvent): Promise<void> {
 		event.preventDefault();
+		if (!event.isTrusted || saving) return;
 		const term = GlossaryTerm.safeParse({ source, target, note, site: onlyThisSite ? site : '' });
 		if (!term.success) {
 			error = 'Write the term and its translation.';
@@ -97,7 +97,7 @@
 					</li>
 				{/each}
 			</ol>
-			<form id="{id}-form" onsubmit={save}>
+			<form id="{id}-form" onsubmit={(event) => event.preventDefault()}>
 				<Field.Group>
 					<Field.Field>
 						<Field.Label for="{id}-source">Term</Field.Label>
@@ -116,10 +116,12 @@
 							bind:value={note}
 						/>
 					</Field.Field>
-					<Field.Field orientation="horizontal">
-						<Checkbox id="{id}-site" bind:checked={onlyThisSite} />
-						<Field.Label for="{id}-site">Only on {site}</Field.Label>
-					</Field.Field>
+					{#if site}
+						<Field.Field orientation="horizontal">
+							<Checkbox id="{id}-site" bind:checked={onlyThisSite} />
+							<Field.Label for="{id}-site">Only on {site}</Field.Label>
+						</Field.Field>
+					{/if}
 					{#if error}
 						<Field.Error>{error}</Field.Error>
 					{/if}
@@ -130,7 +132,7 @@
 	<Card.Footer>
 		<div class="flex w-full justify-end gap-2">
 			<Button variant="ghost" size="sm" onclick={onCancel}>Cancel</Button>
-			<Button type="submit" form="{id}-form" size="sm" disabled={saving}>
+			<Button type="submit" onclick={save} form="{id}-form" size="sm" disabled={saving}>
 				{#if saving}<Spinner />{/if}
 				Save and translate
 			</Button>

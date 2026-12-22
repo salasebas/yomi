@@ -30,13 +30,14 @@ describe('termsForPage', () => {
 });
 
 describe('translateWithTerms', () => {
-	/** Chrome's translator stand-in: echoes each text, or drops `{1}` from the texts in `loses`. */
-	function translator(loses: readonly string[] = []) {
+	function translator(dropPlaceholderWhenContaining: readonly string[] = []) {
 		const calls: string[][] = [];
 		const translate = async (texts: readonly string[]) => {
 			calls.push([...texts]);
 			return texts.map((text) =>
-				loses.some((part) => text.includes(part)) ? text.replace('{1}', '') : `> ${text}`
+				dropPlaceholderWhenContaining.some((part) => text.includes(part))
+					? text.replace('{1}', '')
+					: `> ${text}`
 			);
 		};
 		return { calls, translate };
@@ -66,6 +67,17 @@ describe('translateWithTerms', () => {
 		});
 		expect(calls).toEqual([['{1}は{2}年生']]);
 		expect(result).toEqual(['> A$&Bはone年生']);
+	});
+
+	test('keeps literal placeholder text separate from glossary references', async () => {
+		const { translate } = translator();
+		expect(
+			await translateWithTerms({
+				texts: ['{1} 相川 {02} 相川'],
+				terms: [term('相川', 'Haruka')],
+				translate
+			})
+		).toEqual(['> {1} Haruka {02} Haruka']);
 	});
 
 	test('translates a text again without placeholders when the translator drops one', async () => {
