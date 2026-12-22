@@ -10,6 +10,7 @@
 	import { isTranslatorKind, TRANSLATOR_NAMES, TRANSLATORS } from '@yomi/reader/job';
 	import * as Field from '@yomi/svelte-ui/components/field';
 	import type { SettingsState } from '../settings-state.svelte';
+	import { NO_WEBGPU, TRANSLATOR_DESCRIPTIONS } from '../translator-descriptions';
 	import ApiTranslatorFields from './ApiTranslatorFields.svelte';
 	import PlatformSelect from './PlatformSelect.svelte';
 
@@ -64,27 +65,9 @@
 		disabled={languagePackDownloading || nanoDownloading}
 		bind:value={() => current.translator, setTranslator}
 	/>
-	{#if current.translator === 'chrome'}
-		<Field.Description>Built into Chrome. Translates each bubble on its own.</Field.Description>
-	{:else if current.translator === 'nano'}
-		<Field.Description
-			>Reads this page’s text with up to two earlier pages. Install Chrome’s language pack as a
-			backup.</Field.Description
-		>
-	{:else if current.translator === 'local'}
-		<Field.Description
-			>Runs on your GPU and reads the whole page, so names and tone stay consistent.</Field.Description
-		>
-	{:else}
-		<Field.Description
-			>A model of your choice, through your own key. Reads the whole page, so names and tone stay
-			consistent.</Field.Description
-		>
-	{/if}
+	<Field.Description>{TRANSLATOR_DESCRIPTIONS[current.translator]}</Field.Description>
 	{#if webGpu === false}
-		<Field.Description
-			>This device has no WebGPU, so the local model is not available.</Field.Description
-		>
+		<Field.Description>{NO_WEBGPU}</Field.Description>
 	{/if}
 </Field.Field>
 

@@ -29,7 +29,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 >
 > For a reader that draws pages on a canvas or blocks the image, choose "Select area" in the popup, or press Alt+Shift+Y, and drag over the page. Yomi translates the selected text. The screenshot stays on your device.
 >
-> Turn on "Translate this site as I scroll" for the sites you read, and pages translate as they come into view. For a site you visit once, press "Translate this page" instead. Image translations are saved, so a page you read again appears at once.
+> In the popup, switch "when you ask" to "as you scroll" for the sites you read, and pages translate as they come into view. For a site you visit once, press "Translate this page" instead. Image translations are saved, so a page you read again appears at once.
 >
 > Yomi's settings list the pages you translated, with links back to them, and delete one page or all of them. Translations can also delete themselves after a day, a week or a month. Pages in incognito windows are not saved.
 >

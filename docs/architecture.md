@@ -20,9 +20,9 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 6. For a canvas, a CSS background or a blocked image, choose **Select area** in the popup or press `Alt+Shift+Y`. Drag a box over the page. Yomi draws the translation over the selected area. Press `Alt+Shift+L` or choose **Translate again** to capture the visible part of the same area again.
 7. Holding Shift shows the original of the image or area under the pointer, and letting go shows the translation again.
 8. Keyboard shortcuts come through Chrome's `commands`: `Alt+Shift+M` translates the image under the pointer, `Alt+Shift+Y` selects an area, `Alt+Shift+L` translates the last area again, and `Alt+Shift+O` switches every translation between its original and back. Translating the page has a command without a default key, because Chrome refuses to load an extension that suggests more than four. The letters avoid the `Alt+Shift` shortcuts Chrome keeps for itself on Windows and Linux. The user remaps them at `chrome://extensions/shortcuts`. The popup and the options page list them.
-9. The popup's **Translate this site as I scroll** switch translates each image of that site as it nears the viewport. The page on screen goes first, then the page below it. Its **Translate this page** button does the same for the open page only, until the user leaves or reloads it.
+9. The popup states the current setup in one sentence: "Japanese into **English** with **Chrome**, **when you ask**." Each marked word opens its choices in place. Setting the last one to **As you scroll** translates each image of that site as it nears the viewport. The page on screen goes first, then the page below it. The **Translate this page** button does the same for the open page only, until the user leaves or reloads it. While the chosen translator still needs a download or an API key, that step takes the button's place.
 10. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
-11. The popup and the options page hold the target language and the translator. The options page also holds whether the buttons show over images and whether to translate bubbles only, lets readers choose when translations expire, and lists translation history, the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
+11. The popup and the options page hold the target language and the translator. The options page also holds the API connection, whether the buttons show over images and whether to translate bubbles only, lets readers choose when translations expire, and lists translation history, the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches.
 
 ## Pipeline
 
@@ -55,7 +55,7 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 | Content script     | Finds manga images, shows the button, lets the reader select an area, observes the viewport and renders the overlay inside a shadow root.                                          |
 | Service worker     | Routes messages, handles the image menu and the shortcuts, captures the visible tab and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
 | Offscreen document | Fetches images, runs models and translators, and draws downloads. No lifetime limit.                                                                                               |
-| Popup              | The target language, the translator, the switch and the button for the current site, **Select area** and the shortcuts.                                                            |
+| Popup              | The target language, the translator and when to translate the current site, **Translate this page** or the setup step it needs, **Select area** and the shortcuts.                 |
 | Options page       | Onboarding, settings, the shortcuts, sites, the history, the model manager and the saved translations.                                                                             |
 
 Yomi downloads pinned model files in the offscreen document. The popup and Settings connect to it over a port, get a snapshot of active transfers and receive progress updates. Closing either page leaves the transfers running. Stopping a model aborts its active requests for everyone sharing that download. The next download reuses verified files and fetches the missing ones, six at a time. An unfinished file starts over.
@@ -198,14 +198,14 @@ The storage card shows the size of IndexedDB from `usageDetails` in `navigator.s
 
 ## Repository layout
 
-| Path                 | Role                                                                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/extension`     | WXT + Svelte. The extension, the product.                                                                                                   |
-| `apps/web`           | Astro landing page, the privacy statement and the playground at `/playground`.                                                              |
-| `packages/engine`    | Framework-free TypeScript. One folder per stage under `src/`: `detection`, `ocr`, `translation`, `inpainting`, `rendering`, plus `storage`. |
-| `packages/reader`    | Svelte. The reader the extension and the playground share: `Reader`, the overlay, `JobRunner` and the Chrome language pack row.             |
-| `packages/theme`     | Framework-free CSS tokens shared by every UI package.                                                                                       |
-| `packages/svelte-ui` | shadcn-svelte components.                                                                                                                   |
+| Path                 | Role                                                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/extension`     | WXT + Svelte. The extension, the product.                                                                                                                     |
+| `apps/web`           | Astro landing page, the privacy statement and the playground at `/playground`.                                                                                |
+| `packages/engine`    | Framework-free TypeScript. One folder per stage under `src/`: `detection`, `ocr`, `translation`, `inpainting`, `rendering`, plus `storage`.                   |
+| `packages/reader`    | Svelte. The reader the extension and the playground share: `Reader`, the overlay, `JobRunner`, and the state and rows of the models Yomi and Chrome download. |
+| `packages/theme`     | Framework-free CSS tokens shared by every UI package.                                                                                                         |
+| `packages/svelte-ui` | shadcn-svelte components.                                                                                                                                     |
 
 A stage moves to its own package only when it gets a second consumer or dependencies the other stages must not load.
 

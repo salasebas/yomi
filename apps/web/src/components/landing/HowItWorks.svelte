@@ -73,7 +73,7 @@
 	<Item.Root variant="muted" class="max-w-3xl">
 		<Item.Content>
 			<Item.Title>Reading a whole chapter?</Item.Title>
-			<Item.Description>In the popup, turn on Translate this site as I scroll.</Item.Description>
+			<Item.Description>In the popup, switch “when you ask” to “as you scroll”.</Item.Description>
 		</Item.Content>
 		<Item.Actions aria-hidden="true">
 			<Switch checked tabindex={-1} />

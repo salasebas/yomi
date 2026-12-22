@@ -1,21 +1,13 @@
 <script lang="ts">
 	import InfoIcon from '@lucide/svelte/icons/info';
-	import {
-		chromeTranslatorAvailability,
-		createChromeTranslator,
-		downloadNano,
-		nanoAvailability,
-		LANGUAGE_NAMES,
-		type ChromeTranslatorAvailability,
-		type DownloadProgress,
-		type TargetLanguage
-	} from '@yomi/engine';
+	import { LANGUAGE_NAMES, type TargetLanguage } from '@yomi/engine';
 	import { Badge } from '@yomi/svelte-ui/components/badge';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Item from '@yomi/svelte-ui/components/item';
 	import * as Popover from '@yomi/svelte-ui/components/popover';
 	import { Progress } from '@yomi/svelte-ui/components/progress';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
+	import { ChromePack } from '../chrome-pack.svelte';
 	import { percent } from '../format';
 	import DownloadButton from './DownloadButton.svelte';
 
@@ -31,42 +23,15 @@
 
 	const nano = $derived(kind === 'nano');
 	const title = $derived(nano ? 'Gemini Nano' : `Japanese to ${LANGUAGE_NAMES[target]}`);
-	let availability = $state<ChromeTranslatorAvailability | undefined>();
-	let progress = $state<DownloadProgress | undefined>();
-	let error = $state<string | undefined>();
-
-	let request = $state<AbortController>();
-	const POLL_MS = 1000;
-
-	$effect(() => {
-		const language = target;
-		const check = nano ? nanoAvailability : chromeTranslatorAvailability;
-		const active = request;
-		if (active) return () => active.abort();
-
-		let disposed = false;
-		let timer: ReturnType<typeof setTimeout>;
-		async function refresh(): Promise<void> {
-			try {
-				const value = await check(language);
-				if (disposed) return;
-				availability = value;
-				if (value === 'downloading') timer = setTimeout(refresh, POLL_MS);
-			} catch (cause) {
-				if (!disposed) error = cause instanceof Error ? cause.message : String(cause);
-			}
-		}
-		void refresh();
-		return () => {
-			disposed = true;
-			clearTimeout(timer);
-			error = undefined;
-			availability = undefined;
-		};
-	});
+	const pack = new ChromePack(
+		() => (nano ? 'nano' : 'language'),
+		() => target
+	);
+	const availability = $derived(pack.availability);
+	const progress = $derived(pack.progress);
 
 	const description = $derived.by(() => {
-		if (request) {
+		if (pack.requested) {
 			if (progress && progress.loaded >= progress.total) return 'Setting up…';
 			return 'Chrome may continue after you cancel.';
 		}
@@ -104,30 +69,9 @@
 	});
 
 	async function download(): Promise<void> {
-		const controller = new AbortController();
-		const { signal } = controller;
-		request = controller;
-		error = undefined;
 		downloading = true;
-		try {
-			function report(next: DownloadProgress): void {
-				if (!signal.aborted && next.loaded > 0) progress = next;
-			}
-			if (nano) await downloadNano(target, report, signal);
-			else {
-				const translator = await createChromeTranslator(target, report, signal);
-				translator.destroy();
-			}
-			if (!signal.aborted) availability = 'available';
-		} catch (cause) {
-			if (!signal.aborted) error = cause instanceof Error ? cause.message : String(cause);
-		} finally {
-			if (request === controller) {
-				request = undefined;
-				progress = undefined;
-				downloading = false;
-			}
-		}
+		await pack.download();
+		downloading = pack.requested;
 	}
 </script>
 
@@ -157,7 +101,7 @@
 									installed.
 								{:else if availability === 'available'}
 									Nano is ready. Use Translate again on a saved page to get a new translation.
-								{:else if availability === 'downloading' || request}
+								{:else if availability === 'downloading' || pack.requested}
 									Chrome downloads Nano in the background. After a reload, click Show progress to
 									see the percentage again.
 								{:else}
@@ -189,14 +133,14 @@
 				aria-label={`${title} download progress`}
 			/>
 		{/if}
-		{#if error}
-			<p class="text-sm text-destructive">{error}</p>
+		{#if pack.error}
+			<p class="text-sm text-destructive">{pack.error}</p>
 		{/if}
 	</Item.Content>
 	<Item.Actions>
 		{#if availability === 'available'}
 			<Badge variant="secondary">Ready</Badge>
-		{:else if request}
+		{:else if pack.requested}
 			{#if progress && progress.loaded < progress.total}
 				<Badge variant="secondary" class="min-w-12"
 					><span class="tabular-nums">{percent(progress.loaded, progress.total)}%</span></Badge
@@ -204,7 +148,7 @@
 			{:else}
 				<Spinner aria-label={`Preparing ${title}`} />
 			{/if}
-			<DownloadButton action="cancel" name={title} onclick={() => request?.abort()} />
+			<DownloadButton action="cancel" name={title} onclick={() => pack.cancel()} />
 		{:else if availability === 'downloading'}
 			<Button
 				variant="outline"
