@@ -23,6 +23,12 @@ bun run test
 | `packages/theme`     | Design tokens                |
 | `packages/svelte-ui` | shadcn-svelte components     |
 
+## Website deployments
+
+After CI passes on `main`, GitHub Actions uploads the Astro build to the `yomi` Worker and deploys the version tagged with the commit SHA. Set the repository variable `CLOUDFLARE_ACCOUNT_ID` and the Actions secret `CLOUDFLARE_API_TOKEN` with edit access to that Worker. Deployments leave DNS and routes unchanged.
+
+Run `bun run --filter @yomi/web build:cloudflare` to reproduce the build. It compresses the ONNX Runtime binaries to fit [Cloudflare's 25 MiB file limit](https://developers.cloudflare.com/workers/platform/limits/#static-assets). The Worker serves them at their original URLs with gzip encoding.
+
 ## License
 
 [GPL-3.0](LICENSE)
