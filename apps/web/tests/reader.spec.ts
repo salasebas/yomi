@@ -226,7 +226,7 @@ test('edits stay out of the page, reach the saved page and the download, and go 
 	expect(await page.locator('body').getAttribute('data-keys')).toBeNull();
 
 	await frame.getByRole('button', { name: 'Done' }).click();
-	await image.hover();
+	await hoverBelowStickyBars(image);
 	const composed = nextMessage(page, 'compose');
 	await frame.getByRole('button', { name: 'Download translation' }).click();
 	expect(await composed).toMatchObject({ request: edited });
@@ -259,7 +259,7 @@ async function finishTranslation(page: Page, translation: string, edited: boolea
 
 async function translateFirstImage(page: Page, edited = false): Promise<Locator> {
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
-	await image.hover();
+	await hoverBelowStickyBars(image);
 	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
 	await page.keyboard.press('Alt+Shift+KeyM');
 	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
@@ -286,7 +286,7 @@ test('discarding edits never discards the ones saved in another language', async
 	const frame = await translateFirstImage(page, true);
 	await page.getByRole('combobox', { name: 'Translate into', exact: true }).click();
 	await page.getByRole('option', { name: 'Spanish', exact: true }).click();
-	await page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
+	await hoverBelowStickyBars(page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }));
 	await frame.getByRole('button', { name: 'Translate again' }).click();
 	const job = nextMessage(page, 'run');
 	await frame.getByRole('button', { name: 'Discard and translate' }).click();
@@ -296,11 +296,11 @@ test('discarding edits never discards the ones saved in another language', async
 test('edits saved in a language chosen while the job waits its turn stay', async ({ page }) => {
 	const frame = await translateFirstImage(page, true);
 	const other = page.getByRole('img', { name: 'Balloon Dream, p. 9', exact: true });
-	await other.hover();
+	await hoverBelowStickyBars(other);
 	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
 	await page.keyboard.press('Alt+Shift+KeyM');
 	await expect(page.locator('[data-yomi-frame="working"]')).toHaveCount(1);
-	await page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
+	await hoverBelowStickyBars(page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }));
 	await frame.getByRole('button', { name: 'Translate again' }).click();
 	await frame.getByRole('button', { name: 'Discard and translate' }).click();
 	await expect(page.locator('[data-yomi-frame="working"]')).toHaveCount(2);
@@ -344,7 +344,7 @@ test('the tools follow the scroll, and removing a bubble does not scroll the pag
 
 test('a background turned off and on keeps the color of its own bubble', async ({ page }) => {
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
-	await image.hover();
+	await hoverBelowStickyBars(image);
 	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
 	await page.keyboard.press('Alt+Shift+KeyM');
 	const lower = { ...REGION, texts: [{ x1: 100, y1: 700, x2: 300, y2: 900 }] };
