@@ -48,8 +48,8 @@
 			id: 'letter',
 			tab: 'Letter',
 			title: 'Letter it in place',
-			body: 'Yomi fits the translation inside each bubble and draws it over the page.',
-			facts: ['Comic Neue', 'OFL']
+			body: 'Yomi fits the translation inside each bubble and draws it over the page, in the font, case and outline you pick.',
+			facts: ['Three fonts', 'OFL']
 		}
 	] as const satisfies readonly [Stage, ...Stage[]];
 

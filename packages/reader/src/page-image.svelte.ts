@@ -1,4 +1,4 @@
-import type { Box, TranslatedPage } from '@yomi/engine';
+import type { Box, TargetLanguage, TranslatedPage } from '@yomi/engine';
 import type { EncodedPatch, JobError, JobProgress } from './job';
 
 /** Icons, avatars and thumbnails are smaller than this; manga pages are not. */
@@ -32,6 +32,8 @@ export interface DecodedPatch {
 export interface Drawing {
 	readonly page: TranslatedPage;
 	readonly patches: readonly DecodedPatch[];
+	/** The language of the translations, which the settings may no longer name. */
+	readonly targetLanguage: TargetLanguage;
 }
 
 export type ImageStatus =
@@ -260,6 +262,9 @@ export class PageImage {
 	download = $state.raw<DownloadStatus>({ kind: 'idle' });
 	showOriginal = $state(false);
 
+	/** The width the image's pixels were last drawn at. A viewer that shows one page at a time gives the others none. */
+	shownWidth = 0;
+
 	private readonly source: string;
 
 	constructor(readonly element: HTMLImageElement) {
@@ -278,6 +283,7 @@ export class PageImage {
 	}
 	measure(): void {
 		const next = placementOf(this.element);
+		if (next.content.width > 0) this.shownWidth = next.content.width;
 		if (!samePlacement(next, this.placement)) this.placement = next;
 	}
 

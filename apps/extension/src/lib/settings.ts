@@ -8,6 +8,7 @@ import {
 } from '@yomi/engine';
 import type { ReaderSettings } from '@yomi/reader';
 import { TRANSLATORS } from '@yomi/reader/job';
+import { LetteringPreferences } from '@yomi/reader/lettering';
 import { z } from 'zod';
 
 const DEFAULT_LOCAL_MODEL = LOCAL_MODELS[0]?.id ?? '';
@@ -28,6 +29,7 @@ export const Settings = z.object({
 	autoTranslateSites: z.array(z.string()).catch([]),
 	hoverButtons: z.boolean().catch(true),
 	bubblesOnly: z.boolean().catch(false),
+	lettering: LetteringPreferences.catch(() => LetteringPreferences.parse({})),
 	onboarded: z.boolean().catch(false)
 });
 
@@ -69,7 +71,8 @@ export function readerSettings(settings: Settings, hostname: string): ReaderSett
 		resultLifetime: settings.resultLifetime,
 		autoTranslate: isAutoTranslated(settings, hostname),
 		hoverButtons: settings.hoverButtons,
-		bubblesOnly: settings.bubblesOnly
+		bubblesOnly: settings.bubblesOnly,
+		lettering: settings.lettering
 	};
 }
 

@@ -1,4 +1,5 @@
 import { NO_NOTES } from '@yomi/engine';
+import { LetteringPreferences } from '@yomi/reader/lettering';
 import '../src/styles/global.css';
 import { startInPageReader } from '../src/playground/in-page';
 
@@ -15,6 +16,11 @@ const session = startInPageReader(
 		notes: NO_NOTES,
 		autoTranslate: false,
 		bubblesOnly: false,
+		lettering: LetteringPreferences.parse({
+			fonts: { en: 'bangers' },
+			uppercase: true,
+			outline: 'thick'
+		}),
 		resultLifetime: 'forever',
 		hoverButtons: true
 	},

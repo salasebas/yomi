@@ -1,4 +1,5 @@
 import { NO_NOTES } from '@yomi/engine';
+import { LetteringPreferences } from '@yomi/reader/lettering';
 import { startInPageReader } from '../src/playground/in-page';
 
 const button = document.querySelector('button');
@@ -14,7 +15,8 @@ const settings = {
 	resultLifetime: 'forever',
 	autoTranslate: false,
 	hoverButtons: true,
-	bubblesOnly: false
+	bubblesOnly: false,
+	lettering: LetteringPreferences.parse({})
 } as const;
 const session = startInPageReader(
 	settings,

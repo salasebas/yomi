@@ -137,6 +137,11 @@ test('downloads a translated page as the overlay shows it, and every page as a Z
 	await second.evaluate((image) => image.setAttribute('width', '180'));
 	await second.hover();
 	await expect(download).toBeVisible();
+	const [narrow] = await Promise.all([page.waitForEvent('download'), download.click()]);
+	const secondPng = await readFile(await narrow.path());
+	await page.mouse.move(0, 0);
+	await second.evaluate((image) => (image.style.display = 'none'));
+	await expect(page.locator('[data-yomi-frame]')).toHaveCount(1);
 
 	const [archive] = await Promise.all([
 		page.waitForEvent('download'),
@@ -149,13 +154,13 @@ test('downloads a translated page as the overlay shows it, and every page as a Z
 		'1-openmantra-tojime_no_siora-004.png',
 		'2-openmantra-balloon_dream-009.png'
 	]);
-	const { stdout: firstEntry } = await run(
-		'unzip',
-		['-p', zip, '1-openmantra-tojime_no_siora-004.png'],
-		{
+	const entry = async (name: string) => {
+		const { stdout } = await run('unzip', ['-p', zip, name], {
 			encoding: 'buffer',
 			maxBuffer: 64 * 1024 * 1024
-		}
-	);
-	expect(firstEntry.equals(png)).toBe(true);
+		});
+		return stdout;
+	};
+	expect((await entry('1-openmantra-tojime_no_siora-004.png')).equals(png)).toBe(true);
+	expect((await entry('2-openmantra-balloon_dream-009.png')).equals(secondPng)).toBe(true);
 });

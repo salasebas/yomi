@@ -85,7 +85,7 @@ To read on WebGPU instead, start the dev server, open `tests/ocr-quality.html` u
 
 ## Check downloads
 
-Run this check after any change to the overlay, the lettering or downloads. It translates two playground pages with the playground's reader and a stand-in for Chrome's translator, then downloads the first page with **Download translation** and both pages as a ZIP while the second page translates again.
+Run this check after any change to the overlay, the lettering or downloads. It translates two playground pages with the playground's reader, a stand-in for Chrome's translator and lettering settings other than the defaults, then downloads the first page with **Download translation** and both pages as a ZIP while the second page translates again.
 
 From `apps/web`, run the Playwright test.
 
@@ -94,11 +94,11 @@ bunx playwright install chromium
 bun run test:download
 ```
 
-The test starts the dev server, or reuses one on port 4321. Its profile under `node_modules/.cache/download-profile` keeps the models between runs, so only the first run downloads them. The page is not cross-origin isolated, like the playground. The pages show at their natural size with a device pixel ratio of 1, so the overlay's canvas has the image's resolution. The test fails when the downloaded PNG differs from the page with its overlay on more than 0.1% of the pixels, when it barely differs from the original page, or when the ZIP does not hold the pages in document order, the first one byte for byte as downloaded alone.
+The test starts the dev server, or reuses one on port 4321. Its profile under `node_modules/.cache/download-profile` keeps the models between runs, so only the first run downloads them. The page is not cross-origin isolated, like the playground. The pages show at their natural size with a device pixel ratio of 1, so the overlay's canvas has the image's resolution. The test fails when the downloaded PNG differs from the page with its overlay on more than 0.1% of the pixels, when it barely differs from the original page, or when the ZIP does not hold the pages in document order, each one byte for byte as downloaded alone, even when the site hides a page before the ZIP.
 
 ## Check the reader
 
-Run this check after any change to how the reader shows a translation. It opens the playground, replaces the worker that translates with a stand-in that needs no model, and presses the shortcuts while a translation is still arriving. Shortcuts that Chrome assigns to the extension are covered by `apps/extension/tests/popup.spec.ts`.
+Run this check after any change to how the reader shows a translation. It opens the playground, replaces the worker that translates with a stand-in that needs no model, and presses the shortcuts while a translation is still arriving. It also checks that a download asks for the chosen lettering, in the page's own language and at the size it shows on screen. Shortcuts that Chrome assigns to the extension are covered by `apps/extension/tests/popup.spec.ts`.
 
 From `apps/web`, run the Playwright test.
 

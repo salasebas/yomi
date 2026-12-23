@@ -1,6 +1,6 @@
 import { decodePatches, drawTranslation } from './drawing';
-import { loadLetteringFont, type LetteringFont } from './font';
 import type { ComposeRequest } from './job';
+import { fontOf, loadLetteringFont, type FontUrl } from './lettering';
 import { fetchImage } from './run-job';
 
 /**
@@ -8,20 +8,21 @@ import { fetchImage } from './run-job';
  * it where the job ran: a page cannot read the pixels of an image from another origin.
  */
 export async function composeTranslation(
-	{ imageUrl, page, patches: encoded }: ComposeRequest,
-	font: LetteringFont
+	{ imageUrl, page, patches: encoded, lettering, targetLanguage, scale }: ComposeRequest,
+	{ fontUrl, fonts }: { readonly fontUrl: FontUrl; readonly fonts: FontFaceSet }
 ): Promise<Blob> {
+	const font = fontOf(lettering, targetLanguage);
 	const [image, patches] = await Promise.all([
 		fetchImage(imageUrl),
 		decodePatches(encoded),
-		loadLetteringFont(font)
+		loadLetteringFont(font, fontUrl(font), fonts)
 	]);
 	try {
 		const canvas = new OffscreenCanvas(page.width, page.height);
 		const context = canvas.getContext('2d');
 		if (!context) throw new Error('2D canvas is unavailable');
 		context.drawImage(image, 0, 0, page.width, page.height);
-		drawTranslation(context, { page, patches });
+		drawTranslation(context, { page, patches, targetLanguage }, { lettering, scale });
 		return await canvas.convertToBlob({ type: 'image/png' });
 	} finally {
 		image.close();

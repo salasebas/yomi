@@ -10,6 +10,7 @@ import {
 	type JobProgress,
 	type TranslatorKind
 } from './job';
+import type { FontUrl } from './lettering';
 import { PageArea } from './page-area.svelte';
 import {
 	archiveEntryName,
@@ -83,10 +84,17 @@ type AreaSelection =
 	| { readonly kind: 'selecting'; readonly capture: TabCapture }
 	| { readonly kind: 'failed'; readonly message: string };
 
-function snapshot(image: PageImage): ComposeRequest {
+function snapshot(image: PageImage, { lettering }: ReaderSettings): ComposeRequest {
 	const status = image.status;
 	if (status.kind !== 'done') throw new Error('The image is no longer translated.');
-	return { imageUrl: image.url, page: status.page, patches: status.encodedPatches };
+	return {
+		imageUrl: image.url,
+		page: status.page,
+		patches: status.encodedPatches,
+		lettering,
+		targetLanguage: status.targetLanguage,
+		scale: image.shownWidth / status.page.width
+	};
 }
 
 type Request = (
@@ -173,7 +181,7 @@ export class Reader {
 		this.settings = $state.raw(settings);
 	}
 
-	get fontUrl(): string {
+	get fontUrl(): FontUrl {
 		return this.host.fontUrl;
 	}
 
@@ -428,7 +436,7 @@ export class Reader {
 	/** Saves the translated image at its full resolution, drawn as the overlay draws it. */
 	download(image: PageImage): Promise<void> {
 		return this.saveShowingOn(image, async () =>
-			saveFile(await this.compose(snapshot(image)), translatedFileName(image.url))
+			saveFile(await this.compose(snapshot(image, this.settings)), translatedFileName(image.url))
 		);
 	}
 
@@ -444,7 +452,7 @@ export class Reader {
 				const translated = this.images
 					.filter((image) => image.status.kind === 'done' && !image.isStale)
 					.sort((a, b) => documentOrder(a.element, b.element))
-					.map(snapshot);
+					.map((image) => snapshot(image, this.settings));
 				const files: PageFile[] = [];
 				for (const [index, image] of translated.entries()) {
 					try {
@@ -695,6 +703,7 @@ export class Reader {
 		const { image, pageUrl, pageTitle } = request;
 		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image);
 		this.jobInHost = jobId;
+		const { targetLanguage } = this.settings;
 		let progress: JobProgress = { kind: 'queued' };
 		let drawing: Drawing | undefined;
 		const showWorking = () => {
@@ -717,7 +726,8 @@ export class Reader {
 					height: bubble.height,
 					regions: ordered.map(({ region }) => region)
 				},
-				patches: ordered.flatMap(({ patches }) => patches)
+				patches: ordered.flatMap(({ patches }) => patches),
+				targetLanguage
 			};
 			showWorking();
 		};
@@ -748,7 +758,7 @@ export class Reader {
 				pageUrl,
 				pageTitle,
 				resultLifetime: this.settings.resultLifetime,
-				targetLanguage: this.settings.targetLanguage,
+				targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
 				notes: this.settings.notes,
@@ -781,7 +791,8 @@ export class Reader {
 									kind: 'done',
 									page: update.result.page,
 									patches,
-									encodedPatches: update.result.patches
+									encodedPatches: update.result.patches,
+									targetLanguage
 								};
 							}
 						});

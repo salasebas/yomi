@@ -9,6 +9,7 @@
 		"./commands": "./src/commands.ts",
 		"./compose": "./src/compose.ts",
 		"./job": "./src/job.ts",
+		"./lettering": "./src/lettering.ts",
 		"./run-job": "./src/run-job.ts",
 		"./styles.css": "./src/styles.css"
 	},

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.use({ channel: 'chromium' });
 
@@ -7,6 +7,9 @@ test.beforeEach(async ({ page }) => {
 		class StandInWorker {
 			onmessage?: (event: unknown) => void;
 			postMessage(request: { readonly kind: string; readonly jobId?: string }) {
+				if (request.kind === 'compose') {
+					window.dispatchEvent(new CustomEvent('test:compose', { detail: request }));
+				}
 				if (request.kind !== 'run') return;
 				window.addEventListener('test:update', (event) => {
 					if (!(event instanceof CustomEvent)) return;
@@ -58,6 +61,60 @@ test('Alt+Shift+O and Shift hide a translation, even while it is still arriving'
 	await expect(translation).toHaveCount(0);
 	await page.keyboard.up('Shift');
 	await expect(translation).toHaveCount(1);
+});
+
+async function hoverBelowStickyBars(image: Locator): Promise<void> {
+	await image.evaluate((element) =>
+		window.scrollBy({ top: element.getBoundingClientRect().top - 300, behavior: 'instant' })
+	);
+	await image.hover({ position: { x: 100, y: 200 } });
+}
+
+test('a download asks for the chosen lettering at the size the image shows on screen', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 1800 });
+	await page.getByRole('button', { name: 'Lettering', exact: true }).click();
+	const pick = async (select: string, option: string) => {
+		await page.getByRole('combobox', { name: select, exact: true }).click();
+		await page.getByRole('option', { name: option, exact: true }).click();
+	};
+	await pick('Font', 'Bangers');
+	await page.getByRole('switch', { name: 'Capital letters' }).click();
+	await page.getByRole('radio', { name: 'Thick' }).click();
+
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await hoverBelowStickyBars(image);
+	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
+	await page.keyboard.press('Alt+Shift+KeyM');
+	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
+	const box = { x1: 100, y1: 100, x2: 300, y2: 300 };
+	const region = { kind: 'free', texts: [box], source: '\u732b', translation: 'A cat' };
+	await report(page, {
+		kind: 'done',
+		result: { page: { width: 1000, height: 1400, regions: [region] }, patches: [] }
+	});
+
+	await pick('Translate into', 'Spanish');
+	await hoverBelowStickyBars(image);
+
+	const composed = page.evaluate(
+		() =>
+			new Promise<unknown>((resolve) =>
+				window.addEventListener(
+					'test:compose',
+					(event) => resolve(event instanceof CustomEvent && event.detail.request),
+					{ once: true }
+				)
+			)
+	);
+	await page.getByRole('button', { name: 'Download translation' }).click();
+	const shown = await image.boundingBox();
+	expect(await composed).toMatchObject({
+		lettering: { fonts: { en: 'bangers' }, uppercase: true, outline: 'thick' },
+		targetLanguage: 'en',
+		scale: expect.closeTo((shown?.width ?? 0) / 1000, 2)
+	});
 });
 
 test('Translate this page tries again the images that failed', async ({ page }) => {

@@ -4,10 +4,12 @@
 	import KeyboardIcon from '@lucide/svelte/icons/keyboard';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
 	import MousePointerIcon from '@lucide/svelte/icons/mouse-pointer-2';
+	import TypeIcon from '@lucide/svelte/icons/type';
 
 	export const SECTIONS = [
 		{ id: 'translation', name: 'Translation', icon: LanguagesIcon },
 		{ id: 'page', name: 'On the page', icon: MousePointerIcon },
+		{ id: 'lettering', name: 'Lettering', icon: TypeIcon },
 		{ id: 'shortcuts', name: 'Shortcuts', icon: KeyboardIcon },
 		{ id: 'history', name: 'History', icon: HistoryIcon },
 		{ id: 'storage', name: 'Storage', icon: HardDriveIcon }
