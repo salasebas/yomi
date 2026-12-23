@@ -1,6 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { z } from 'zod';
-import type { TranslatedPage } from '../pipeline';
+import { readingIndex } from '../detection/regions';
+import { coverage, union } from '../geometry';
+import type { PageRegion, TranslatedPage } from '../pipeline';
 import { TARGET_LANGUAGES, type TargetLanguage } from '../translation/languages';
 import { locateSeries, nanoSeriesKey, type SeriesContext } from '../translation/series';
 import { sha256Hex } from './model-store';
@@ -17,6 +19,8 @@ export interface CachedPage extends TranslatedPage {
 	/** That page's title when the image was translated. */
 	readonly pageTitle: string;
 	readonly savedAt: number;
+	/** Whether the user changed the page by hand. Pages saved before manual edits leave it out. */
+	readonly edited?: boolean;
 }
 
 /** A series context and when it was last saved, so it expires like the pages it came from. */
@@ -101,6 +105,10 @@ export async function imageKey(imageUrl: string): Promise<string> {
 	return `sha256:${await sha256Hex(new TextEncoder().encode(imageUrl))}`;
 }
 
+/**
+ * The saved translation of an image. A page the user edited by hand answers on every site and with
+ * free text on or off, because translating it again would discard the edits.
+ */
 export async function getCachedPage(
 	imageKey: string,
 	target: TargetLanguage,
@@ -109,10 +117,15 @@ export async function getCachedPage(
 ): Promise<CachedPage | undefined> {
 	const stored = await (await open()).get('pages', [imageKey, target]);
 	if (!stored) return undefined;
+	if (stored.edited) return withRegionsFor(stored, bubblesOnly);
 	if (pageUrl !== undefined && new URL(stored.pageUrl).hostname !== new URL(pageUrl).hostname)
 		return undefined;
 
 	if (stored.bubblesOnly && !bubblesOnly) return undefined;
+	return withRegionsFor(stored, bubblesOnly);
+}
+
+function withRegionsFor(stored: CachedPage, bubblesOnly: boolean): CachedPage {
 	return {
 		...stored,
 		bubblesOnly,
@@ -122,8 +135,47 @@ export async function getCachedPage(
 	};
 }
 
-export async function putCachedPage(page: CachedPage): Promise<void> {
-	await (await open()).put('pages', page);
+/** Saves a translated page. A page the user edited by hand stays, unless `discardEdits`. */
+export async function putCachedPage(
+	page: CachedPage,
+	{ discardEdits }: { readonly discardEdits: boolean }
+): Promise<void> {
+	const transaction = (await open()).transaction('pages', 'readwrite');
+	const stored = await transaction.store.get([page.imageKey, page.target]);
+	if (discardEdits || !stored?.edited) await transaction.store.put(page);
+	await transaction.done;
+}
+
+/** Whether most of the text of `region` lies inside the text of `other`. */
+function coversText(other: PageRegion, region: PageRegion): boolean {
+	return coverage(region.texts.reduce(union), other.texts.reduce(union)) > 0.5;
+}
+
+/**
+ * Saves a page the user changed by hand. A page edited with bubbles only keeps the free text that
+ * was saved with it, which the user did not see, except where the user drew a bubble over it.
+ */
+export async function putEditedPage(page: CachedPage): Promise<void> {
+	const transaction = (await open()).transaction('pages', 'readwrite');
+	const stored = await transaction.store.get([page.imageKey, page.target]);
+	const hidesFreeText = page.bubblesOnly && stored !== undefined && !stored.bubblesOnly;
+	const freeText = hidesFreeText
+		? stored.regions.filter(
+				(region) =>
+					region.kind === 'free' && !page.regions.some((other) => coversText(other, region))
+			)
+		: [];
+	const regions = freeText.reduce<readonly PageRegion[]>(
+		(all, region) => all.toSpliced(readingIndex(all, region), 0, region),
+		page.regions
+	);
+	await transaction.store.put({
+		...page,
+		regions,
+		bubblesOnly: page.bubblesOnly && !hidesFreeText,
+		edited: true
+	});
+	await transaction.done;
 }
 
 export async function countCachedPages(): Promise<number> {

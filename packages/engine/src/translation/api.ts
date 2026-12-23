@@ -8,7 +8,15 @@ import {
 	type ApiConnection,
 	type ApiProvider
 } from './api-connection';
-import { answerPage, type PageAnswer, type PageRequest, type PageTranslator } from './page-prompt';
+import {
+	answerBubble,
+	answerPage,
+	type AskModel,
+	type BubbleRequest,
+	type PageAnswer,
+	type PageRequest,
+	type PageTranslator
+} from './page-prompt';
 
 /**
  * A request the provider refused. `fixedInSettings` is true when the key, the model or the address
@@ -95,8 +103,9 @@ function translatorError(error: unknown, provider: ApiProvider): ApiTranslatorEr
 }
 
 /**
- * Translates a whole page per request through the provider the user configured, with their own
- * key. Only the page's text and the series context leave the device; the key goes in a header.
+ * Translates a whole page, or one of its texts, per request through the provider the user
+ * configured, with their own key. Only the page's text and the series context leave the device; the
+ * key goes in a header.
  */
 export class ApiTranslator implements PageTranslator {
 	private readonly model: LanguageModel;
@@ -112,36 +121,46 @@ export class ApiTranslator implements PageTranslator {
 	}
 
 	translatePage(request: PageRequest): Promise<PageAnswer> {
-		return answerPage(request, async ({ prompt, stream }) => {
-			const result = streamText({
-				model: this.model,
-				abortSignal: this.signal,
-				timeout: { totalMs: 300_000, chunkMs: 60_000 },
-				instructions: prompt.system,
-				prompt: prompt.user,
-				output: Output.object({ schema: prompt.apiOutput }),
-				// streamText logs every error to the console unless `onError` is set. The loop below
-				// gets each error from the stream and throws it instead.
-				onError: () => {}
-			});
-			let answer = '';
-			let finishReason: string | undefined;
-			for await (const part of result.stream) {
-				if (part.type === 'text-delta') {
-					answer += part.text;
-					stream.write(part.text);
-				} else if (part.type === 'finish') {
-					finishReason = part.finishReason;
-				} else if (part.type === 'abort') {
-					throw new DOMException('Translation interrupted', 'AbortError');
-				} else if (part.type === 'error') {
-					throw part.error;
-				}
-			}
-			return { answer, finishReason };
-		}).catch((error: unknown) => {
+		return this.explainFailure(answerPage(request, this.ask));
+	}
+
+	translateBubble(request: BubbleRequest): Promise<string> {
+		return this.explainFailure(answerBubble(request, this.ask));
+	}
+
+	private explainFailure<T>(answer: Promise<T>): Promise<T> {
+		return answer.catch((error: unknown) => {
 			this.signal?.throwIfAborted();
 			throw translatorError(error, this.provider);
 		});
 	}
+
+	private readonly ask: AskModel = async ({ prompt, stream }) => {
+		const result = streamText({
+			model: this.model,
+			abortSignal: this.signal,
+			timeout: { totalMs: 300_000, chunkMs: 60_000 },
+			instructions: prompt.system,
+			prompt: prompt.user,
+			output: Output.object({ schema: prompt.apiOutput }),
+			// streamText logs every error to the console unless `onError` is set. The loop below
+			// gets each error from the stream and throws it instead.
+			onError: () => {}
+		});
+		let answer = '';
+		let finishReason: string | undefined;
+		for await (const part of result.stream) {
+			if (part.type === 'text-delta') {
+				answer += part.text;
+				stream.write(part.text);
+			} else if (part.type === 'finish') {
+				finishReason = part.finishReason;
+			} else if (part.type === 'abort') {
+				throw new DOMException('Translation interrupted', 'AbortError');
+			} else if (part.type === 'error') {
+				throw part.error;
+			}
+		}
+		return { answer, finishReason };
+	};
 }

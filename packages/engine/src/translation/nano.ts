@@ -1,4 +1,4 @@
-import type { PageTranslate } from '../pipeline';
+import type { TextTranslator } from '../pipeline';
 import { locateSeries, nanoSeriesKey, withSeriesContext } from './series';
 import type { ProgressListener } from '../storage/model-store';
 import {
@@ -90,31 +90,46 @@ export async function prepareNano(
 	target: TargetLanguage,
 	signal?: AbortSignal,
 	incognito = false
-): Promise<PageTranslate> {
+): Promise<TextTranslator> {
 	signal?.throwIfAborted();
 	const ready = (await nanoAvailability(target)) === 'available';
 	if (!ready) await requirePack(target);
 	signal?.throwIfAborted();
 	const page = locateSeries(pageUrl);
 	const location = { ...page, series: nanoSeriesKey(page.series, target) };
+	const translatePage = async (request: PageRequest): Promise<PageAnswer> => {
+		signal?.throwIfAborted();
+		if (ready) {
+			try {
+				return await promptPage(request, signal);
+			} catch {
+				signal?.throwIfAborted();
+				await requirePack(target);
+			}
+		}
+		signal?.throwIfAborted();
+		const translations = await translateWithChrome(request.texts, target);
+		signal?.throwIfAborted();
+		return { translations };
+	};
 	return withSeriesContext(
 		location,
 		target,
 		{
-			async translatePage(request) {
-				signal?.throwIfAborted();
-				if (ready) {
-					try {
-						return await promptPage(request, signal);
-					} catch {
-						signal?.throwIfAborted();
-						await requirePack(target);
-					}
-				}
-				signal?.throwIfAborted();
-				const translations = await translateWithChrome(request.texts, target);
-				signal?.throwIfAborted();
-				return { translations };
+			translatePage,
+			/** The rest of the page goes in as the latest page of context, which the prompt says not to translate. */
+			async translateBubble({ texts, translations, index, context }) {
+				const others = texts.flatMap((source, other) => {
+					const translation = translations[other];
+					return other === index || !translation ? [] : [{ source, translation }];
+				});
+				const answer = await translatePage({
+					texts: [texts[index] ?? ''],
+					target,
+					context: { ...context, recentPages: [...context.recentPages, others] },
+					onTranslation() {}
+				});
+				return answer.translations[0] ?? '';
 			}
 		},
 		incognito

@@ -45,6 +45,14 @@ bun run playwright install chromium
 bun run playwright test tests/popup.spec.ts --output=.output/test-results
 ```
 
+## Test manual edits
+
+With the same server and build, run this check after changing how the reader edits a translation or how the offscreen document saves it. It edits a translated page, reloads it and expects the edits back. Chromium for Testing cannot download Chrome's language packs, so the test gives the offscreen document a stand-in translator. The run downloads the models.
+
+```sh
+bun run playwright test tests/manual-edits.spec.ts --output=.output/test-results
+```
+
 ## Capture the store images
 
 The Chrome Web Store screenshots and the small promo tile in `store-assets/` come from the built extension. Capture them again when the buttons over images, the settings, or the promo tile change. The run needs WebGPU, so it runs only on a machine with a GPU, not in CI.
@@ -72,7 +80,7 @@ release-please reads the Conventional Commit titles merged into `main` and keeps
 
 | Path                            | Runs in                                                                                                                                                               |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button, lets the reader select an area and draws the translation.                                                 |
+| `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button, lets the reader select an area, draws the translation and lets the reader edit it.                        |
 | `src/entrypoints/background.ts` | The service worker: creates the offscreen document, opens the settings, handles the right-click menu and shortcuts, and captures the visible tab.                     |
 | `src/entrypoints/offscreen/`    | The offscreen document: fetches images, runs every model one image at a time, and draws downloads.                                                                    |
 | `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, translation of the open page or its site, setup steps, Select area and the shortcuts.                              |

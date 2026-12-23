@@ -15,8 +15,8 @@ import {
 import {
 	isFinal,
 	type ComposeRequest,
+	type Job,
 	type JobUpdate,
-	type TranslateJob,
 	type TranslatorKind
 } from '@yomi/reader/job';
 import { mount, unmount } from 'svelte';
@@ -136,7 +136,7 @@ class InPageHost implements ReaderHost {
 		return () => void unmount(form);
 	}
 
-	translate(jobId: string, job: TranslateJob, listener: (update: JobUpdate) => void): void {
+	run(jobId: string, job: Job, listener: (update: JobUpdate) => void): void {
 		this.jobs.set(jobId, listener);
 		listener({ kind: 'progress', progress: { kind: 'queued' } });
 		try {
@@ -229,7 +229,7 @@ export function startInPageReader(
 	const host = new InPageHost(openSettings, chooseTranslator);
 	const reader = new Reader(host, settings);
 	const target = document.createElement('div');
-	target.className = 'absolute inset-s-0 inset-bs-0 z-0';
+	target.className = 'absolute inset-s-0 inset-bs-0 z-0 has-data-yomi-edit-layer:z-40';
 	target.dataset.yomiInPage = '';
 	document.body.append(target);
 	const layer = mount(InPageLayer, { target, props: { reader } });

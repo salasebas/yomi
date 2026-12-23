@@ -24,6 +24,7 @@ Yomi translates manga images in place on any website, on the user's device. Vers
 10. The popup's **Enable Yomi** switch pauses the extension across all tabs. Turning it back on resumes the reader without changing its per-site settings.
 11. The options page has a sidebar with six sections: **Translation**, **On the page**, **Lettering**, **Shortcuts**, **History** and **Storage**. Each has its own address, such as `options.html#storage`. **Translation** lists the four translators with what each still needs, so the reader can compare them and download one before choosing it. The sidebar shows **Set up** while the chosen translator cannot translate yet. The popup and the options page hold the target language and the translator. The options page also holds the API connection, whether the buttons show over images and whether to translate bubbles only, the [lettering](#lettering), lets readers choose when translations expire, and holds the glossary and translation notes, and lists translation history, the sites that translate as you scroll, the downloaded models and the saved translations. The playground offers the same two switches and the lettering.
 12. On a translated image, **Add a term** lists the source text of its bubbles. Select a name to fill the term, then save it to translate the image again.
+13. **Edit bubbles** on a translated image fixes it by hand. The user can type a translation over its bubble, fix the Japanese and translate that bubble again, draw a box over text Yomi missed, and remove a wrong detection. The user can also move, resize, rotate, color and reorder the lettering of each bubble. The edits are saved with the image's translation and drawn in its downloads. Anything that would translate the image again asks before it discards them. An area selected on the page has no **Edit bubbles**, because Yomi does not save it.
 
 ## Pipeline
 
@@ -39,9 +40,11 @@ One image goes through these steps in order. Steps 4 and 5 are independent and r
 | 5. Remove    | mask → cleaned patches                         | A text mask picks the letters among the strokes of step 2. Letters on a plain band take its colors; the rest goes to AOT-GAN. See below.                                                                                                                                                                                                               |
 | 6. Render    | patches + translations → overlay               | A canvas in the overlay. A text is drawn once it is translated and its region is cleaned. The font size steps down until the text fits its box, with a white outline. A Latin word breaks only at the smallest size. The lettering settings pick the font, capitals, the smallest size on screen and the outline's width; see [Lettering](#lettering). |
 
+A box the user draws runs steps 3 to 5 on that area alone and becomes a region of its own, placed in reading order. To translate one bubble again, WebLLM and the API key translator get every text of the page, the others with their current translations, so names and tone match the rest of the page. The bubble's own translation stays out of the request, because the model would copy it. Gemini Nano gets the other bubbles as its latest page of history. Chrome's translator translates the bubble alone. None of this adds to the series context.
+
 Each step from 1 to 5 records a User Timing measure, `yomi:detect`, `yomi:read`, `yomi:translate` and `yomi:clean`, in the offscreen document's **Performance** panel.
 
-**Translate bubbles only** keeps the regions inside a detected bubble and drops the others after step 1. The text outside bubbles, such as sound effects and signs, is not read, translated or removed, so it stays as drawn. A saved page with every region also answers a bubbles-only job, without the regions outside bubbles. A page saved with bubbles only translates again when the setting is off. [Which text bubbles only keeps](#which-text-bubbles-only-keeps) has the measurements behind the rule.
+**Translate bubbles only** keeps the regions inside a detected bubble and drops the others after step 1. The text outside bubbles, such as sound effects and signs, is not read, translated or removed, so it stays as drawn. A saved page with every region also answers a bubbles-only job, without the regions outside bubbles. A page saved with bubbles only translates again when the setting is off, unless the user edited it. [Which text bubbles only keeps](#which-text-bubbles-only-keeps) has the measurements behind the rule.
 
 ### Text removal starts from a text mask
 
@@ -60,11 +63,13 @@ The reader letters every translation of a page the same way, from four settings 
 
 The preview letters a crop of a playground page, the first panel of Pepper&Carrot episode 1, which Yomi's own pipeline cleaned, with the same overlay the reader draws on a page.
 
+Editing a bubble gives it its own area, rotation, layer and text, outline and background colors, saved with its region. The font, the capitals, the smallest size and the outline's width still come from the settings.
+
 ## Where each part runs
 
 | Context            | Does                                                                                                                                                                               |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Content script     | Finds manga images, shows the button, lets the reader select an area, observes the viewport and renders the overlay inside a shadow root.                                          |
+| Content script     | Finds manga images, shows the button, lets the reader select an area, observes the viewport, renders the overlay inside a shadow root and lets the reader edit it.                 |
 | Service worker     | Routes messages, handles the image menu and the shortcuts, captures the visible tab and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
 | Offscreen document | Fetches images, runs models and translators, and draws downloads. No lifetime limit.                                                                                               |
 | Popup              | The target language, the translator and when to translate the current site, **Translate this page** or the setup step it needs, **Select area** and the shortcuts.                 |
@@ -212,10 +217,12 @@ When WebLLM translates a page again, it omits the earlier translation of that pa
 | Store                  | Holds                                                                                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights and model libraries in the caches WebLLM reads.                                                              |
-| IndexedDB              | Translations, image keys, page URLs and titles, series contexts, save times and glossary terms.                                                                          |
+| IndexedDB              | Translations with the user's edits, image keys, page URLs and titles, series contexts, save times and glossary terms.                                                    |
 | `chrome.storage.local` | Settings, including translation notes, and the API key translator's provider, model and key under their own key, which content scripts never read. Never `storage.sync`. |
 
 Use **Translate again** to apply glossary or notes changes to a saved translation. **Add a term** translates the current image again when you save the term.
+
+A page the user edited keeps answering for its image on every site and with **Translate bubbles only** on or off, so no visit replaces the edits. A job that translates the image again checks the saved page, not the one on screen, which may be in another language or older than an edit in another tab. It answers with the edited page, and the reader asks before discarding it. Editing with bubbles only keeps the text outside bubbles that was saved with the page, except where the user drew a bubble over it. Edits save 300 ms after the last change, or when the page closes.
 
 Yomi never caches a screenshot or an area translation. Outside incognito tabs, the selected text can still enter the translator’s series context. The API key translator sends the text and series context to the configured provider.
 
@@ -225,7 +232,7 @@ A model library is replaced by pinning the new one in `packages/engine/src/trans
 
 Yomi uses the image URL as the cache key with the target language. For data URLs, including images read from blob URLs, it stores the SHA-256 hash of the URL to avoid saving the image.
 
-A job from an incognito tab saves neither its result nor the series context. The offscreen document reads `incognito` from the tab of the port that sent the job, because in Chrome's default `spanning` mode incognito tabs share the extension's process and IndexedDB. [Incognito manifest key](https://developer.chrome.com/docs/extensions/reference/manifest/incognito)
+A job from an incognito tab saves neither its result, the user's edits nor the series context. The offscreen document reads `incognito` from the tab of the port that sent the job, because in Chrome's default `spanning` mode incognito tabs share the extension's process and IndexedDB. [Incognito manifest key](https://developer.chrome.com/docs/extensions/reference/manifest/incognito)
 
 Results and series contexts stay until the user clears them, or until one day, one week or 30 days after they were last saved, as set under **Auto-delete translations** in the options page. Each job deletes the expired ones before it looks for its own result, and the options page does the same when it opens and when the setting changes. Nothing deletes them while Yomi is idle, because the service worker only routes messages.
 

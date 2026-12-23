@@ -1,13 +1,19 @@
-import type { TranslatedPage, PageRegion } from '@yomi/engine';
+import { readingIndex, type Box, type PageRegion } from '@yomi/engine';
+import { untrack } from 'svelte';
 import { boxBetween, cropCapture, MIN_AREA_SIDE, type ViewportRect } from './area';
 import { blobToDataUrl } from './base64';
 import { isTypingTarget, PEEK_KEY, type ReaderCommand } from './commands';
 import { decodePatches } from './drawing';
+import { messageOf } from './error-message';
 import type { ReaderHost, ReaderSettings, TabCapture } from './host';
 import {
+	isResultOf,
 	type ComposeRequest,
 	type EncodedBubble,
+	type Job,
 	type JobProgress,
+	type PageSource,
+	type ResultOf,
 	type TranslatorKind
 } from './job';
 import type { FontUrl } from './lettering';
@@ -30,10 +36,11 @@ import {
 	type Rect,
 	type Drawing
 } from './page-image.svelte';
+import { cacheMode, type SavedPageUse } from './saved-page-use';
+import { Bubble, TranslatedImage, type PendingEdit } from './translated-image.svelte';
 
-function messageOf(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
-}
+/** A burst of edits, such as a color dragged across the picker, saves once. */
+const SAVE_DELAY_MS = 300;
 
 function documentOrder(a: Element, b: Element): number {
 	return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
@@ -84,21 +91,26 @@ type AreaSelection =
 	| { readonly kind: 'selecting'; readonly capture: TabCapture }
 	| { readonly kind: 'failed'; readonly message: string };
 
+function isShowing(image: PageImage, translation: TranslatedImage): boolean {
+	return image.status.kind === 'done' && image.status.translation === translation;
+}
+
 function snapshot(image: PageImage, { lettering }: ReaderSettings): ComposeRequest {
 	const status = image.status;
 	if (status.kind !== 'done') throw new Error('The image is no longer translated.');
+	const { page, bubbles, targetLanguage } = status.translation;
 	return {
 		imageUrl: image.url,
-		page: status.page,
-		patches: status.encodedPatches,
+		page,
+		patches: bubbles.flatMap((bubble) => bubble.encodedPatches),
 		lettering,
-		targetLanguage: status.targetLanguage,
-		scale: image.shownWidth / status.page.width
+		targetLanguage,
+		scale: image.shownWidth / page.width
 	};
 }
 
 type Request = (
-	| { readonly image: PageImage; readonly force: boolean }
+	| { readonly image: PageImage; readonly saved: SavedPageUse }
 	| { readonly image: PageArea; readonly crop: string }
 ) & {
 	readonly pageUrl: string;
@@ -167,6 +179,10 @@ export class Reader {
 		this.translatingPage = false;
 		if (!this.autoTranslate) this.stopAutoTranslate();
 	};
+	private readonly unsaved = new Map<TranslatedImage, ReturnType<typeof setTimeout>>();
+	private readonly saveNow = () => {
+		for (const translation of this.unsaved.keys()) void this.save(translation);
+	};
 	private requests: Request[] = [];
 	private jobInHost?: string;
 	private running = false;
@@ -209,13 +225,13 @@ export class Reader {
 	openTermForm(
 		node: HTMLElement,
 		image: PageImage,
-		page: TranslatedPage,
+		translation: TranslatedImage,
 		close: () => void
 	): () => void {
+		const page = untrack(() => translation.page);
 		return this.host.openTermForm(node, page, (saved) => {
 			close();
-			if (saved && image.status.kind === 'done' && image.status.page === page)
-				this.translate(image, true);
+			if (saved && isShowing(image, translation)) this.translateAgain(image);
 		});
 	}
 
@@ -267,7 +283,7 @@ export class Reader {
 				!event.altKey &&
 				!event.ctrlKey &&
 				!event.metaKey &&
-				!isTypingTarget(event.target);
+				!isTypingTarget(event.composedPath()[0] ?? null);
 		};
 		const onKeyUp = (event: KeyboardEvent) => {
 			if (event.key === PEEK_KEY) this.peeking = false;
@@ -283,6 +299,7 @@ export class Reader {
 		const navigation = 'navigation' in window ? window.navigation : undefined;
 		navigation?.addEventListener('currententrychange', this.onNavigate);
 		window.addEventListener('pagehide', this.leavePage);
+		window.addEventListener('pagehide', this.saveNow);
 		const interval = setInterval(() => this.measure(), 1000);
 		this.sources.observe(document.documentElement, {
 			subtree: true,
@@ -303,6 +320,7 @@ export class Reader {
 			window.removeEventListener('resize', onScroll);
 			navigation?.removeEventListener('currententrychange', this.onNavigate);
 			window.removeEventListener('pagehide', this.leavePage);
+			window.removeEventListener('pagehide', this.saveNow);
 			clearInterval(interval);
 			this.stopAutoTranslate();
 			this.resizes.disconnect();
@@ -414,8 +432,30 @@ export class Reader {
 	/** Translates `element`, or translates it again when it already has a translation. */
 	translateElement(element: HTMLImageElement): void {
 		const image = this.imageFor(element);
-		if (image.status.kind === 'working') return;
-		this.translate(image, image.status.kind === 'done');
+		if (image.status.kind === 'done') this.translateAgain(image);
+		else this.translate(image);
+	}
+
+	/**
+	 * Translates a translated image again, once the user agrees to discard any edits. The page on
+	 * screen can lack edits that are saved, such as those made in another tab or in the language the
+	 * user just switched back to; the job then answers with the edited page.
+	 */
+	translateAgain(image: PageImage): void {
+		if (image.status.kind === 'done' && image.status.translation.edited) {
+			image.confirmingDiscard = true;
+			return;
+		}
+		this.translate(image, { kind: 'refresh' });
+	}
+
+	/**
+	 * Translates an edited image again. The user saw only the edits on screen, so in another target
+	 * language the edits saved in that language stay.
+	 */
+	discardEdits(image: PageImage): void {
+		if (image.status.kind !== 'done') return;
+		this.translate(image, { kind: 'discard-edits', in: image.status.translation.targetLanguage });
 	}
 
 	toggleOriginal(element: HTMLImageElement): void {
@@ -531,11 +571,11 @@ export class Reader {
 	}
 
 	/** Translates `image` once this reader's running job ends, before images farther from view. */
-	translate(image: PageImage, force = false): void {
+	translate(image: PageImage, saved: SavedPageUse = { kind: 'read' }): void {
 		if (!this.running) return;
 		if (image.status.kind === 'working') return;
 		this.markWaiting(image);
-		this.requests.push({ image, force, pageUrl: location.href, pageTitle: document.title });
+		this.requests.push({ image, saved, pageUrl: location.href, pageTitle: document.title });
 		this.sendNext();
 	}
 
@@ -670,6 +710,7 @@ export class Reader {
 		const jobId = crypto.randomUUID();
 		image.status = { kind: 'working', jobId, progress: { kind: 'queued' }, drawing: undefined };
 		image.showOriginal = false;
+		if (image instanceof PageImage) image.confirmingDiscard = false;
 		return jobId;
 	}
 
@@ -694,7 +735,7 @@ export class Reader {
 			if (!isMangaPage(element)) return [];
 			const image = this.imageFor(element);
 			return image.status.kind === 'idle'
-				? [{ image, force: false, pageUrl: location.href, pageTitle: document.title }]
+				? [{ image, saved: { kind: 'read' }, pageUrl: location.href, pageTitle: document.title }]
 				: [];
 		});
 	}
@@ -703,7 +744,7 @@ export class Reader {
 		const { image, pageUrl, pageTitle } = request;
 		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image);
 		this.jobInHost = jobId;
-		const { targetLanguage } = this.settings;
+		const { targetLanguage, bubblesOnly } = this.settings;
 		let progress: JobProgress = { kind: 'queued' };
 		let drawing: Drawing | undefined;
 		const showWorking = () => {
@@ -751,19 +792,22 @@ export class Reader {
 			finish();
 			return;
 		}
-		this.host.translate(
+		const cache = 'crop' in request ? 'off' : cacheMode(request.saved, targetLanguage);
+		const source: PageSource = {
+			imageUrl: url,
+			pageUrl,
+			pageTitle,
+			targetLanguage,
+			bubblesOnly
+		};
+		this.host.run(
 			jobId,
 			{
-				imageUrl: url,
-				pageUrl,
-				pageTitle,
+				kind: 'translate-page',
+				...source,
+				...this.translatorSettings(),
 				resultLifetime: this.settings.resultLifetime,
-				targetLanguage,
-				translator: this.settings.translator,
-				localModel: this.settings.localModel,
-				notes: this.settings.notes,
-				bubblesOnly: this.settings.bubblesOnly,
-				cache: 'crop' in request ? 'off' : request.force ? 'refresh' : 'read'
+				cache
 			},
 			(update) => {
 				if (!isCurrent()) return;
@@ -783,20 +827,24 @@ export class Reader {
 								: { kind: 'failed', error: update.error };
 						finish();
 						return;
-					case 'done':
+					case 'done': {
 						finish();
-						void decodePatches(update.result.patches).then((patches) => {
-							if (isCurrent()) {
-								image.status = {
-									kind: 'done',
-									page: update.result.page,
-									patches,
-									encodedPatches: update.result.patches,
-									targetLanguage
-								};
-							}
+						const { result } = update;
+						if (!isResultOf(result, 'translate-page')) {
+							image.status = {
+								kind: 'failed',
+								error: { code: 'failed', message: `Unexpected ${result.kind} result` }
+							};
+							return;
+						}
+						void this.editable(source, result).then((translation) => {
+							if (!isCurrent()) return;
+							image.status = { kind: 'done', translation };
+							if (cache === 'refresh' && image instanceof PageImage)
+								image.confirmingDiscard = translation.edited;
 						});
 						return;
+					}
 					default: {
 						const _exhaustive: never = update;
 						return _exhaustive;
@@ -804,6 +852,121 @@ export class Reader {
 				}
 			}
 		);
+	}
+
+	private translatorSettings() {
+		const { translator, localModel, notes } = this.settings;
+		return { translator, localModel, notes };
+	}
+
+	private async editable(
+		source: PageSource,
+		{ page, patches, edited }: ResultOf<'translate-page'>
+	): Promise<TranslatedImage> {
+		const bubbles = await Promise.all(
+			page.regions.map(async (region, index) => {
+				const encoded = patches[index] ?? [];
+				return new Bubble(region, await decodePatches(encoded), encoded);
+			})
+		);
+		const translation = new TranslatedImage({
+			source,
+			width: page.width,
+			height: page.height,
+			bubbles,
+			edited,
+			onEdit: () => {
+				clearTimeout(this.unsaved.get(translation));
+				this.unsaved.set(
+					translation,
+					setTimeout(() => void this.save(translation), SAVE_DELAY_MS)
+				);
+			}
+		});
+		return translation;
+	}
+
+	private async save(translation: TranslatedImage): Promise<void> {
+		clearTimeout(this.unsaved.get(translation));
+		this.unsaved.delete(translation);
+		try {
+			await this.runJob({ kind: 'save-page', ...translation.source, page: translation.page });
+		} catch (error) {
+			translation.error = `Could not save your edits: ${messageOf(error)}`;
+		}
+	}
+
+	/** Translates one bubble again, with the rest of the page as context. */
+	async translateBubble(
+		image: PageImage,
+		translation: TranslatedImage,
+		bubble: Bubble
+	): Promise<void> {
+		const { pageUrl, targetLanguage } = translation.source;
+		const { regions } = translation.page;
+		const replaced = bubble.region.translation;
+		await this.edit(translation, { kind: 'translate-bubble', bubbleId: bubble.id }, async () => {
+			const result = await this.runJob({
+				kind: 'translate-bubble',
+				pageUrl,
+				targetLanguage,
+				...this.translatorSettings(),
+				texts: regions.map((region) => region.source),
+				translations: regions.map((region) => region.translation),
+				index: translation.bubbles.indexOf(bubble)
+			});
+			const retyped = bubble.region.translation !== replaced;
+			if (isShowing(image, translation) && translation.bubbles.includes(bubble) && !retyped)
+				translation.update(bubble, { translation: result.translation });
+		});
+	}
+
+	/** Reads, translates and cleans `box`, in image pixels, as a new bubble. */
+	async readArea(image: PageImage, translation: TranslatedImage, box: Box): Promise<void> {
+		const { imageUrl, pageUrl, targetLanguage } = translation.source;
+		await this.edit(translation, { kind: 'read-area', box }, async () => {
+			const { region, patches } = await this.runJob({
+				kind: 'read-area',
+				imageUrl,
+				pageUrl,
+				targetLanguage,
+				...this.translatorSettings(),
+				box,
+				regions: translation.page.regions
+			});
+			const bubble = new Bubble(region, await decodePatches(patches), patches);
+			if (isShowing(image, translation))
+				translation.insert(bubble, readingIndex(translation.page.regions, region));
+		});
+	}
+
+	private async edit(
+		translation: TranslatedImage,
+		pending: PendingEdit,
+		run: () => Promise<void>
+	): Promise<void> {
+		if (translation.pending) return;
+		translation.pending = pending;
+		translation.error = undefined;
+		try {
+			await run();
+		} catch (error) {
+			translation.error = messageOf(error);
+		} finally {
+			translation.pending = undefined;
+		}
+	}
+
+	/** Runs a job whose progress nobody watches, and resolves with its result. */
+	private runJob<Kind extends Job['kind']>(job: Job & { kind: Kind }): Promise<ResultOf<Kind>> {
+		return new Promise((resolve, reject) => {
+			this.host.run(crypto.randomUUID(), job, (update) => {
+				if (update.kind === 'failed') reject(new Error(update.error.message));
+				if (update.kind !== 'done') return;
+				if (isResultOf(update.result, job.kind)) resolve(update.result);
+				else reject(new Error(`Unexpected ${update.result.kind} result`));
+			});
+		});
 	}
 
 	private startAutoTranslate(): void {

@@ -1,5 +1,6 @@
 import { Detector } from './detection/detector';
 import { buildRegions, type TextRegion } from './detection/regions';
+import { clampToImage, type Box } from './geometry';
 import { readPixels, type PixelSource } from './image';
 import { Inpainter } from './inpainting/inpainter';
 import { removeLetters, type Patch } from './inpainting/remove';
@@ -7,6 +8,7 @@ import { TextSegmenter } from './inpainting/text-segmenter';
 import { detectExecutionProvider } from './gpu';
 import { DETECTOR, INPAINTER, mangaOcr, pageModels, TEXT_SEGMENTER } from './models';
 import { MangaOcr } from './ocr/manga-ocr';
+import type { Lettering } from './rendering/lettering';
 import {
 	JointDownload,
 	type DownloadProgress,
@@ -15,7 +17,12 @@ import {
 } from './storage/model-store';
 import type { TranslationListener } from './translation/page-prompt';
 
-export type PageRegion = TextRegion & { readonly source: string; readonly translation: string };
+/** A region with its text. `lettering` is set once the user places or styles it by hand. */
+export type PageRegion = TextRegion & {
+	readonly source: string;
+	readonly translation: string;
+	readonly lettering?: Lettering;
+};
 
 export interface TranslatedPage {
 	readonly width: number;
@@ -43,6 +50,19 @@ export type PageTranslate = (
 	texts: readonly string[],
 	onTranslation: TranslationListener
 ) => Promise<readonly string[]>;
+
+/** Translates text `index` of a page, given every text of the page and its current translation. */
+export type BubbleTranslate = (input: {
+	readonly texts: readonly string[];
+	readonly translations: readonly string[];
+	readonly index: number;
+}) => Promise<string>;
+
+/** A translator set up for one page: the whole page, or one of its texts again. */
+export interface TextTranslator {
+	readonly page: PageTranslate;
+	readonly bubble: BubbleTranslate;
+}
 
 /** A region whose translation is known and whose source text is removed, ready to draw. */
 export interface TranslatedBubble {
@@ -180,8 +200,8 @@ export async function readPage(input: {
 }
 
 /**
- * Step 5: removes the source text of every region, in reading order. `onRegion` gets the patches
- * of each region as soon as its text is removed.
+ * Step 5: removes the source text of every region and returns the patches of each, in the order of
+ * `regions`. `onRegion` gets the patches of each region as soon as its text is removed.
  */
 export async function cleanPage(input: {
 	image: PixelSource;
@@ -189,23 +209,45 @@ export async function cleanPage(input: {
 	models: PipelineModels;
 	onEvent: PipelineListener;
 	onRegion?: (index: number, patches: readonly Patch[]) => void;
-}): Promise<Patch[]> {
+}): Promise<Patch[][]> {
 	const { image, regions, models, onEvent, onRegion } = input;
 	return timed('clean', async () => {
-		if (regions.every((region) => region.texts.length === 0)) return [];
+		if (regions.every((region) => region.texts.length === 0)) return regions.map(() => []);
 		const pixels = readPixels(image, { x1: 0, y1: 0, x2: image.width, y2: image.height });
 		const inpainter = () => models.getInpainter(onEvent);
 		const text = await (await models.getTextSegmenter(onEvent)).segment(image);
-		const patches: Patch[] = [];
+		const patches: Patch[][] = [];
 		for (const [index, region] of regions.entries()) {
 			const cleaned: Patch[] = [];
 			for (const box of region.texts)
 				cleaned.push(await removeLetters(pixels, box, text, inpainter));
 			onRegion?.(index, cleaned);
-			patches.push(...cleaned);
+			patches.push(cleaned);
 		}
 		return patches;
 	});
+}
+
+/**
+ * Steps 3 and 5 for one area the user marked, such as a bubble the detector missed: reads the
+ * text inside `box` and removes it. The area becomes a region of its own. An area without text has
+ * an empty `source` and no patches.
+ */
+export async function readArea(input: {
+	image: PixelSource;
+	box: Box;
+	models: PipelineModels;
+	onEvent: PipelineListener;
+}): Promise<{ region: TextRegion & { readonly source: string }; patches: Patch[] }> {
+	const { image, models, onEvent } = input;
+	const box = clampToImage(input.box, image);
+	const ocr = await models.getOcr(onEvent);
+	onEvent({ kind: 'stage', stage: 'read' });
+	const [source = ''] = await timed('read', () => ocr.read(image, [box]));
+	const region: TextRegion = { kind: 'bubble', bubble: box, texts: [box] };
+	if (!source) return { region: { ...region, source }, patches: [] };
+	const [patches = []] = await cleanPage({ image, regions: [region], models, onEvent });
+	return { region: { ...region, source }, patches };
 }
 
 /**
@@ -223,7 +265,7 @@ export async function translateImage(input: {
 	onBubble: (bubble: TranslatedBubble) => void;
 	/** Translate only the text inside speech bubbles. */
 	bubblesOnly: boolean;
-}): Promise<{ page: TranslatedPage; patches: Patch[] }> {
+}): Promise<{ page: TranslatedPage; patches: Patch[][] }> {
 	const { image, models, onEvent, onBubble, bubblesOnly } = input;
 	await models.startPageDownloads();
 	const read = await readPage({ image, models, onEvent, bubblesOnly });

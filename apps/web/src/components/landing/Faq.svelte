@@ -59,7 +59,8 @@
 				<p>
 					Chrome's translator and the local Qwen3 model use your <a href={issue(19)}>glossary</a>
 					for names and terms. Qwen3 also uses your translation notes. Larger models work through your
-					own API key. Fixing a bubble by hand (<a href={issue(18)}>#18</a>) is on the way.
+					own API key. When a line is still wrong, <strong>Edit bubbles</strong> lets you retype it, read
+					a bubble Yomi missed, or remove a wrong one.
 				</p>
 			</Accordion.Content>
 		</Accordion.Item>

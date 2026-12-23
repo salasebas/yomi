@@ -1,6 +1,6 @@
 import { ApiConnection, type DownloadEvent, type ModelDownload } from '@yomi/engine';
 import { READER_COMMANDS, type ReaderCommand } from '@yomi/reader/commands';
-import { ComposeRequest, TranslateJob, type JobUpdate } from '@yomi/reader/job';
+import { ComposeRequest, Job, type JobUpdate } from '@yomi/reader/job';
 import { z } from 'zod';
 
 /** Port from a content script to the offscreen document, one per tab. */
@@ -51,7 +51,7 @@ export const RunCommand = z.object({
 export type RunCommand = z.infer<typeof RunCommand>;
 
 export const PageRequest = z.discriminatedUnion('kind', [
-	z.object({ kind: z.literal('translate'), jobId: z.string(), job: TranslateJob }),
+	z.object({ kind: z.literal('run'), jobId: z.string(), job: Job }),
 	z.object({ kind: z.literal('cancel'), jobId: z.string() }),
 	z.object({ kind: z.literal('compose'), requestId: z.string(), request: ComposeRequest })
 ]);
