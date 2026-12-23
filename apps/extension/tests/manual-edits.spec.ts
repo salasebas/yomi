@@ -66,8 +66,15 @@ test('edits made in a tab are saved by the extension and shown on the next visit
 	const page = await context.newPage();
 	const reader: Locator = page.locator('yomi-reader');
 	const sample = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	page.setDefaultTimeout(30_000);
+	const hoverSample = async () => {
+		await sample.evaluate((element) =>
+			window.scrollBy({ top: element.getBoundingClientRect().top - 200, behavior: 'instant' })
+		);
+		await sample.hover({ position: { x: 100, y: 200 } });
+	};
 	await page.goto(playground);
-	await sample.hover();
+	await hoverSample();
 	await reader.getByRole('button', { name: 'Translate', exact: true }).click();
 	await expect(reader.getByText('Could not translate')).toBeVisible({ timeout: 60_000 });
 	await fakeTranslatorInOffscreen(context);
@@ -97,7 +104,7 @@ test('edits made in a tab are saved by the extension and shown on the next visit
 	expect(edited[0]).toBe('Fixed in the extension');
 
 	await page.reload();
-	await sample.hover();
+	await hoverSample();
 	await reader.getByRole('button', { name: 'Translate', exact: true }).click();
 	await expect(reader.getByRole('button', { name: 'Original' })).toBeVisible({ timeout: 60_000 });
 	await expect(translations).toHaveText(edited);

@@ -71,6 +71,7 @@ async function overlayAlpha(
 
 test('fixes bubbles by hand and keeps the fixes for the next visit', async ({ page }) => {
 	test.setTimeout(10 * 60_000);
+	page.setDefaultTimeout(30_000);
 	await translateSample(page);
 	const count = await translations(page).count();
 	expect(count).toBeGreaterThan(2);
@@ -154,7 +155,11 @@ test('fixes bubbles by hand and keeps the fixes for the next visit', async ({ pa
 	const translateAgainInto = async (language: string) => {
 		await page.getByRole('combobox', { name: 'Translate into', exact: true }).click();
 		await page.getByRole('option', { name: language, exact: true }).click();
-		await page.getByRole('img', { name: sample, exact: true }).hover();
+		const image = page.getByRole('img', { name: sample, exact: true });
+		await image.evaluate((element) =>
+			window.scrollBy({ top: element.getBoundingClientRect().top - 200, behavior: 'instant' })
+		);
+		await image.hover({ position: { x: 100, y: 200 } });
 		await readerLayer(page).getByRole('button', { name: 'Translate again' }).click();
 	};
 	await translateAgainInto('Spanish');
