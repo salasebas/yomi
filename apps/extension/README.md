@@ -47,9 +47,9 @@ bun run playwright test tests/popup.spec.ts --output=.output/test-results
 
 ## Capture the store images
 
-The Chrome Web Store screenshots and the small promo tile in `store-assets/` come from the built extension. Capture them again when the buttons over images, the settings, or the promo tile change. The run needs WebGPU, so it runs only on a machine with a GPU, not in CI.
+The Chrome Web Store screenshots in `store-assets/` come from the built extension translating `store-assets/manga-page.jpg`. Capture them again when the buttons over images or the settings change. The run needs WebGPU, so it runs only on a machine with a GPU, not in CI.
 
-1. Build the extension and start the web dev server on port 4321, as in [Build and load it](#build-and-load-it) and [Try it](#try-it).
+1. Build the extension, as in [Build and load it](#build-and-load-it).
 2. From `apps/extension`, install Chromium for Playwright and run the capture.
 
    ```sh
@@ -57,7 +57,7 @@ The Chrome Web Store screenshots and the small promo tile in `store-assets/` com
    bun run store-assets
    ```
 
-The run keeps its Chromium profile in `node_modules/.cache/store-assets-profile`. The first run downloads Qwen3 4B, 2.3 GB, and the other models. Each run clears the saved translations first, so the screenshots show what the current engine produces. Set `PORT` when the dev server listens on another port. Look at each image before you commit it: the local model can word a bubble differently from one run to the next.
+The run keeps its Chromium profile in `node_modules/.cache/store-assets-profile`. The first run downloads Qwen3 4B, 2.3 GB, and the other models. Each run clears the saved translations first, so the screenshots show what the current engine produces. Look at each image before you commit it: the local model can word a bubble differently from one run to the next.
 
 ## Release a version
 
