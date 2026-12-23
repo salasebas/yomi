@@ -153,11 +153,17 @@
 			else selectedId = bubble.id;
 		} else if (event.key === 'Delete' || event.key === 'Backspace') {
 			event.preventDefault();
-			selectedId = undefined;
+			focus();
 			translation.remove(bubble);
 		} else if (event.key === 'Escape') {
 			selectedId = undefined;
 		}
+	}
+
+	/** Keeps the keyboard in the editor when the focused element goes away. */
+	export function focus(): void {
+		selectedId = undefined;
+		layer?.focus();
 	}
 
 	function openText(bubble: Bubble): void {
@@ -187,17 +193,18 @@
 		if (!(event.currentTarget instanceof HTMLTextAreaElement)) return;
 		if (event.key === 'Escape') {
 			cancelTyping = true;
-			event.currentTarget.blur();
+			event.currentTarget.parentElement?.focus();
 		} else if (event.key === 'Enter' && !event.shiftKey) {
 			event.preventDefault();
-			event.currentTarget.blur();
+			event.currentTarget.parentElement?.focus();
 		}
 	}
 </script>
 
 <div
 	bind:this={layer}
-	class="pointer-events-auto absolute inset-0 touch-none select-none"
+	class="pointer-events-auto absolute inset-0 touch-none outline-none select-none"
+	tabindex="-1"
 	data-yomi-edit-layer
 	role="presentation"
 	onpointerdown={() => (selectedId = undefined)}
@@ -263,7 +270,7 @@
 		</div>
 	{/if}
 
-	{#if drawing}
+	{#if drawing && !translation.pending}
 		<div
 			class="absolute inset-0 cursor-crosshair"
 			role="presentation"

@@ -220,6 +220,8 @@ test('edits stay out of the page, reach the saved page and the download, and go 
 	await field.press('Enter');
 	const edited = { page: { regions: [{ source: '猫', translation: 'Kitty' }] } };
 	expect(await saved).toMatchObject({ job: { kind: 'save-page', ...edited } });
+	await expect(bubble).toBeFocused();
+	await page.keyboard.press('ArrowRight');
 	expect(await page.locator('body').getAttribute('data-keys')).toBeNull();
 
 	await frame.getByRole('button', { name: 'Done' }).click();
@@ -254,13 +256,13 @@ async function finishTranslation(page: Page, translation: string, edited: boolea
 	});
 }
 
-async function translateFirstImage(page: Page): Promise<Locator> {
+async function translateFirstImage(page: Page, edited = false): Promise<Locator> {
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
 	await image.hover();
 	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
 	await page.keyboard.press('Alt+Shift+KeyM');
 	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
-	await finishTranslation(page, 'Cat', false);
+	await finishTranslation(page, 'Cat', edited);
 	return page.locator('[data-yomi-frame]');
 }
 
@@ -278,6 +280,47 @@ test('translating again asks before it discards saved edits that are not on scre
 	await frame.getByRole('button', { name: 'Discard and translate' }).click();
 	expect(await replace).toMatchObject({ job: { kind: 'translate-page', cache: 'replace' } });
 });
+
+test('discarding edits never discards the ones saved in another language', async ({ page }) => {
+	const frame = await translateFirstImage(page, true);
+	await page.getByRole('combobox', { name: 'Translate into', exact: true }).click();
+	await page.getByRole('option', { name: 'Spanish', exact: true }).click();
+	await page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
+	await frame.getByRole('button', { name: 'Translate again' }).click();
+	const job = nextMessage(page, 'run');
+	await frame.getByRole('button', { name: 'Discard and translate' }).click();
+	expect(await job).toMatchObject({ job: { targetLanguage: 'es', cache: 'refresh' } });
+});
+
+for (const [place, viewport] of [
+	['beside', { width: 1440, height: 700 }],
+	['over', { width: 390, height: 700 }]
+] as const) {
+	test(`the tools ${place} the image stay within reach on a page that does not scroll`, async ({
+		page
+	}) => {
+		await page.setViewportSize(viewport);
+		const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+		await image.evaluate((element) => {
+			window.scrollBy({
+				top: element.getBoundingClientRect().bottom - window.innerHeight + 20,
+				behavior: 'instant'
+			});
+			document.documentElement.style.overflow = 'hidden';
+		});
+		const frame = await translateFirstImage(page);
+		await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+		const bubble = frame.locator('[data-yomi-bubble]');
+		await bubble.press('Shift+ArrowDown');
+		for (let step = 0; step < 24; step++) await bubble.press('Shift+ArrowDown');
+		await bubble.press('Enter');
+		await expect(frame.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
+		const panel = frame.getByRole('group', { name: 'Selected bubble' });
+		await expect(panel).toBeInViewport({ ratio: 0.99 });
+		await frame.getByRole('switch', { name: 'Background' }).click();
+		await expect(frame.getByLabel('Background color', { exact: true })).toBeEnabled();
+	});
+}
 
 test('a bubble translated again and one retyped meanwhile keep the newer text', async ({
 	page

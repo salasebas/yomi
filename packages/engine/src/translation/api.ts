@@ -103,8 +103,9 @@ function translatorError(error: unknown, provider: ApiProvider): ApiTranslatorEr
 }
 
 /**
- * Translates a whole page, or one of its texts, per request through the provider the user configured, with their own
- * key. Only the page's text and the series context leave the device; the key goes in a header.
+ * Translates a whole page, or one of its texts, per request through the provider the user
+ * configured, with their own key. Only the page's text and the series context leave the device; the
+ * key goes in a header.
  */
 export class ApiTranslator implements PageTranslator {
 	private readonly model: LanguageModel;

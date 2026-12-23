@@ -48,6 +48,7 @@
 	);
 
 	let editing = $state(false);
+	let editLayer = $state<EditLayer>();
 	let drawingBox = $state(false);
 	let selectedId = $state<number>();
 	let textBubbleId = $state<number>();
@@ -98,9 +99,13 @@
 		return 'inside';
 	});
 
+	let editColumnHeight = $state(0);
+
 	/**
 	 * Level with the selected bubble, so the tools stay next to it on a long strip. Over the image,
-	 * the column starts under the bubble instead, so it never covers it.
+	 * the column goes under or above the bubble instead, where there is more room, so it never covers
+	 * it. It always fits the part of the viewport no pinned bar covers, because many readers lock the
+	 * page's scroll.
 	 */
 	const editColumn = $derived.by(() => {
 		const left = {
@@ -108,17 +113,41 @@
 			before: -(EDIT_COLUMN_WIDTH + EDIT_COLUMN_GAP),
 			inside: frame.width - EDIT_COLUMN_WIDTH - EDIT_COLUMN_GAP
 		}[editSide];
-		if (!translation || !selected) return { left, top: EDIT_COLUMN_GAP };
+		const covered = coveredByBars(target.placement);
+		const screenTop = window.scrollY - frame.top;
+		const viewportTop =
+			Math.max(screenTop, covered.above > 0 ? covered.above : -Infinity) + EDIT_COLUMN_GAP;
+		const viewportBottom =
+			Math.min(
+				screenTop + window.innerHeight,
+				covered.below > 0 ? frame.height - covered.below : Infinity
+			) - EDIT_COLUMN_GAP;
+		const fit = (top: number, start: number, end: number) => ({
+			left,
+			top: Math.max(start, Math.min(top, end - editColumnHeight)),
+			maxHeight: end - start
+		});
+		if (!translation || !selected) return fit(EDIT_COLUMN_GAP, viewportTop, viewportBottom);
 		const { area } = selected.lettering;
-		const edge = editSide === 'inside' ? area.y2 : area.y1;
-		const offset = editSide === 'inside' ? EDIT_COLUMN_GAP : -EDIT_COLUMN_LEAD;
-		const edgeTop = content.top - frame.top + (edge * content.height) / translation.page.height;
-		return { left, top: Math.max(EDIT_COLUMN_GAP, edgeTop + offset) };
+		const toFrame = (y: number) =>
+			content.top - frame.top + (y * content.height) / translation.page.height;
+		if (editSide !== 'inside')
+			return fit(
+				Math.max(EDIT_COLUMN_GAP, toFrame(area.y1) - EDIT_COLUMN_LEAD),
+				viewportTop,
+				viewportBottom
+			);
+		const under = toFrame(area.y2) + EDIT_COLUMN_GAP;
+		const above = toFrame(area.y1) - EDIT_COLUMN_GAP;
+		return viewportBottom - under >= above - viewportTop
+			? fit(under, under, viewportBottom)
+			: fit(above, viewportTop, above);
 	});
 
-	function placeEditColumn({ left, top }: { left: number; top: number }) {
+	function placeEditColumn({ left, top, maxHeight }: typeof editColumn) {
 		return (node: HTMLElement) => {
 			node.style.translate = `${left}px ${top}px`;
+			node.style.maxHeight = `${maxHeight}px`;
 		};
 	}
 
@@ -135,11 +164,17 @@
 		};
 	}
 
-	/** Everything drawn over the image goes under a bar pinned over the page, as the image does. */
-	function hideUnderBars({ frame, visible }: Placement) {
+	/** How much of the frame's top and bottom the bars pinned over the page cover; under a pixel is rounding. */
+	function coveredByBars({ frame, visible }: Placement) {
 		const above = visible.top - frame.top;
 		const below = frame.top + frame.height - visible.top - visible.height;
-		const inset = (covered: number) => (covered >= 1 ? `${covered}px` : '-100vmax');
+		return { above: above >= 1 ? above : 0, below: below >= 1 ? below : 0 };
+	}
+
+	/** Everything drawn over the image goes under a bar pinned over the page, as the image does. */
+	function hideUnderBars(placement: Placement) {
+		const { above, below } = coveredByBars(placement);
+		const inset = (covered: number) => (covered > 0 ? `${covered}px` : '-100vmax');
 		return (node: HTMLElement) => {
 			node.style.clipPath = `inset(${inset(above)} -100vmax ${inset(below)})`;
 		};
@@ -179,6 +214,7 @@
 				/>
 				{#if image && translation && editing}
 					<EditLayer
+						bind:this={editLayer}
 						{image}
 						{translation}
 						{reader}
@@ -199,6 +235,7 @@
 					? ['inset-s-0 inset-bs-0 w-72', editSide === 'after' ? 'justify-start' : 'justify-end']
 					: 'inset-x-2 inset-bs-2 justify-end'
 			]}
+			bind:clientHeight={editColumnHeight}
 			{@attach editing && placeEditColumn(editColumn)}
 		>
 			<div
@@ -361,7 +398,7 @@
 							bubble={selected}
 							onTranslateAgain={() => void reader.translateBubble(image, translation, selected)}
 							onEditText={() => (textBubbleId = selected.id)}
-							onRemoved={() => (selectedId = undefined)}
+							onRemoved={() => editLayer?.focus()}
 						/>
 					{/if}
 					{#if image && translation && usesGlossary && addingTerm}

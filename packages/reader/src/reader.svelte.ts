@@ -4,6 +4,7 @@ import { boxBetween, cropCapture, MIN_AREA_SIDE, type ViewportRect } from './are
 import { blobToDataUrl } from './base64';
 import { isTypingTarget, PEEK_KEY, type ReaderCommand } from './commands';
 import { decodePatches } from './drawing';
+import { messageOf } from './error-message';
 import type { ReaderHost, ReaderSettings, TabCapture } from './host';
 import {
 	isResultOf,
@@ -40,10 +41,6 @@ import { Bubble, TranslatedImage, type PendingEdit } from './translated-image.sv
 
 /** A burst of edits, such as a color dragged across the picker, saves once. */
 const SAVE_DELAY_MS = 300;
-
-function messageOf(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
-}
 
 function documentOrder(a: Element, b: Element): number {
 	return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
@@ -455,8 +452,14 @@ export class Reader {
 		this.translate(image, 'refresh');
 	}
 
+	/**
+	 * Translates an edited image again. The user saw only the edits on screen, so in another target
+	 * language the edits saved in that language stay.
+	 */
 	discardEdits(image: PageImage): void {
-		this.translate(image, 'replace');
+		if (image.status.kind !== 'done') return;
+		const { targetLanguage } = image.status.translation;
+		this.translate(image, targetLanguage === this.settings.targetLanguage ? 'replace' : 'refresh');
 	}
 
 	toggleOriginal(element: HTMLImageElement): void {

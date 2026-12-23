@@ -80,7 +80,7 @@ release-please reads the Conventional Commit titles merged into `main` and keeps
 
 | Path                            | Runs in                                                                                                                                                               |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button, lets the reader select an area and draws the translation.                                                 |
+| `src/entrypoints/content/`      | Every page: finds manga images, shows the Translate button, lets the reader select an area, draws the translation and lets the reader edit it.                        |
 | `src/entrypoints/background.ts` | The service worker: creates the offscreen document, opens the settings, handles the right-click menu and shortcuts, and captures the visible tab.                     |
 | `src/entrypoints/offscreen/`    | The offscreen document: fetches images, runs every model one image at a time, and draws downloads.                                                                    |
 | `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, translation of the open page or its site, setup steps, Select area and the shortcuts.                              |

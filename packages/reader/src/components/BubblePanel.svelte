@@ -14,6 +14,7 @@
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { Switch } from '@yomi/svelte-ui/components/switch';
 	import { Textarea } from '@yomi/svelte-ui/components/textarea';
+	import { messageOf } from '../error-message';
 	import { canSampleColor, sampleColor } from '../eye-dropper';
 	import type { Bubble, TranslatedImage } from '../translated-image.svelte';
 
@@ -47,7 +48,12 @@
 	];
 
 	async function copy(which: 'source' | 'translation'): Promise<void> {
-		await navigator.clipboard.writeText(bubble.region[which]);
+		try {
+			await navigator.clipboard.writeText(bubble.region[which]);
+		} catch (error) {
+			translation.error = `Could not copy the text: ${messageOf(error)}`;
+			return;
+		}
 		copied = which;
 		setTimeout(() => {
 			if (copied === which) copied = undefined;
@@ -63,7 +69,7 @@
 			const color = await sampleColor();
 			if (color) apply(color);
 		} catch (error) {
-			translation.error = `Could not sample a color: ${error instanceof Error ? error.message : String(error)}`;
+			translation.error = `Could not sample a color: ${messageOf(error)}`;
 		}
 	}
 
@@ -72,6 +78,7 @@
 	}
 
 	function setBackground(on: boolean): void {
+		lastBackground = bubble.lettering.background ?? lastBackground;
 		restyle({ background: on ? lastBackground : null });
 	}
 
@@ -87,7 +94,7 @@
 </script>
 
 <div
-	class="pointer-events-auto flex w-full flex-col gap-4 rounded-3xl border bg-popover p-4 text-popover-foreground shadow-md"
+	class="pointer-events-auto flex min-h-0 w-full flex-col gap-4 overflow-y-auto rounded-3xl border bg-popover p-4 text-popover-foreground shadow-md"
 	role="group"
 	aria-label="Selected bubble"
 	data-yomi-bubble-panel
