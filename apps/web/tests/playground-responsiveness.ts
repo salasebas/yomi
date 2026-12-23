@@ -15,6 +15,8 @@ const settings = {
 	resultLifetime: 'forever',
 	autoTranslate: false,
 	hoverButtons: true,
+	termButton: true,
+	downloadButton: true,
 	bubblesOnly: false,
 	lettering: LetteringPreferences.parse({})
 } as const;

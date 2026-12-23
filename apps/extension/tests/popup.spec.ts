@@ -1,4 +1,4 @@
-import { chromium, expect, test as base, type Worker } from '@playwright/test';
+import { chromium, expect, test as base, type Page, type Worker } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const extension = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
@@ -32,6 +32,40 @@ const test = base.extend<{ extensionOrigin: string; translatorApi: boolean }>({
 		await use(`chrome-extension://${new URL(worker.url()).host}`);
 	}
 });
+
+/** Saves an empty English translation, so pressing Translate shows it without running a model. */
+async function saveTranslation(
+	extensionPage: Page,
+	{ imageKey, pageUrl }: { imageKey: string; pageUrl: string }
+): Promise<void> {
+	await extensionPage.evaluate(
+		async ({ imageKey, pageUrl }) => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const request = indexedDB.open('yomi');
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+			const transaction = db.transaction('pages', 'readwrite');
+			transaction.objectStore('pages').put({
+				imageKey,
+				target: 'en',
+				bubblesOnly: false,
+				pageUrl,
+				pageTitle: 'Chapter',
+				savedAt: Date.now(),
+				width: 1000,
+				height: 1400,
+				regions: []
+			});
+			await new Promise<void>((resolve, reject) => {
+				transaction.oncomplete = () => resolve();
+				transaction.onerror = () => reject(transaction.error);
+			});
+			db.close();
+		},
+		{ imageKey, pageUrl }
+	);
+}
 
 test('the popup pauses and resumes translation in open tabs', async ({
 	context,
@@ -150,6 +184,54 @@ test('Settings turns off the buttons over images', async ({ context, extensionOr
 
 	await hoverButtons.click();
 	await expect(translate).toBeVisible();
+});
+
+test('Settings hides Add a term and Download on a translated image', async ({
+	context,
+	extensionOrigin
+}) => {
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await image.hover();
+	const imageKey = await image.evaluate((element: HTMLImageElement) => element.currentSrc);
+	const options = await context.newPage();
+	await options.goto(`${extensionOrigin}/options.html#page`);
+	const termButton = options.getByRole('switch', { name: 'Add a term button' });
+	const downloadButton = options.getByRole('switch', { name: 'Download button' });
+	await expect(termButton).toBeChecked();
+	await expect(downloadButton).toBeChecked();
+	await saveTranslation(options, { imageKey, pageUrl: page.url() });
+
+	await page.bringToFront();
+	await image.hover();
+	const reader = page.locator('yomi-reader');
+	await reader.getByRole('button', { name: 'Translate', exact: true }).click();
+	const addTerm = reader.getByRole('button', { name: 'Add a term' });
+	const download = reader.getByRole('button', { name: 'Download translation' });
+	await expect(addTerm).toBeVisible();
+	await expect(download).toBeVisible();
+
+	await termButton.click();
+	await expect(addTerm).toHaveCount(0);
+	await expect(download).toBeVisible();
+
+	await downloadButton.click();
+	await expect(download).toHaveCount(0);
+	await expect(reader.getByRole('button', { name: 'Original' })).toBeVisible();
+	await expect(reader.getByRole('button', { name: 'Translate again' })).toBeVisible();
+
+	await options.reload();
+	await expect(termButton).not.toBeChecked();
+	await expect(downloadButton).not.toBeChecked();
+	await termButton.click();
+	await expect(addTerm).toBeVisible();
+	await expect(download).toHaveCount(0);
+
+	await options.getByRole('switch', { name: 'Show buttons on hover' }).click();
+	await expect(termButton).toBeDisabled();
+	await expect(downloadButton).toBeDisabled();
 });
 
 test('the buttons over an image narrower than 400 pixels show only their icons', async ({
@@ -848,33 +930,7 @@ test('the host page receives no input events from the glossary window', async ({
 	const settings = await context.newPage();
 	await settings.goto(extensionOrigin + '/options.html');
 	await expect(settings.getByText('No terms yet.')).toBeVisible();
-	await settings.evaluate(
-		async ({ imageKey, pageUrl }) => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open('yomi');
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
-			const transaction = db.transaction('pages', 'readwrite');
-			transaction.objectStore('pages').put({
-				imageKey,
-				target: 'en',
-				bubblesOnly: false,
-				pageUrl,
-				pageTitle: 'Chapter',
-				savedAt: Date.now(),
-				width: 1000,
-				height: 1400,
-				regions: []
-			});
-			await new Promise<void>((resolve, reject) => {
-				transaction.oncomplete = () => resolve();
-				transaction.onerror = () => reject(transaction.error);
-			});
-			db.close();
-		},
-		{ imageKey, pageUrl: page.url() }
-	);
+	await saveTranslation(settings, { imageKey, pageUrl: page.url() });
 	await page.bringToFront();
 	await page.evaluate(() => {
 		for (const event of ['beforeinput', 'input', 'keydown'])

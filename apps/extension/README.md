@@ -64,9 +64,45 @@ The run keeps its Chromium profile in `node_modules/.cache/store-assets-profile`
 release-please reads the Conventional Commit titles merged into `main` and keeps a release pull request open. That pull request sets the next version in `package.json` and `apps/extension/package.json` and adds the changes to `CHANGELOG.md`. Before 1.0.0, `feat` and `fix` raise the patch version and a breaking change raises the minor version.
 
 1. Merge the release pull request. The `Release` workflow tags `v<version>`, publishes a GitHub release and attaches `yomi-chrome.zip` to it. The website's download button links to that file in the latest release.
-2. Upload that zip in the Chrome Web Store dashboard. [docs/store-listing.md](../../docs/store-listing.md) has the listing text and the images to upload.
+2. The same workflow uploads that zip to the Chrome Web Store and submits it for review, once [publishing is set up](#publish-to-the-chrome-web-store). Chrome publishes the version when the review passes.
+3. If the listing text, the images or the privacy answers changed since the last release, copy them from [docs/store-listing.md](../../docs/store-listing.md) to the dashboard.
 
 `bun run --filter @yomi/extension zip` builds the same zip locally. Only `wxt dev` puts the manifest `key` in the extension, because the Chrome Web Store rejects a new item whose manifest has one.
+
+## Publish to the Chrome Web Store
+
+The `chrome-web-store` job in `.github/workflows/release.yml` runs `wxt submit` with version 2 of the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api). It is skipped until the repository variable `CHROME_EXTENSION_ID` exists. If an earlier version is still in review, the job cancels that review and submits the new version instead.
+
+The repository needs this setup once. GitHub signs in to Google with [Workload Identity Federation](https://github.com/google-github-actions/auth#indirect-wif), so there is no key to store. Run this in [Cloud Shell](https://shell.cloud.google.com) with a Google Cloud project selected. Only workflows on this repository's `main` branch can use the service account.
+
+```sh
+PROJECT_ID=$(gcloud config get-value project)
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+ACCOUNT="yomi-store@$PROJECT_ID.iam.gserviceaccount.com"
+POOL="projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github"
+
+gcloud services enable chromewebstore.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
+gcloud iam service-accounts create yomi-store
+gcloud iam workload-identity-pools create github --location=global
+gcloud iam workload-identity-pools providers create-oidc yomi \
+  --location=global --workload-identity-pool=github \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping='google.subject=assertion.sub,attribute.repository_id=assertion.repository_id' \
+  --attribute-condition="assertion.repository_id == '1482819216' && assertion.ref == 'refs/heads/main'"
+gcloud iam service-accounts add-iam-policy-binding "$ACCOUNT" \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/$POOL/attribute.repository_id/1482819216"
+
+echo "CHROME_SERVICE_ACCOUNT=$ACCOUNT"
+echo "GOOGLE_WORKLOAD_IDENTITY_PROVIDER=$POOL/providers/yomi"
+```
+
+1. In the [dashboard](https://chrome.google.com/webstore/devconsole), add the service account's email under **Account**. A publisher can have [only one](https://developer.chrome.com/docs/webstore/service-accounts).
+2. Add four repository variables with `gh variable set <name>`: the two that the script prints, `CHROME_PUBLISHER_ID` from the dashboard's **Account** page and, last, `CHROME_EXTENSION_ID`, which is `jndkeichgpdcjkbfhcklkgepojmbcjba`.
+
+A version that adds a permission also needs that permission's justification in the dashboard's **Privacy** tab, which asks for it once the package is uploaded. For such a version, upload the zip in the **Package** tab, fill in the justification and submit it by hand.
+
+If the job fails, fix the cause and choose **Re-run failed jobs** on the workflow run. The release and its zip stay as they are.
 
 ## Where things are
 
