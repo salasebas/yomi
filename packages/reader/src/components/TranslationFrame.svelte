@@ -107,9 +107,9 @@
 	/**
 	 * Level with the selected bubble, so the tools stay next to it on a long strip. Over the image,
 	 * the column goes under or above the bubble instead, where there is more room, so it covers
-	 * the bubble only when neither side has room. It follows the scroll to fit the part of the
-	 * viewport no pinned bar covers, because many readers lock the page's scroll, and leaves the
-	 * screen with the image.
+	 * the bubble only when neither side has room. It follows the scroll to fit the viewport,
+	 * clear of any bar pinned over the image, because many readers lock the page's scroll, and leaves
+	 * the screen with the image.
 	 */
 	const editColumn = $derived.by(() => {
 		const left = {
@@ -148,6 +148,10 @@
 		return (node: HTMLElement) => {
 			node.style.translate = `${left}px ${top}px`;
 			node.style.maxHeight = `${maxHeight}px`;
+			return () => {
+				node.style.translate = '';
+				node.style.maxHeight = '';
+			};
 		};
 	}
 

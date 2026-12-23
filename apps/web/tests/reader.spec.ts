@@ -342,6 +342,41 @@ test('the tools follow the scroll, and removing a bubble does not scroll the pag
 	await expect(frame.locator('[data-yomi-edit-layer]')).toBeFocused();
 });
 
+test('the tools stay over a header above the image, and the progress goes back over it', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 560 });
+	const frame = await translateFirstImage(page);
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+	await frame.locator('[data-yomi-bubble]').click();
+	const reachable = (button: Locator) =>
+		button.evaluate((element) => {
+			const { x, y, width, height } = element.getBoundingClientRect();
+			return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+		});
+	const done = frame.getByRole('button', { name: 'Done' });
+	await expect.poll(async () => (await done.boundingBox())?.y).toBeLessThan(56);
+	expect(await reachable(done)).toBe(true);
+
+	await frame.getByRole('button', { name: 'Translate bubble again' }).click();
+	await expect(frame.locator('[data-yomi-edit-layer]')).toBeFocused();
+	await report(page, {
+		kind: 'done',
+		result: { kind: 'translate-bubble', translation: 'Kitty' }
+	});
+	await frame.getByRole('button', { name: 'Translate again', exact: true }).click();
+	await frame.getByRole('button', { name: 'Keep edits' }).click();
+	await expect(frame.locator('[data-yomi-edit-layer]')).toBeFocused();
+	await frame.getByRole('button', { name: 'Translate again', exact: true }).click();
+	await frame.getByRole('button', { name: 'Discard and translate', exact: true }).click();
+	const progress = await frame.getByRole('button', { name: 'Waiting' }).boundingBox();
+	const shown = await image.boundingBox();
+	if (!progress || !shown) throw new Error('The progress does not show');
+	expect(progress.x + progress.width).toBeCloseTo(shown.x + shown.width - 8, 0);
+	expect(progress.y).toBeCloseTo(shown.y + 8, 0);
+});
+
 test('a background turned off and on keeps the color of its own bubble', async ({ page }) => {
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
 	await hoverBelowStickyBars(image);

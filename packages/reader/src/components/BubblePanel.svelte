@@ -51,7 +51,6 @@
 			translation.error = `Could not copy the text: ${messageOf(error)}`;
 			return;
 		}
-		translation.error = undefined;
 		copied = which;
 		setTimeout(() => {
 			if (copied === which) copied = undefined;

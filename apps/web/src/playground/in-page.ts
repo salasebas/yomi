@@ -229,7 +229,7 @@ export function startInPageReader(
 	const host = new InPageHost(openSettings, chooseTranslator);
 	const reader = new Reader(host, settings);
 	const target = document.createElement('div');
-	target.className = 'absolute inset-s-0 inset-bs-0 z-0';
+	target.className = 'absolute inset-s-0 inset-bs-0 z-0 has-data-yomi-edit-layer:z-40';
 	target.dataset.yomiInPage = '';
 	document.body.append(target);
 	const layer = mount(InPageLayer, { target, props: { reader } });
