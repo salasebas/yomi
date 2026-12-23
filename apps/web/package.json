@@ -6,6 +6,7 @@
 	"scripts": {
 		"dev": "astro dev",
 		"build": "astro build",
+		"build:cloudflare": "astro build && gzip -n dist/_astro/*.wasm",
 		"preview": "astro preview",
 		"astro": "astro",
 		"check": "astro check",

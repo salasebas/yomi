@@ -25,5 +25,16 @@ jobs:
       - run: bun run fmt:check
       - run: bun run check
       - run: bun run test
-      - run: bun run --filter @yomi/web build
+      - run: bun run --filter @yomi/web build:cloudflare
       - run: bun run --filter @yomi/extension build
+      - run: bunx wrangler@4.177.0 versions upload --dry-run
+        working-directory: apps/web
+      - name: Deploy the verified build to Cloudflare
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          bunx wrangler@4.177.0 versions upload --tag "$GITHUB_SHA"
+          bunx wrangler@4.177.0 versions deploy --version-tag "$GITHUB_SHA" --percentage 100 --yes

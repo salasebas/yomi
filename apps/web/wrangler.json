@@ -1,0 +1,11 @@
+{
+	"name": "yomi",
+	"main": "worker.ts",
+	"workers_dev": true,
+	"routes": [{ "pattern": "yomi.sebastiansala.dev", "custom_domain": true }],
+	"compatibility_date": "2026-12-23",
+	"assets": {
+		"directory": "./dist",
+		"binding": "ASSETS"
+	}
+}
