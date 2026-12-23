@@ -62,7 +62,7 @@
 					height={(width * ARTWORK.height) / ARTWORK.width}
 					{fontUrl}
 					{lettering}
-					{language}
+					targetLanguage={language}
 				/>
 			{/if}
 		{:catch}
@@ -72,12 +72,18 @@
 		{/await}
 	</div>
 	<figcaption class="text-xs text-muted-foreground">
-		<a class="underline underline-offset-4" href="https://www.peppercarrot.com/"
-			>Pepper&amp;Carrot</a
+		<a
+			class="underline underline-offset-4"
+			href="https://www.peppercarrot.com/"
+			target="_blank"
+			rel="noreferrer">Pepper&amp;Carrot</a
 		>
 		by David Revoy,
-		<a class="underline underline-offset-4" href="https://creativecommons.org/licenses/by/4.0/"
-			>CC BY 4.0</a
+		<a
+			class="underline underline-offset-4"
+			href="https://creativecommons.org/licenses/by/4.0/"
+			target="_blank"
+			rel="noreferrer">CC BY 4.0</a
 		>, with its text removed by Yomi.
 	</figcaption>
 </figure>

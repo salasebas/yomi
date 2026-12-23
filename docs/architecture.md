@@ -53,7 +53,7 @@ Text mask replaced an earlier method that filled the whole text box when the rin
 
 The reader letters every translation of a page the same way, from four settings the options page and the playground show over a preview:
 
-- **Font**, chosen for each target language from the fonts that have all of its letters: Comic Neue Bold, the default; Bangers, an all-caps comic face; and Atkinson Hyperlegible Bold, for legibility. Each app bundles the files under `fonts/`, and the reader loads a font from its bytes, so a page's Content Security Policy cannot block it.
+- **Font**, chosen for each target language from the fonts that have all of its letters. A page keeps the font of the language it was translated into when the target language changes. The fonts are Comic Neue Bold, the default; Bangers, an all-caps comic face; and Atkinson Hyperlegible Bold, for legibility. Each app bundles the files under `fonts/`, and the reader loads a font from its bytes, so a page's Content Security Policy cannot block it.
 - **Capital letters**, off by default.
 - **Smallest text**, from 6 to 24 pixels on the screen, 6 by default. The size is on the screen, so a page shown at half its width sets its text at no less than twice as many image pixels. The page's own floor, 1/110 of its width, still applies when it is larger.
 - **Outline**: none, thin, medium or thick, a stroke of 0, 12, 22 or 34% of the font size. Medium is the width Yomi always drew.

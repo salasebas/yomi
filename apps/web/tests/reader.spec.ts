@@ -68,6 +68,11 @@ test('a download asks for the chosen lettering at the size the image shows on sc
 }) => {
 	await page.setViewportSize({ width: 1280, height: 1800 });
 	await page.getByRole('button', { name: 'Lettering', exact: true }).click();
+	const pick = async (select: string, option: string) => {
+		await page.getByRole('combobox', { name: select, exact: true }).click();
+		await page.getByRole('option', { name: option, exact: true }).click();
+	};
+	await pick('Font', 'Bangers');
 	await page.getByRole('switch', { name: 'Capital letters' }).click();
 	await page.getByRole('radio', { name: 'Thick' }).click();
 
@@ -83,6 +88,9 @@ test('a download asks for the chosen lettering at the size the image shows on sc
 		result: { page: { width: 1000, height: 1400, regions: [region] }, patches: [] }
 	});
 
+	await pick('Translate into', 'Spanish');
+	await image.hover();
+
 	const composed = page.evaluate(
 		() =>
 			new Promise<unknown>((resolve) =>
@@ -96,7 +104,8 @@ test('a download asks for the chosen lettering at the size the image shows on sc
 	await page.getByRole('button', { name: 'Download translation' }).click();
 	const shown = await image.boundingBox();
 	expect(await composed).toMatchObject({
-		lettering: { uppercase: true, outline: 'thick' },
+		lettering: { fonts: { en: 'bangers' }, uppercase: true, outline: 'thick' },
+		targetLanguage: 'en',
 		scale: expect.closeTo((shown?.width ?? 0) / 1000, 2)
 	});
 });

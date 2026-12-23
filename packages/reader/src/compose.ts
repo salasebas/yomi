@@ -1,6 +1,6 @@
 import { decodePatches, drawTranslation } from './drawing';
 import type { ComposeRequest } from './job';
-import { fontOf, letteringStyle, loadLetteringFont, type FontUrl } from './lettering';
+import { fontOf, loadLetteringFont, type FontUrl } from './lettering';
 import { fetchImage } from './run-job';
 
 /**
@@ -22,7 +22,7 @@ export async function composeTranslation(
 		const context = canvas.getContext('2d');
 		if (!context) throw new Error('2D canvas is unavailable');
 		context.drawImage(image, 0, 0, page.width, page.height);
-		drawTranslation(context, { page, patches }, letteringStyle(lettering, targetLanguage, scale));
+		drawTranslation(context, { page, patches, targetLanguage }, { lettering, scale });
 		return await canvas.convertToBlob({ type: 'image/png' });
 	} finally {
 		image.close();

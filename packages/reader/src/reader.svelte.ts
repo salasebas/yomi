@@ -84,15 +84,15 @@ type AreaSelection =
 	| { readonly kind: 'selecting'; readonly capture: TabCapture }
 	| { readonly kind: 'failed'; readonly message: string };
 
-function snapshot(image: PageImage, settings: ReaderSettings): ComposeRequest {
+function snapshot(image: PageImage, { lettering }: ReaderSettings): ComposeRequest {
 	const status = image.status;
 	if (status.kind !== 'done') throw new Error('The image is no longer translated.');
 	return {
 		imageUrl: image.url,
 		page: status.page,
 		patches: status.encodedPatches,
-		lettering: settings.lettering,
-		targetLanguage: settings.targetLanguage,
+		lettering,
+		targetLanguage: status.targetLanguage,
 		scale: image.shownWidth / status.page.width
 	};
 }
@@ -703,6 +703,7 @@ export class Reader {
 		const { image, pageUrl, pageTitle } = request;
 		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image);
 		this.jobInHost = jobId;
+		const { targetLanguage } = this.settings;
 		let progress: JobProgress = { kind: 'queued' };
 		let drawing: Drawing | undefined;
 		const showWorking = () => {
@@ -725,7 +726,8 @@ export class Reader {
 					height: bubble.height,
 					regions: ordered.map(({ region }) => region)
 				},
-				patches: ordered.flatMap(({ patches }) => patches)
+				patches: ordered.flatMap(({ patches }) => patches),
+				targetLanguage
 			};
 			showWorking();
 		};
@@ -756,7 +758,7 @@ export class Reader {
 				pageUrl,
 				pageTitle,
 				resultLifetime: this.settings.resultLifetime,
-				targetLanguage: this.settings.targetLanguage,
+				targetLanguage,
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
 				notes: this.settings.notes,
@@ -789,7 +791,8 @@ export class Reader {
 									kind: 'done',
 									page: update.result.page,
 									patches,
-									encodedPatches: update.result.patches
+									encodedPatches: update.result.patches,
+									targetLanguage
 								};
 							}
 						});

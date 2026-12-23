@@ -33,4 +33,4 @@ The model card of `ogkalu/aot-inpainting` says MIT, but the weights are the chec
 
 ## Test pages
 
-The pages on the website's playground come from OpenMantra (CC BY-NC 4.0) and Pepper&Carrot (CC BY 4.0). They are not part of the extension. See `apps/web/public/samples/LICENSES.md`.
+The pages on the website's playground come from OpenMantra (CC BY-NC 4.0) and Pepper&Carrot (CC BY 4.0). They are not part of the extension, except the Pepper&Carrot crop in the lettering preview. See `apps/web/public/samples/LICENSES.md`.

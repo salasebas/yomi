@@ -1,4 +1,4 @@
-import type { Box, TranslatedPage } from '@yomi/engine';
+import type { Box, TargetLanguage, TranslatedPage } from '@yomi/engine';
 import type { EncodedPatch, JobError, JobProgress } from './job';
 
 /** Icons, avatars and thumbnails are smaller than this; manga pages are not. */
@@ -32,6 +32,8 @@ export interface DecodedPatch {
 export interface Drawing {
 	readonly page: TranslatedPage;
 	readonly patches: readonly DecodedPatch[];
+	/** The language of the translations, which the settings may no longer name. */
+	readonly targetLanguage: TargetLanguage;
 }
 
 export type ImageStatus =
