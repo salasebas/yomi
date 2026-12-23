@@ -377,6 +377,34 @@ test('the tools stay over a header above the image, and the progress goes back o
 	expect(progress.y).toBeCloseTo(shown.y + 8, 0);
 });
 
+test('copying again clears a failed copy, and no other error', async ({ page }) => {
+	const frame = await translateFirstImage(page);
+	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+	const bubble = frame.locator('[data-yomi-bubble]');
+	await bubble.click();
+	const answerCopies = (works: boolean) =>
+		page.evaluate((copies) => {
+			navigator.clipboard.writeText = async () => {
+				if (!copies) throw new Error('Not focused');
+			};
+		}, works);
+	const copy = frame.getByRole('button', { name: 'Copy translation' });
+	await answerCopies(false);
+	await copy.click();
+	await expect(frame.getByText('Could not copy the text: Not focused')).toBeVisible();
+	await answerCopies(true);
+	await copy.click();
+	await expect(frame.getByText('Could not copy the text')).toHaveCount(0);
+
+	const saving = nextMessage(page, 'run');
+	await bubble.press('ArrowRight');
+	await saving;
+	await report(page, { kind: 'failed', error: { code: 'failed', message: 'Disk full' } });
+	await expect(frame.getByText('Could not save your edits: Disk full')).toBeVisible();
+	await copy.click();
+	await expect(frame.getByText('Could not save your edits: Disk full')).toBeVisible();
+});
+
 test('a background turned off and on keeps the color of its own bubble', async ({ page }) => {
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
 	await hoverBelowStickyBars(image);

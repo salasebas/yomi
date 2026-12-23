@@ -35,6 +35,7 @@
 	} = $props();
 
 	let copied = $state<'source' | 'translation'>();
+	let copyError: string | undefined;
 	const retranslating = $derived(
 		translation.pending?.kind === 'translate-bubble' && translation.pending.bubbleId === bubble.id
 	);
@@ -48,9 +49,11 @@
 		try {
 			await navigator.clipboard.writeText(bubble.region[which]);
 		} catch (error) {
-			translation.error = `Could not copy the text: ${messageOf(error)}`;
+			copyError = `Could not copy the text: ${messageOf(error)}`;
+			translation.error = copyError;
 			return;
 		}
+		if (translation.error === copyError) translation.error = undefined;
 		copied = which;
 		setTimeout(() => {
 			if (copied === which) copied = undefined;
