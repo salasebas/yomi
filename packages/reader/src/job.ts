@@ -84,7 +84,12 @@ export const TranslatePageJob = z.object({
 	...TranslatorSettings.shape,
 	/** Saved pages older than this are deleted before the job looks for its own. */
 	resultLifetime: z.enum(RESULT_LIFETIMES),
-	cache: z.enum(['read', 'refresh', 'off'])
+	/**
+	 * `read` answers with the saved page; `refresh` translates again, unless the user edited the
+	 * saved page, which it answers with; `replace` discards those edits too. `off` neither reads nor
+	 * saves.
+	 */
+	cache: z.enum(['read', 'refresh', 'replace', 'off'])
 });
 
 /** Reads, translates and cleans an area the user drew over text the detector missed. */

@@ -334,7 +334,7 @@
 									<Button
 										size="sm"
 										variant="destructive"
-										onclick={(event) => event.isTrusted && reader.translate(image, true)}
+										onclick={(event) => event.isTrusted && reader.discardEdits(image)}
 									>
 										Discard and translate
 									</Button>

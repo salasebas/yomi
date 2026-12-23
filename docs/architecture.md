@@ -69,7 +69,7 @@ Editing a bubble gives it its own area, rotation, layer and text, outline and ba
 
 | Context            | Does                                                                                                                                                                               |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Content script     | Finds manga images, shows the button, lets the reader select an area, observes the viewport and renders the overlay inside a shadow root.                                          |
+| Content script     | Finds manga images, shows the button, lets the reader select an area, observes the viewport, renders the overlay inside a shadow root and lets the reader edit it.                 |
 | Service worker     | Routes messages, handles the image menu and the shortcuts, captures the visible tab and creates the offscreen document. Chrome stops it after 30 s idle, so it never runs a model. |
 | Offscreen document | Fetches images, runs models and translators, and draws downloads. No lifetime limit.                                                                                               |
 | Popup              | The target language, the translator and when to translate the current site, **Translate this page** or the setup step it needs, **Select area** and the shortcuts.                 |
@@ -222,7 +222,7 @@ When WebLLM translates a page again, it omits the earlier translation of that pa
 
 Use **Translate again** to apply glossary or notes changes to a saved translation. **Add a term** translates the current image again when you save the term.
 
-A page the user edited keeps answering for its image on every site and with **Translate bubbles only** on or off, so no visit replaces the edits. Editing with bubbles only keeps the text outside bubbles that was saved with the page. Edits save 300 ms after the last change, or when the page closes.
+A page the user edited keeps answering for its image on every site and with **Translate bubbles only** on or off, so no visit replaces the edits. A job that translates the image again checks the saved page, not the one on screen, which may be in another language or older than an edit in another tab. It answers with the edited page, and the reader asks before discarding it. Editing with bubbles only keeps the text outside bubbles that was saved with the page, except where the user drew a bubble over it. Edits save 300 ms after the last change, or when the page closes.
 
 Yomi never caches a screenshot or an area translation. Outside incognito tabs, the selected text can still enter the translator’s series context. The API key translator sends the text and series context to the configured provider.
 

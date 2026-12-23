@@ -51,15 +51,19 @@ function series(key: string, savedAt: number): SavedSeries {
 beforeEach(deleteDatabase);
 
 test('lets another context delete the database while a connection is open', async () => {
-	await putCachedPage(page({}));
+	await putCachedPage(page({}), { discardEdits: false });
 	await deleteDatabase();
 	expect(await getCachedPage(page({}).imageKey, 'en', false)).toBeUndefined();
 });
 
 test('forgets the pages and series saved longer ago than the lifetime the user chose', async () => {
-	await putCachedPage(page({ imageKey: 'https://cdn.example.com/old.jpg', savedAt: NOW - DAY_MS }));
 	await putCachedPage(
-		page({ imageKey: 'https://cdn.example.com/new.jpg', savedAt: NOW - DAY_MS + 1 })
+		page({ imageKey: 'https://cdn.example.com/old.jpg', savedAt: NOW - DAY_MS }),
+		{ discardEdits: false }
+	);
+	await putCachedPage(
+		page({ imageKey: 'https://cdn.example.com/new.jpg', savedAt: NOW - DAY_MS + 1 }),
+		{ discardEdits: false }
 	);
 	await putSeriesContext(series('example.com/old', NOW - DAY_MS));
 	await putSeriesContext(series('example.com/new', NOW - DAY_MS + 1));
@@ -79,19 +83,24 @@ test('lists each run of translations on one page once, newest first', async () =
 	const chapter1 = { pageUrl: 'https://example.com/manga/1', pageTitle: 'Chapter 1' };
 	const chapter2 = { pageUrl: 'https://example.com/manga/2', pageTitle: 'Chapter 2' };
 	await putCachedPage(
-		page({ ...chapter1, imageKey: 'https://cdn.example.com/1a.jpg', savedAt: 1 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1a.jpg', savedAt: 1 }),
+		{ discardEdits: false }
 	);
 	await putCachedPage(
-		page({ ...chapter1, imageKey: 'https://cdn.example.com/1b.jpg', savedAt: 2 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1b.jpg', savedAt: 2 }),
+		{ discardEdits: false }
 	);
 	await putCachedPage(
-		page({ ...chapter1, imageKey: 'https://cdn.example.com/1b.jpg', target: 'es', savedAt: 3 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1b.jpg', target: 'es', savedAt: 3 }),
+		{ discardEdits: false }
 	);
 	await putCachedPage(
-		page({ ...chapter2, imageKey: 'https://cdn.example.com/2a.jpg', savedAt: 4 })
+		page({ ...chapter2, imageKey: 'https://cdn.example.com/2a.jpg', savedAt: 4 }),
+		{ discardEdits: false }
 	);
 	await putCachedPage(
-		page({ ...chapter1, imageKey: 'https://cdn.example.com/1c.jpg', savedAt: 5 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1c.jpg', savedAt: 5 }),
+		{ discardEdits: false }
 	);
 
 	expect(await readHistory(10)).toEqual({
@@ -118,16 +127,20 @@ test('deletes one history entry and its series, leaving a later visit to the pag
 	await putSeriesContext(series('nano:es:example.com/manga', 3));
 	await putSeriesContext(series('other.example/comic', 3));
 	await putCachedPage(
-		page({ ...chapter1, imageKey: 'https://cdn.example.com/1a.jpg', savedAt: 1 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1a.jpg', savedAt: 1 }),
+		{ discardEdits: false }
 	);
 	await putCachedPage(
-		page({ ...chapter1, imageKey: 'https://cdn.example.com/1b.jpg', savedAt: 2 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1b.jpg', savedAt: 2 }),
+		{ discardEdits: false }
 	);
 	await putCachedPage(
-		page({ ...chapter2, imageKey: 'https://cdn.example.com/2a.jpg', savedAt: 3 })
+		page({ ...chapter2, imageKey: 'https://cdn.example.com/2a.jpg', savedAt: 3 }),
+		{ discardEdits: false }
 	);
 	await putCachedPage(
-		page({ ...chapter1, imageKey: 'https://cdn.example.com/1c.jpg', savedAt: 4 })
+		page({ ...chapter1, imageKey: 'https://cdn.example.com/1c.jpg', savedAt: 4 }),
+		{ discardEdits: false }
 	);
 	const before = await readHistory(10);
 	const firstVisit = before.entries[2];
@@ -179,7 +192,7 @@ test('drops version 1 pages without a referring URL and series without a save ti
 
 	expect(await countCachedPages()).toBe(0);
 	expect(await getSeriesContext(v1Series.series)).toBeUndefined();
-	await putCachedPage(page({}));
+	await putCachedPage(page({}), { discardEdits: false });
 	expect(await readHistory(10)).toEqual({
 		entries: [
 			{
@@ -202,9 +215,15 @@ const speech: PageRegion = {
 	source: 'なに',
 	translation: 'What'
 };
-const soundEffect: PageRegion = { kind: 'free', texts: [box], source: 'ドン', translation: 'Boom' };
+const soundEffect: PageRegion = {
+	kind: 'free',
+	texts: [{ x1: box.x1, y1: box.y2 + 5, x2: box.x2, y2: box.y2 + 15 }],
+	source: 'ドン',
+	translation: 'Boom'
+};
+
 test('a page saved with all regions answers a bubbles-only job without its free text', async () => {
-	await putCachedPage(page({ regions: [speech, soundEffect] }));
+	await putCachedPage(page({ regions: [speech, soundEffect] }), { discardEdits: false });
 	expect((await getCachedPage(page({}).imageKey, 'en', true))?.regions).toEqual([speech]);
 	expect((await getCachedPage(page({}).imageKey, 'en', false))?.regions).toEqual([
 		speech,
@@ -213,14 +232,14 @@ test('a page saved with all regions answers a bubbles-only job without its free 
 });
 
 test('a page saved with bubbles only does not answer a job that wants every text', async () => {
-	await putCachedPage(page({ regions: [speech], bubblesOnly: true }));
+	await putCachedPage(page({ regions: [speech], bubblesOnly: true }), { discardEdits: false });
 	expect(await getCachedPage(page({}).imageKey, 'en', false)).toBeUndefined();
 	expect((await getCachedPage(page({}).imageKey, 'en', true))?.regions).toEqual([speech]);
 });
 
 test('a shared CDN image only reuses a translation on its original site', async () => {
 	const saved = page({});
-	await putCachedPage(saved);
+	await putCachedPage(saved, { discardEdits: false });
 	expect(
 		await getCachedPage(saved.imageKey, 'en', false, 'https://other.example/manga')
 	).toBeUndefined();
@@ -237,13 +256,39 @@ test('a page edited by hand answers on every site and with free text on, so no v
 });
 
 test('editing a page with bubbles only keeps the free text saved with it', async () => {
-	await putCachedPage(page({ regions: [speech, soundEffect] }));
+	await putCachedPage(page({ regions: [speech, soundEffect] }), { discardEdits: false });
 	const fixed = { ...speech, translation: 'What?!' };
 	await putEditedPage(page({ regions: [fixed], bubblesOnly: true }));
 	expect((await getCachedPage(page({}).imageKey, 'en', true))?.regions).toEqual([fixed]);
 	const whole = await getCachedPage(page({}).imageKey, 'en', false);
 	expect(whole?.regions).toHaveLength(2);
 	expect(whole?.regions).toContainEqual(soundEffect);
+});
+
+test('a bubble drawn over hidden free text takes its place', async () => {
+	await putCachedPage(page({ regions: [speech, soundEffect] }), { discardEdits: false });
+	const [text] = soundEffect.texts;
+	if (!text) throw new Error('The sound effect needs a text box');
+	const drawnBox = { x1: text.x1 - 1, y1: text.y1 - 1, x2: text.x2 + 1, y2: text.y2 + 1 };
+	const drawn: PageRegion = {
+		kind: 'bubble',
+		bubble: drawnBox,
+		texts: [drawnBox],
+		source: soundEffect.source,
+		translation: 'Thud'
+	};
+	await putEditedPage(page({ regions: [speech, drawn], bubblesOnly: true }));
+	expect((await getCachedPage(page({}).imageKey, 'en', false))?.regions).toEqual([speech, drawn]);
+});
+
+test('a translation replaces a page edited by hand only when the user discards the edits', async () => {
+	const edited = { ...speech, translation: 'What?!' };
+	const translated = page({ regions: [speech] });
+	await putEditedPage(page({ regions: [edited] }));
+	await putCachedPage(translated, { discardEdits: false });
+	expect((await getCachedPage(translated.imageKey, 'en', false))?.regions).toEqual([edited]);
+	await putCachedPage(translated, { discardEdits: true });
+	expect((await getCachedPage(translated.imageKey, 'en', false))?.regions).toEqual([speech]);
 });
 
 test('a bubble translated again sees earlier pages without its own page, and records nothing', async () => {

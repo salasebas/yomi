@@ -3,6 +3,7 @@
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { Textarea } from '@yomi/svelte-ui/components/textarea';
 	import { untrack } from 'svelte';
+	import { on } from 'svelte/events';
 	import { moveBox, resizeAround, rotationTowards, spanBox, type Point } from '../edit-geometry';
 	import type { PageImage } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
@@ -34,12 +35,14 @@
 	let layer = $state<HTMLDivElement>();
 	let draft = $state<Box>();
 	let typed = $state('');
+	let opened = '';
 	let cancelTyping = false;
 
 	$effect.pre(() => {
 		const bubbleId = textBubbleId;
 		untrack(() => {
-			typed = translation.find(bubbleId)?.region.translation ?? '';
+			opened = translation.find(bubbleId)?.region.translation ?? '';
+			typed = opened;
 			cancelTyping = false;
 		});
 	});
@@ -64,11 +67,14 @@
 		};
 	}
 
-	/** Follows a press until release; `onMove` gets the pointer and where the press began, in image pixels. */
+	/**
+	 * Follows a press until release; `onMove` gets the pointer and where the press began, in image
+	 * pixels. `onEnd` gets `undefined` when the browser cancels the press, such as to scroll.
+	 */
 	function drag(
 		event: PointerEvent,
 		onMove: (point: Point, start: Point) => void,
-		onEnd?: (point: Point, start: Point) => void
+		onEnd?: (point: Point | undefined, start: Point) => void
 	): void {
 		if (event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) return;
 		event.stopPropagation();
@@ -80,7 +86,7 @@
 			target.removeEventListener('pointermove', move);
 			target.removeEventListener('pointerup', end);
 			target.removeEventListener('pointercancel', end);
-			onEnd?.(toImage(last), start);
+			onEnd?.(last.type === 'pointerup' ? toImage(last) : undefined, start);
 		};
 		target.addEventListener('pointermove', move);
 		target.addEventListener('pointerup', end);
@@ -117,9 +123,10 @@
 			event,
 			(point, start) => (draft = spanBox(start, point)),
 			(point, start) => {
-				const box = spanBox(start, point);
 				draft = undefined;
+				if (!point) return;
 				drawing = false;
+				const box = spanBox(start, point);
 				const wide = (box.x2 - box.x1) * scaleX >= MIN_DRAWN_SIDE;
 				const tall = (box.y2 - box.y1) * scaleY >= MIN_DRAWN_SIDE;
 				if (wide && tall) void reader.readArea(image, translation, box);
@@ -159,10 +166,22 @@
 	}
 
 	function closeText(bubble: Bubble): void {
-		if (!cancelTyping && typed !== bubble.region.translation)
-			translation.update(bubble, { translation: typed });
+		if (!cancelTyping && typed !== opened) translation.update(bubble, { translation: typed });
 		textBubbleId = undefined;
 	}
+
+	/** A field that still has the focus when the page closes gets no `blur`. The reader saves on the same event, after this. */
+	$effect(() =>
+		on(
+			window,
+			'pagehide',
+			() => {
+				const bubble = translation.find(textBubbleId);
+				if (bubble) closeText(bubble);
+			},
+			{ capture: true }
+		)
+	);
 
 	function onTextKey(event: KeyboardEvent): void {
 		if (!(event.currentTarget instanceof HTMLTextAreaElement)) return;

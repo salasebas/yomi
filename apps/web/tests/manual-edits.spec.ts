@@ -149,4 +149,24 @@ test('fixes bubbles by hand and keeps the fixes for the next visit', async ({ pa
 	await readerLayer(page).getByRole('button', { name: 'Keep edits' }).click();
 	await expect(readerLayer(page).getByText('Discard your edits?')).toBeHidden();
 	await expect(translations(page)).toHaveText(edited);
+
+	await readerLayer(page).getByRole('button', { name: 'Done' }).click();
+	const translateAgainInto = async (language: string) => {
+		await page.getByRole('combobox', { name: 'Translate into', exact: true }).click();
+		await page.getByRole('option', { name: language, exact: true }).click();
+		await page.getByRole('img', { name: sample, exact: true }).hover();
+		await readerLayer(page).getByRole('button', { name: 'Translate again' }).click();
+	};
+	await translateAgainInto('Spanish');
+	await readerLayer(page).getByRole('button', { name: 'Discard and translate' }).click();
+	await expect(translations(page)).toHaveCount(count, { timeout: 2 * 60_000 });
+	await expect(translations(page).filter({ hasText: 'Fixed by hand' })).toHaveCount(0);
+	await expect(readerLayer(page).getByRole('button', { name: 'Original' })).toBeVisible({
+		timeout: 2 * 60_000
+	});
+	await translateAgainInto('English');
+	await expect(readerLayer(page).getByText('Discard your edits?')).toBeVisible({
+		timeout: 2 * 60_000
+	});
+	await expect(translations(page)).toHaveText(edited);
 });

@@ -118,6 +118,7 @@ export class TranslatedImage implements Drawing {
 
 	private changed(): void {
 		this.edited = true;
+		this.error = undefined;
 		this.onEdit();
 	}
 }

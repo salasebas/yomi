@@ -218,10 +218,10 @@ export class JobRunner {
 		await forgetExpired(job.resultLifetime, Date.now());
 		const key = job.cache === 'off' ? undefined : await imageKey(job.imageUrl);
 		const cached =
-			key === undefined || job.cache === 'refresh'
+			key === undefined || job.cache === 'replace'
 				? undefined
 				: await getCachedPage(key, job.targetLanguage, job.bubblesOnly, job.pageUrl);
-		if (cached) {
+		if (cached && (job.cache === 'read' || cached.edited)) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
 				reportProgress({ kind: 'stage', stage: 'repaint' });
@@ -266,15 +266,18 @@ export class JobRunner {
 				}
 			});
 			if (!incognito && key !== undefined) {
-				await putCachedPage({
-					...page,
-					imageKey: key,
-					bubblesOnly: job.bubblesOnly,
-					target: job.targetLanguage,
-					pageUrl: job.pageUrl,
-					pageTitle: job.pageTitle,
-					savedAt: Date.now()
-				});
+				await putCachedPage(
+					{
+						...page,
+						imageKey: key,
+						bubblesOnly: job.bubblesOnly,
+						target: job.targetLanguage,
+						pageUrl: job.pageUrl,
+						pageTitle: job.pageTitle,
+						savedAt: Date.now()
+					},
+					{ discardEdits: job.cache === 'replace' }
+				);
 			}
 			const encoded = await Promise.all(patches.map((region) => encodePatches(region, encode)));
 			await bubblesSent;

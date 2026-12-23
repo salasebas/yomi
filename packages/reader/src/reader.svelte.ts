@@ -13,7 +13,8 @@ import {
 	type JobProgress,
 	type PageSource,
 	type ResultOf,
-	type TranslatorKind
+	type TranslatorKind,
+	type TranslatePageJob
 } from './job';
 import type { FontUrl } from './lettering';
 import { PageArea } from './page-area.svelte';
@@ -111,8 +112,11 @@ function snapshot(image: PageImage, { lettering }: ReaderSettings): ComposeReque
 	};
 }
 
+/** What to do with the translation already saved for an image. */
+type SavedPageUse = Exclude<TranslatePageJob['cache'], 'off'>;
+
 type Request = (
-	| { readonly image: PageImage; readonly force: boolean }
+	| { readonly image: PageImage; readonly cache: SavedPageUse }
 	| { readonly image: PageArea; readonly crop: string }
 ) & {
 	readonly pageUrl: string;
@@ -438,13 +442,21 @@ export class Reader {
 		else this.translate(image);
 	}
 
-	/** Translates a translated image again, once the user agrees to discard any edits. */
+	/**
+	 * Translates a translated image again, once the user agrees to discard any edits. The page on
+	 * screen can lack edits that are saved, such as those made in another tab or in the language the
+	 * user just switched back to; the job then answers with the edited page.
+	 */
 	translateAgain(image: PageImage): void {
 		if (image.status.kind === 'done' && image.status.translation.edited) {
 			image.confirmingDiscard = true;
 			return;
 		}
-		this.translate(image, true);
+		this.translate(image, 'refresh');
+	}
+
+	discardEdits(image: PageImage): void {
+		this.translate(image, 'replace');
 	}
 
 	toggleOriginal(element: HTMLImageElement): void {
@@ -560,11 +572,11 @@ export class Reader {
 	}
 
 	/** Translates `image` once this reader's running job ends, before images farther from view. */
-	translate(image: PageImage, force = false): void {
+	translate(image: PageImage, cache: SavedPageUse = 'read'): void {
 		if (!this.running) return;
 		if (image.status.kind === 'working') return;
 		this.markWaiting(image);
-		this.requests.push({ image, force, pageUrl: location.href, pageTitle: document.title });
+		this.requests.push({ image, cache, pageUrl: location.href, pageTitle: document.title });
 		this.sendNext();
 	}
 
@@ -724,7 +736,7 @@ export class Reader {
 			if (!isMangaPage(element)) return [];
 			const image = this.imageFor(element);
 			return image.status.kind === 'idle'
-				? [{ image, force: false, pageUrl: location.href, pageTitle: document.title }]
+				? [{ image, cache: 'read', pageUrl: location.href, pageTitle: document.title }]
 				: [];
 		});
 	}
@@ -795,7 +807,7 @@ export class Reader {
 				...source,
 				...this.translatorSettings(),
 				resultLifetime: this.settings.resultLifetime,
-				cache: 'crop' in request ? 'off' : request.force ? 'refresh' : 'read'
+				cache: 'crop' in request ? 'off' : request.cache
 			},
 			(update) => {
 				if (!isCurrent()) return;
@@ -826,7 +838,10 @@ export class Reader {
 							return;
 						}
 						void this.editable(source, result).then((translation) => {
-							if (isCurrent()) image.status = { kind: 'done', translation };
+							if (!isCurrent()) return;
+							image.status = { kind: 'done', translation };
+							if ('cache' in request && request.cache === 'refresh' && image instanceof PageImage)
+								image.confirmingDiscard = translation.edited;
 						});
 						return;
 					}
@@ -889,6 +904,7 @@ export class Reader {
 	): Promise<void> {
 		const { pageUrl, targetLanguage } = translation.source;
 		const { regions } = translation.page;
+		const replaced = bubble.region.translation;
 		await this.edit(translation, { kind: 'translate-bubble', bubbleId: bubble.id }, async () => {
 			const result = await this.runJob({
 				kind: 'translate-bubble',
@@ -899,7 +915,8 @@ export class Reader {
 				translations: regions.map((region) => region.translation),
 				index: translation.bubbles.indexOf(bubble)
 			});
-			if (isShowing(image, translation) && translation.bubbles.includes(bubble))
+			const retyped = bubble.region.translation !== replaced;
+			if (isShowing(image, translation) && translation.bubbles.includes(bubble) && !retyped)
 				translation.update(bubble, { translation: result.translation });
 		});
 	}

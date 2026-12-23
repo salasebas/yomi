@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { z } from 'zod';
 import { readingIndex } from '../detection/regions';
+import { coverage, union } from '../geometry';
 import type { PageRegion, TranslatedPage } from '../pipeline';
 import { TARGET_LANGUAGES, type TargetLanguage } from '../translation/languages';
 import { locateSeries, nanoSeriesKey, type SeriesContext } from '../translation/series';
@@ -134,19 +135,36 @@ function withRegionsFor(stored: CachedPage, bubblesOnly: boolean): CachedPage {
 	};
 }
 
-export async function putCachedPage(page: CachedPage): Promise<void> {
-	await (await open()).put('pages', page);
+/** Saves a translated page. A page the user edited by hand stays, unless `discardEdits`. */
+export async function putCachedPage(
+	page: CachedPage,
+	{ discardEdits }: { readonly discardEdits: boolean }
+): Promise<void> {
+	const transaction = (await open()).transaction('pages', 'readwrite');
+	const stored = await transaction.store.get([page.imageKey, page.target]);
+	if (discardEdits || !stored?.edited) await transaction.store.put(page);
+	await transaction.done;
+}
+
+/** Whether most of the text of `region` lies inside the text of `other`. */
+function coversText(other: PageRegion, region: PageRegion): boolean {
+	return coverage(region.texts.reduce(union), other.texts.reduce(union)) > 0.5;
 }
 
 /**
  * Saves a page the user changed by hand. A page edited with bubbles only keeps the free text that
- * was saved with it, which the user did not see.
+ * was saved with it, which the user did not see, except where the user drew a bubble over it.
  */
 export async function putEditedPage(page: CachedPage): Promise<void> {
 	const transaction = (await open()).transaction('pages', 'readwrite');
 	const stored = await transaction.store.get([page.imageKey, page.target]);
 	const hidesFreeText = page.bubblesOnly && stored !== undefined && !stored.bubblesOnly;
-	const freeText = hidesFreeText ? stored.regions.filter((region) => region.kind === 'free') : [];
+	const freeText = hidesFreeText
+		? stored.regions.filter(
+				(region) =>
+					region.kind === 'free' && !page.regions.some((other) => coversText(other, region))
+			)
+		: [];
 	const regions = freeText.reduce<readonly PageRegion[]>(
 		(all, region) => all.toSpliced(readingIndex(all, region), 0, region),
 		page.regions

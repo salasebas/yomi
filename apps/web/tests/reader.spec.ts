@@ -235,6 +235,93 @@ test('edits stay out of the page, reach the saved page and the download, and go 
 	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
 });
 
+const REGION = {
+	kind: 'free',
+	texts: [{ x1: 100, y1: 300, x2: 300, y2: 500 }],
+	source: '猫',
+	translation: 'Cat'
+};
+
+async function finishTranslation(page: Page, translation: string, edited: boolean): Promise<void> {
+	await report(page, {
+		kind: 'done',
+		result: {
+			kind: 'translate-page',
+			page: { width: 1000, height: 1400, regions: [{ ...REGION, translation }] },
+			patches: [],
+			edited
+		}
+	});
+}
+
+async function translateFirstImage(page: Page): Promise<Locator> {
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await image.hover();
+	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
+	await page.keyboard.press('Alt+Shift+KeyM');
+	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
+	await finishTranslation(page, 'Cat', false);
+	return page.locator('[data-yomi-frame]');
+}
+
+test('translating again asks before it discards saved edits that are not on screen', async ({
+	page
+}) => {
+	const frame = await translateFirstImage(page);
+	const refresh = nextMessage(page, 'run');
+	await frame.getByRole('button', { name: 'Translate again' }).click();
+	expect(await refresh).toMatchObject({ job: { kind: 'translate-page', cache: 'refresh' } });
+
+	await finishTranslation(page, 'Kitty', true);
+	await expect(frame.getByText('Discard your edits?')).toBeVisible();
+	const replace = nextMessage(page, 'run');
+	await frame.getByRole('button', { name: 'Discard and translate' }).click();
+	expect(await replace).toMatchObject({ job: { kind: 'translate-page', cache: 'replace' } });
+});
+
+test('a bubble translated again and one retyped meanwhile keep the newer text', async ({
+	page
+}) => {
+	const frame = await translateFirstImage(page);
+	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+	const bubble = frame.locator('[data-yomi-bubble]');
+	await bubble.click();
+	const again = frame.getByRole('button', { name: 'Translate bubble again' });
+	const field = frame.getByRole('textbox', { name: 'Translation' });
+	const answer = (translation: string) =>
+		report(page, { kind: 'done', result: { kind: 'translate-bubble', translation } });
+
+	await again.click();
+	await bubble.press('Enter');
+	await expect(field).toHaveValue('Cat');
+	await answer('Kitty');
+	await expect(again).toBeEnabled();
+	await field.press('Enter');
+	await expect(bubble).toHaveAccessibleName('Bubble 1: Kitty');
+
+	await again.click();
+	await bubble.press('Enter');
+	await field.fill('Tomcat');
+	await field.press('Enter');
+	await answer('Feline');
+	await expect(again).toBeEnabled();
+	await expect(bubble).toHaveAccessibleName('Bubble 1: Tomcat');
+});
+
+test('text still open when the page closes is saved', async ({ page }) => {
+	const frame = await translateFirstImage(page);
+	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+	const bubble = frame.locator('[data-yomi-bubble]');
+	await bubble.click();
+	await bubble.press('Enter');
+	await frame.getByRole('textbox', { name: 'Translation' }).fill('Kitty');
+	const saved = nextMessage(page, 'run');
+	await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+	expect(await saved).toMatchObject({
+		job: { kind: 'save-page', page: { regions: [{ translation: 'Kitty' }] } }
+	});
+});
+
 test('changing a separate preference in another tab preserves translation notes', async ({
 	page,
 	context
