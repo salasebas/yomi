@@ -125,6 +125,13 @@ test('capture the Chrome Web Store screenshots and promo tile', async ({
 		return options.screenshot();
 	});
 
+	const lettering = await test.step('the lettering settings', async () => {
+		await options.goto(`${extensionOrigin}/options.html#lettering`);
+		await expect(options.getByRole('switch', { name: 'Capital letters' })).toBeVisible();
+		await options.evaluate(() => document.fonts.ready);
+		return options.screenshot();
+	});
+
 	const spanish = await test.step('a page translated into Spanish', async () => {
 		await setTarget('es');
 		const image = await openReader(page, 'es', 1);
@@ -151,6 +158,7 @@ test('capture the Chrome Web Store screenshots and promo tile', async ({
 		writeFile(`${assets}screenshot-2-side-by-side.png`, comparison),
 		writeFile(`${assets}screenshot-3-settings.png`, settings),
 		writeFile(`${assets}screenshot-4-spanish.png`, spanish),
+		writeFile(`${assets}screenshot-5-lettering.png`, lettering),
 		writeFile(`${assets}promo-tile-small.png`, promo)
 	]);
 });

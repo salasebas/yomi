@@ -28,6 +28,8 @@ export const Settings = z.object({
 	/** Hostnames where images translate as they scroll into view. */
 	autoTranslateSites: z.array(z.string()).catch([]),
 	hoverButtons: z.boolean().catch(true),
+	termButton: z.boolean().catch(true),
+	downloadButton: z.boolean().catch(true),
 	bubblesOnly: z.boolean().catch(false),
 	lettering: LetteringPreferences.catch(() => LetteringPreferences.parse({})),
 	onboarded: z.boolean().catch(false)
@@ -71,6 +73,8 @@ export function readerSettings(settings: Settings, hostname: string): ReaderSett
 		resultLifetime: settings.resultLifetime,
 		autoTranslate: isAutoTranslated(settings, hostname),
 		hoverButtons: settings.hoverButtons,
+		termButton: settings.termButton,
+		downloadButton: settings.downloadButton,
 		bubblesOnly: settings.bubblesOnly,
 		lettering: settings.lettering
 	};

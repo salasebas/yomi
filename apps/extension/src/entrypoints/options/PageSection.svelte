@@ -29,6 +29,33 @@
 		/>
 	</SettingRow>
 	<SettingRow
+		title="Add a term button"
+		description="Saves a name to the glossary from a translated image."
+		labelFor="yomi-term-button"
+	>
+		<Switch
+			id="yomi-term-button"
+			disabled={!settings.current.hoverButtons}
+			bind:checked={
+				() => settings.current.termButton, (termButton) => void settings.update({ termButton })
+			}
+		/>
+	</SettingRow>
+	<SettingRow
+		title="Download button"
+		description="You can also download a translated image from its right-click menu."
+		labelFor="yomi-download-button"
+	>
+		<Switch
+			id="yomi-download-button"
+			disabled={!settings.current.hoverButtons}
+			bind:checked={
+				() => settings.current.downloadButton,
+				(downloadButton) => void settings.update({ downloadButton })
+			}
+		/>
+	</SettingRow>
+	<SettingRow
 		title="Translate bubbles only"
 		description="Sound effects, signs and other text outside speech bubbles stay as drawn."
 		labelFor="yomi-bubbles-only"

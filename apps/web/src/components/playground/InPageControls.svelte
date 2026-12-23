@@ -51,7 +51,9 @@
 	const settings: ReaderSettings = $derived({
 		...preferences,
 		localModel: localModel?.id ?? '',
-		resultLifetime: 'forever'
+		resultLifetime: 'forever',
+		termButton: true,
+		downloadButton: true
 	});
 
 	const shortcuts = COMMAND_SHORTCUTS.map(({ description, key }) => ({

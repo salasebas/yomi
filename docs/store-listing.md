@@ -1,6 +1,8 @@
 # Chrome Web Store listing
 
-The text and answers to submit for "Yomi — Manga Translator". Nothing here is published yet.
+The text and answers to submit for "Yomi — Manga Translator", [published in the Chrome Web Store](https://chromewebstore.google.com/detail/jndkeichgpdcjkbfhcklkgepojmbcjba).
+
+The dashboard is the only place to change the listing text, the images and the privacy answers: the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api) only uploads and publishes packages of an existing item. When this file or an image changes, copy the change to the dashboard by hand. [Publish to the Chrome Web Store](../apps/extension/README.md#publish-to-the-chrome-web-store) covers the package.
 
 ## Listing
 
@@ -29,13 +31,17 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 >
 > For a reader that draws pages on a canvas or blocks the image, choose "Select area" in the popup, or press Alt+Shift+Y, and drag over the page. Yomi translates the selected text. The screenshot stays on your device.
 >
+> Keep names consistent with your own glossary, which Chrome's translator and the local model follow. Tell the local model whether to keep honorifics and which tone to use.
+>
+> Choose how translations are lettered: three fonts, capital letters, the smallest text size and the outline.
+>
 > Turn on "Translate as you scroll" in the popup for the sites you read, and pages translate as they come into view. For a site you visit once, press "Translate this page" instead. Image translations are saved, so a page you read again appears at once.
 >
 > Yomi's settings list the pages you translated, with links back to them, and delete one page or all of them. Translations can also delete themselves after a day, a week or a month. Pages in incognito windows are not saved.
 >
 > Yomi translates into English and Spanish. It reads Japanese only for now.
 >
-> The screenshots and promo tile use Pepper&Carrot, episode 1, page 2, by David Revoy. Japanese translation by guruguru, with help from Hồ Nhựt Châu. Yomi translated the dialogue into English and Spanish. The promo tile crops the English result.
+> The screenshots and promo tile use Pepper&Carrot, episode 1, page 2, by David Revoy. Japanese translation by guruguru, with help from Hồ Nhựt Châu. Yomi translated the dialogue into English and Spanish. The promo tile crops the English result. The lettering preview is the first panel of the same episode, with its text removed by Yomi.
 >
 > Source and full credits https://www.peppercarrot.com/ja/webcomic-sources/ep01_Potion-of-Flight__files.html
 >
@@ -50,7 +56,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 | Permission               | Why Yomi needs it                                                                                                                                                                                                                                                                                    |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Host access to all sites | Manga is read on many sites, and their images come from CDNs on other domains. Yomi fetches the image a reader asks to translate, which a page script cannot do across origins. When a reader selects an area, Yomi uses this permission to capture the visible tab and crop the screenshot locally. |
-| `storage`                | Saves the reader's settings: target language, translator, the sites to translate as they scroll, and the provider, model and key of the API key translator.                                                                                                                                          |
+| `storage`                | Saves the reader's settings: target language, translator, translation notes, lettering, the sites to translate as they scroll, and the provider, model and key of the API key translator.                                                                                                            |
 | `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB) and saved translations from being evicted.                                                                                                                                                                                                                |
 | `offscreen`              | Runs the models in an offscreen document, because the service worker stops after 30 seconds idle.                                                                                                                                                                                                    |
 | `contextMenus`           | Adds Translate image, Show original and the downloads of translated images to the menu that opens when the reader right-clicks an image.                                                                                                                                                             |
@@ -72,6 +78,7 @@ Upload these files in this order. The screenshots and promo tile are 24-bit PNGs
 | `apps/extension/store-assets/screenshot-2-side-by-side.png` | 1280 × 800 | The original page next to the same page translated into English. |
 | `apps/extension/store-assets/screenshot-3-settings.png`     | 1280 × 800 | The settings, with the local model downloaded.                   |
 | `apps/extension/store-assets/screenshot-4-spanish.png`      | 1280 × 800 | The page translated into Spanish, with the **Original** button.  |
+| `apps/extension/store-assets/screenshot-5-lettering.png`    | 1280 × 800 | The lettering settings, with a preview.                          |
 | `apps/extension/store-assets/promo-tile-small.png`          | 440 × 280  | The small promo tile.                                            |
 
 The screenshots come from the built extension in Chromium, with Qwen3 4B translating on the device. The promo tile uses a crop of the captured English page. The website serves the tile layout only in development. To capture the images again, follow [Capture the store images](../apps/extension/README.md#capture-the-store-images).

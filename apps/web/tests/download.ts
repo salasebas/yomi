@@ -22,7 +22,9 @@ const session = startInPageReader(
 			outline: 'thick'
 		}),
 		resultLifetime: 'forever',
-		hoverButtons: true
+		hoverButtons: true,
+		termButton: true,
+		downloadButton: true
 	},
 	() => {},
 	() => {}

@@ -60,7 +60,9 @@ const settings: ReaderSettings = {
 	bubblesOnly: false,
 	lettering: LetteringPreferences.parse({}),
 	resultLifetime: 'forever',
-	hoverButtons: false
+	hoverButtons: false,
+	termButton: true,
+	downloadButton: true
 };
 const session = startInPageReader(
 	settings,

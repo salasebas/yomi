@@ -28,14 +28,15 @@
 	const ICON_ONLY_BELOW_WIDTH = 400;
 
 	let addingTerm = $state(false);
-	const usesGlossary = $derived(
-		reader.settings.translator === 'chrome' || reader.settings.translator === 'local'
+	const offersTerms = $derived(
+		reader.settings.termButton &&
+			(reader.settings.translator === 'chrome' || reader.settings.translator === 'local')
 	);
 
 	const image = $derived(target instanceof PageArea ? undefined : target);
 	const peeked = $derived(hovered && reader.peeking);
 	const showsToolbar = $derived(
-		(usesGlossary && addingTerm) ||
+		(offersTerms && addingTerm) ||
 			(hovered && (!image || reader.settings.hoverButtons)) ||
 			target.status.kind === 'working' ||
 			target.status.kind === 'failed' ||
@@ -146,7 +147,7 @@
 							<span class={label}>{toggle}</span>
 						</Button>
 						{#if image}
-							{#if usesGlossary}
+							{#if offersTerms}
 								<Button
 									size="icon-sm"
 									variant="secondary"
@@ -158,20 +159,22 @@
 									<BookPlusIcon />
 								</Button>
 							{/if}
-							<Button
-								size="icon-sm"
-								variant="secondary"
-								aria-label="Download translation"
-								title="Download translation"
-								disabled={image.download.kind === 'saving'}
-								onclick={(event) => event.isTrusted && reader.download(image)}
-							>
-								{#if image.download.kind === 'saving'}
-									<Spinner />
-								{:else}
-									<DownloadIcon />
-								{/if}
-							</Button>
+							{#if reader.settings.downloadButton || image.download.kind === 'saving'}
+								<Button
+									size="icon-sm"
+									variant="secondary"
+									aria-label="Download translation"
+									title="Download translation"
+									disabled={image.download.kind === 'saving'}
+									onclick={(event) => event.isTrusted && reader.download(image)}
+								>
+									{#if image.download.kind === 'saving'}
+										<Spinner />
+									{:else}
+										<DownloadIcon />
+									{/if}
+								</Button>
+							{/if}
 						{/if}
 						<Button
 							size="icon-sm"
@@ -186,7 +189,7 @@
 							{@render close(target)}
 						{/if}
 					</div>
-					{#if image && usesGlossary && addingTerm}
+					{#if image && offersTerms && addingTerm}
 						{@const page = target.status.page}
 						<div
 							{@attach (node) => {
