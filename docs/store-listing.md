@@ -59,7 +59,7 @@ The text and answers to submit for "Yomi — Manga Translator". Nothing here is 
 
 **Data usage:** Check **Web history** and **Website content**. History stores the page title, address and time for each saved image translation on this device. Selected areas do not appear in History. When the user sets up their own API key, the extension sends the page’s text and series context to the configured provider. No data reaches Yomi's developer. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
 
-**Privacy policy URL:** https://yomi.sebastiansala.dev/privacy, built from `apps/web/src/pages/privacy.astro`. GitHub Actions deploys the website to Cloudflare Workers from `main`.
+**Privacy policy URL:** https://yomi.sebastiansala.dev/privacy, built from `apps/web/src/pages/privacy.astro`. GitHub Actions deploys the website to Cloudflare Workers from the release tag after the Chrome ZIP is available on GitHub.
 
 ## Images
 

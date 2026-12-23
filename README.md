@@ -25,7 +25,7 @@ bun run test
 
 ## Website deployments
 
-After CI passes on `main`, GitHub Actions uploads the Astro build to the `yomi` Worker and deploys the version tagged with the commit SHA. Set the repository variable `CLOUDFLARE_ACCOUNT_ID` and the Actions secret `CLOUDFLARE_API_TOKEN` with edit access to that Worker. Deployments leave DNS and routes unchanged.
+After GitHub Actions attaches the Chrome ZIP to a GitHub release, it builds the website from the same tag and deploys it to the `yomi` Worker. Other merges to `main` only validate the website build. Set the repository variable `CLOUDFLARE_ACCOUNT_ID` and the Actions secret `CLOUDFLARE_API_TOKEN` with edit access to that Worker. Deployments leave DNS and routes unchanged.
 
 Run `bun run --filter @yomi/web build:cloudflare` to reproduce the build. It compresses the ONNX Runtime binaries to fit [Cloudflare's 25 MiB file limit](https://developers.cloudflare.com/workers/platform/limits/#static-assets). The Worker serves them at their original URLs with gzip encoding.
 
