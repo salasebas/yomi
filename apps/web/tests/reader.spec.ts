@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.use({ channel: 'chromium' });
 
@@ -63,6 +63,13 @@ test('Alt+Shift+O and Shift hide a translation, even while it is still arriving'
 	await expect(translation).toHaveCount(1);
 });
 
+async function hoverBelowStickyBars(image: Locator): Promise<void> {
+	await image.evaluate((element) =>
+		window.scrollBy({ top: element.getBoundingClientRect().top - 300, behavior: 'instant' })
+	);
+	await image.hover({ position: { x: 100, y: 200 } });
+}
+
 test('a download asks for the chosen lettering at the size the image shows on screen', async ({
 	page
 }) => {
@@ -77,7 +84,7 @@ test('a download asks for the chosen lettering at the size the image shows on sc
 	await page.getByRole('radio', { name: 'Thick' }).click();
 
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
-	await image.hover();
+	await hoverBelowStickyBars(image);
 	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
 	await page.keyboard.press('Alt+Shift+KeyM');
 	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
@@ -89,7 +96,7 @@ test('a download asks for the chosen lettering at the size the image shows on sc
 	});
 
 	await pick('Translate into', 'Spanish');
-	await image.hover();
+	await hoverBelowStickyBars(image);
 
 	const composed = page.evaluate(
 		() =>

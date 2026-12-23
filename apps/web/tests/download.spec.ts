@@ -139,8 +139,9 @@ test('downloads a translated page as the overlay shows it, and every page as a Z
 	await expect(download).toBeVisible();
 	const [narrow] = await Promise.all([page.waitForEvent('download'), download.click()]);
 	const secondPng = await readFile(await narrow.path());
+	await page.mouse.move(0, 0);
 	await second.evaluate((image) => (image.style.display = 'none'));
-	await expect(download).toBeHidden();
+	await expect(page.locator('[data-yomi-frame]')).toHaveCount(1);
 
 	const [archive] = await Promise.all([
 		page.waitForEvent('download'),
