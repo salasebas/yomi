@@ -1,6 +1,7 @@
 import {
 	letteringOf,
 	type Box,
+	type HexColor,
 	type Lettering,
 	type PageRegion,
 	type TargetLanguage,
@@ -16,6 +17,8 @@ export class Bubble {
 	/** Identifies the bubble while the page is open; regions shift when one is added or removed. */
 	readonly id = ++lastBubbleId;
 	region: PageRegion;
+	/** The background to bring back when the user turns it on again. Paper white at first. */
+	lastBackground = $state<HexColor>('#ffffff');
 
 	constructor(
 		region: PageRegion,

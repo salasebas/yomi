@@ -208,6 +208,7 @@ test('edits stay out of the page, reach the saved page and the download, and go 
 	);
 
 	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+	await page.keyboard.press('ArrowRight');
 	const bubble = frame.locator('[data-yomi-bubble]');
 	await bubble.click();
 	await bubble.press('ArrowRight');
@@ -292,6 +293,86 @@ test('discarding edits never discards the ones saved in another language', async
 	expect(await job).toMatchObject({ job: { targetLanguage: 'es', cache: 'refresh' } });
 });
 
+test('edits saved in a language chosen while the job waits its turn stay', async ({ page }) => {
+	const frame = await translateFirstImage(page, true);
+	const other = page.getByRole('img', { name: 'Balloon Dream, p. 9', exact: true });
+	await other.hover();
+	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
+	await page.keyboard.press('Alt+Shift+KeyM');
+	await expect(page.locator('[data-yomi-frame="working"]')).toHaveCount(1);
+	await page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
+	await frame.getByRole('button', { name: 'Translate again' }).click();
+	await frame.getByRole('button', { name: 'Discard and translate' }).click();
+	await expect(page.locator('[data-yomi-frame="working"]')).toHaveCount(2);
+	await page.getByRole('combobox', { name: 'Translate into', exact: true }).click();
+	await page.getByRole('option', { name: 'Spanish', exact: true }).click();
+	const job = nextMessage(page, 'run');
+	await report(page, { kind: 'failed', error: { code: 'failed', message: 'Stop' } });
+	expect(await job).toMatchObject({ job: { targetLanguage: 'es', cache: 'refresh' } });
+});
+
+test('the tools follow the scroll, and removing a bubble does not scroll the page', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 500 });
+	await page.addStyleTag({ content: '.sticky, .fixed { position: static !important; }' });
+	const frame = await translateFirstImage(page);
+	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+	const bubble = frame.locator('[data-yomi-bubble]');
+	await bubble.click();
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	for (const top of [-80, 150]) {
+		await image.evaluate(
+			(element, target) =>
+				window.scrollBy({
+					top: element.getBoundingClientRect().top - target,
+					behavior: 'instant'
+				}),
+			top
+		);
+		await expect(frame.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
+		await expect(frame.getByRole('group', { name: 'Selected bubble' })).toBeInViewport({
+			ratio: 0.99
+		});
+	}
+	const before = await page.evaluate(() => window.scrollY);
+	await bubble.press('Delete');
+	await expect(bubble).toHaveCount(0);
+	expect(await page.evaluate(() => window.scrollY)).toBe(before);
+	await expect(frame.locator('[data-yomi-edit-layer]')).toBeFocused();
+});
+
+test('a background turned off and on keeps the color of its own bubble', async ({ page }) => {
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await image.hover();
+	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
+	await page.keyboard.press('Alt+Shift+KeyM');
+	const lower = { ...REGION, texts: [{ x1: 100, y1: 700, x2: 300, y2: 900 }] };
+	await report(page, {
+		kind: 'done',
+		result: {
+			kind: 'translate-page',
+			page: { width: 1000, height: 1400, regions: [REGION, lower] },
+			patches: []
+		}
+	});
+	const frame = page.locator('[data-yomi-frame]');
+	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+	const background = frame.getByRole('switch', { name: 'Background' });
+	const color = frame.getByLabel('Background color', { exact: true });
+	const bubbles = frame.locator('[data-yomi-bubble]');
+	await bubbles.nth(0).click();
+	await background.click();
+	await color.fill('#ff0000');
+	await background.click();
+	await bubbles.nth(1).click();
+	await background.click();
+	await expect(color).toHaveValue('#ffffff');
+	await bubbles.nth(0).click();
+	await background.click();
+	await expect(color).toHaveValue('#ff0000');
+});
+
 for (const [place, viewport] of [
 	['beside', { width: 1440, height: 700 }],
 	['over', { width: 390, height: 700 }]
@@ -319,6 +400,10 @@ for (const [place, viewport] of [
 		await expect(panel).toBeInViewport({ ratio: 0.99 });
 		await frame.getByRole('switch', { name: 'Background' }).click();
 		await expect(frame.getByLabel('Background color', { exact: true })).toBeEnabled();
+
+		for (let step = 0; step < 80; step++) await bubble.press('Shift+ArrowUp');
+		await expect(frame.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
+		await expect(panel).toBeInViewport({ ratio: 0.99 });
 	});
 }
 

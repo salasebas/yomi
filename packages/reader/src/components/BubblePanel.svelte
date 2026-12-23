@@ -18,8 +18,6 @@
 	import { canSampleColor, sampleColor } from '../eye-dropper';
 	import type { Bubble, TranslatedImage } from '../translated-image.svelte';
 
-	/** A paper-white fill, the usual color behind lettering. */
-	const DEFAULT_BACKGROUND = '#ffffff';
 	const COPIED_MS = 1500;
 
 	let {
@@ -37,7 +35,6 @@
 	} = $props();
 
 	let copied = $state<'source' | 'translation'>();
-	let lastBackground = $state(DEFAULT_BACKGROUND);
 	const retranslating = $derived(
 		translation.pending?.kind === 'translate-bubble' && translation.pending.bubbleId === bubble.id
 	);
@@ -54,6 +51,7 @@
 			translation.error = `Could not copy the text: ${messageOf(error)}`;
 			return;
 		}
+		translation.error = undefined;
 		copied = which;
 		setTimeout(() => {
 			if (copied === which) copied = undefined;
@@ -78,12 +76,12 @@
 	}
 
 	function setBackground(on: boolean): void {
-		lastBackground = bubble.lettering.background ?? lastBackground;
-		restyle({ background: on ? lastBackground : null });
+		bubble.lastBackground = bubble.lettering.background ?? bubble.lastBackground;
+		restyle({ background: on ? bubble.lastBackground : null });
 	}
 
 	function setBackgroundColor(color: HexColor): void {
-		lastBackground = color;
+		bubble.lastBackground = color;
 		restyle({ background: color });
 	}
 
@@ -216,7 +214,7 @@
 				class="w-16"
 				aria-label="Background color"
 				disabled={bubble.lettering.background === null}
-				value={bubble.lettering.background ?? lastBackground}
+				value={bubble.lettering.background ?? bubble.lastBackground}
 				oninput={(event: Event & { currentTarget: HTMLInputElement }) =>
 					setBackgroundColor(event.currentTarget.value)}
 			/>

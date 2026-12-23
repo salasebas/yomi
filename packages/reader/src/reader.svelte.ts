@@ -14,8 +14,7 @@ import {
 	type JobProgress,
 	type PageSource,
 	type ResultOf,
-	type TranslatorKind,
-	type TranslatePageJob
+	type TranslatorKind
 } from './job';
 import type { FontUrl } from './lettering';
 import { PageArea } from './page-area.svelte';
@@ -37,6 +36,7 @@ import {
 	type Rect,
 	type Drawing
 } from './page-image.svelte';
+import { cacheMode, type SavedPageUse } from './saved-page-use';
 import { Bubble, TranslatedImage, type PendingEdit } from './translated-image.svelte';
 
 /** A burst of edits, such as a color dragged across the picker, saves once. */
@@ -109,11 +109,8 @@ function snapshot(image: PageImage, { lettering }: ReaderSettings): ComposeReque
 	};
 }
 
-/** What to do with the translation already saved for an image. */
-type SavedPageUse = Exclude<TranslatePageJob['cache'], 'off'>;
-
 type Request = (
-	| { readonly image: PageImage; readonly cache: SavedPageUse }
+	| { readonly image: PageImage; readonly saved: SavedPageUse }
 	| { readonly image: PageArea; readonly crop: string }
 ) & {
 	readonly pageUrl: string;
@@ -449,7 +446,7 @@ export class Reader {
 			image.confirmingDiscard = true;
 			return;
 		}
-		this.translate(image, 'refresh');
+		this.translate(image, { kind: 'refresh' });
 	}
 
 	/**
@@ -458,8 +455,7 @@ export class Reader {
 	 */
 	discardEdits(image: PageImage): void {
 		if (image.status.kind !== 'done') return;
-		const { targetLanguage } = image.status.translation;
-		this.translate(image, targetLanguage === this.settings.targetLanguage ? 'replace' : 'refresh');
+		this.translate(image, { kind: 'discard-edits', in: image.status.translation.targetLanguage });
 	}
 
 	toggleOriginal(element: HTMLImageElement): void {
@@ -575,11 +571,11 @@ export class Reader {
 	}
 
 	/** Translates `image` once this reader's running job ends, before images farther from view. */
-	translate(image: PageImage, cache: SavedPageUse = 'read'): void {
+	translate(image: PageImage, saved: SavedPageUse = { kind: 'read' }): void {
 		if (!this.running) return;
 		if (image.status.kind === 'working') return;
 		this.markWaiting(image);
-		this.requests.push({ image, cache, pageUrl: location.href, pageTitle: document.title });
+		this.requests.push({ image, saved, pageUrl: location.href, pageTitle: document.title });
 		this.sendNext();
 	}
 
@@ -739,7 +735,7 @@ export class Reader {
 			if (!isMangaPage(element)) return [];
 			const image = this.imageFor(element);
 			return image.status.kind === 'idle'
-				? [{ image, cache: 'read', pageUrl: location.href, pageTitle: document.title }]
+				? [{ image, saved: { kind: 'read' }, pageUrl: location.href, pageTitle: document.title }]
 				: [];
 		});
 	}
@@ -796,6 +792,7 @@ export class Reader {
 			finish();
 			return;
 		}
+		const cache = 'crop' in request ? 'off' : cacheMode(request.saved, targetLanguage);
 		const source: PageSource = {
 			imageUrl: url,
 			pageUrl,
@@ -810,7 +807,7 @@ export class Reader {
 				...source,
 				...this.translatorSettings(),
 				resultLifetime: this.settings.resultLifetime,
-				cache: 'crop' in request ? 'off' : request.cache
+				cache
 			},
 			(update) => {
 				if (!isCurrent()) return;
@@ -843,7 +840,7 @@ export class Reader {
 						void this.editable(source, result).then((translation) => {
 							if (!isCurrent()) return;
 							image.status = { kind: 'done', translation };
-							if ('cache' in request && request.cache === 'refresh' && image instanceof PageImage)
+							if (cache === 'refresh' && image instanceof PageImage)
 								image.confirmingDiscard = translation.edited;
 						});
 						return;

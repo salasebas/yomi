@@ -15,6 +15,7 @@
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
+	import { innerHeight, scrollY } from 'svelte/reactivity/window';
 	import { isFixedInSettings, progressLabel } from '../labels';
 	import { PageArea } from '../page-area.svelte';
 	import { drawingOf, type PageImage, type Placement, type Rect } from '../page-image.svelte';
@@ -36,6 +37,8 @@
 	const EDIT_COLUMN_GAP = 8;
 	/** How far the editing column starts above the selected bubble, for the row of buttons. */
 	const EDIT_COLUMN_LEAD = 48;
+	/** The least height that shows the buttons and a usable part of the selected bubble's panel. */
+	const EDIT_COLUMN_MIN_HEIGHT = 240;
 
 	let addingTerm = $state(false);
 	const usesGlossary = $derived(
@@ -103,9 +106,10 @@
 
 	/**
 	 * Level with the selected bubble, so the tools stay next to it on a long strip. Over the image,
-	 * the column goes under or above the bubble instead, where there is more room, so it never covers
-	 * it. It always fits the part of the viewport no pinned bar covers, because many readers lock the
-	 * page's scroll.
+	 * the column goes under or above the bubble instead, where there is more room, so it covers
+	 * the bubble only when neither side has room. It follows the scroll to fit the part of the
+	 * viewport no pinned bar covers, because many readers lock the page's scroll, and leaves the
+	 * screen with the image.
 	 */
 	const editColumn = $derived.by(() => {
 		const left = {
@@ -114,34 +118,30 @@
 			inside: frame.width - EDIT_COLUMN_WIDTH - EDIT_COLUMN_GAP
 		}[editSide];
 		const covered = coveredByBars(target.placement);
-		const screenTop = window.scrollY - frame.top;
-		const viewportTop =
-			Math.max(screenTop, covered.above > 0 ? covered.above : -Infinity) + EDIT_COLUMN_GAP;
-		const viewportBottom =
-			Math.min(
-				screenTop + window.innerHeight,
-				covered.below > 0 ? frame.height - covered.below : Infinity
-			) - EDIT_COLUMN_GAP;
-		const fit = (top: number, start: number, end: number) => ({
-			left,
-			top: Math.max(start, Math.min(top, end - editColumnHeight)),
-			maxHeight: end - start
-		});
-		if (!translation || !selected) return fit(EDIT_COLUMN_GAP, viewportTop, viewportBottom);
+		const screenTop = (scrollY.current ?? 0) - frame.top;
+		const screenBottom = screenTop + (innerHeight.current ?? 0);
+		const start = Math.max(screenTop, covered.above || -Infinity) + EDIT_COLUMN_GAP;
+		const end =
+			Math.min(screenBottom, covered.below ? frame.height - covered.below : Infinity) -
+			EDIT_COLUMN_GAP;
+		const fit = (top: number, from = start, to = end) => {
+			const fitted = Math.max(from, Math.min(top, to - editColumnHeight));
+			return {
+				left,
+				top: Math.max(-editColumnHeight, Math.min(fitted, frame.height)),
+				maxHeight: Math.max(0, to - from)
+			};
+		};
+		if (!translation || !selected) return fit(EDIT_COLUMN_GAP);
 		const { area } = selected.lettering;
 		const toFrame = (y: number) =>
 			content.top - frame.top + (y * content.height) / translation.page.height;
-		if (editSide !== 'inside')
-			return fit(
-				Math.max(EDIT_COLUMN_GAP, toFrame(area.y1) - EDIT_COLUMN_LEAD),
-				viewportTop,
-				viewportBottom
-			);
-		const under = toFrame(area.y2) + EDIT_COLUMN_GAP;
-		const above = toFrame(area.y1) - EDIT_COLUMN_GAP;
-		return viewportBottom - under >= above - viewportTop
-			? fit(under, under, viewportBottom)
-			: fit(above, viewportTop, above);
+		const level = Math.max(EDIT_COLUMN_GAP, toFrame(area.y1) - EDIT_COLUMN_LEAD);
+		if (editSide !== 'inside') return fit(level);
+		const under = Math.max(start, toFrame(area.y2) + EDIT_COLUMN_GAP);
+		const above = Math.min(end, toFrame(area.y1) - EDIT_COLUMN_GAP);
+		if (Math.max(end - under, above - start) < EDIT_COLUMN_MIN_HEIGHT) return fit(level);
+		return end - under >= above - start ? fit(under, under) : fit(above, start, above);
 	});
 
 	function placeEditColumn({ left, top, maxHeight }: typeof editColumn) {
@@ -364,7 +364,10 @@
 									<Button
 										size="sm"
 										variant="secondary"
-										onclick={() => (image.confirmingDiscard = false)}
+										onclick={() => {
+											image.confirmingDiscard = false;
+											editLayer?.focus();
+										}}
 									>
 										Keep edits
 									</Button>
@@ -379,7 +382,7 @@
 							</Alert.Description>
 						</Alert.Root>
 					{/if}
-					{#if editing && drawingBox}
+					{#if editing && drawingBox && !translation?.pending}
 						<Alert.Root>
 							<SquareDashedIcon />
 							<Alert.Description>Draw a box over the text Yomi missed.</Alert.Description>
@@ -396,9 +399,15 @@
 						<BubblePanel
 							{translation}
 							bubble={selected}
-							onTranslateAgain={() => void reader.translateBubble(image, translation, selected)}
+							onTranslateAgain={() => {
+								void reader.translateBubble(image, translation, selected);
+								editLayer?.focus();
+							}}
 							onEditText={() => (textBubbleId = selected.id)}
-							onRemoved={() => editLayer?.focus()}
+							onRemoved={() => {
+								selectedId = undefined;
+								editLayer?.focus();
+							}}
 						/>
 					{/if}
 					{#if image && translation && usesGlossary && addingTerm}

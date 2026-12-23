@@ -2,7 +2,7 @@
 	import type { Box } from '@yomi/engine';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { Textarea } from '@yomi/svelte-ui/components/textarea';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { on } from 'svelte/events';
 	import { moveBox, resizeAround, rotationTowards, spanBox, type Point } from '../edit-geometry';
 	import type { PageImage } from '../page-image.svelte';
@@ -153,6 +153,7 @@
 			else selectedId = bubble.id;
 		} else if (event.key === 'Delete' || event.key === 'Backspace') {
 			event.preventDefault();
+			selectedId = undefined;
 			focus();
 			translation.remove(bubble);
 		} else if (event.key === 'Escape') {
@@ -160,11 +161,15 @@
 		}
 	}
 
-	/** Keeps the keyboard in the editor when the focused element goes away. */
+	/**
+	 * Keeps the keyboard in the editor when the focused element goes away, so the next key does not
+	 * reach the page.
+	 */
 	export function focus(): void {
-		selectedId = undefined;
-		layer?.focus();
+		layer?.focus({ preventScroll: true });
 	}
+
+	onMount(focus);
 
 	function openText(bubble: Bubble): void {
 		selectedId = bubble.id;
@@ -193,10 +198,10 @@
 		if (!(event.currentTarget instanceof HTMLTextAreaElement)) return;
 		if (event.key === 'Escape') {
 			cancelTyping = true;
-			event.currentTarget.parentElement?.focus();
+			event.currentTarget.parentElement?.focus({ preventScroll: true });
 		} else if (event.key === 'Enter' && !event.shiftKey) {
 			event.preventDefault();
-			event.currentTarget.parentElement?.focus();
+			event.currentTarget.parentElement?.focus({ preventScroll: true });
 		}
 	}
 </script>
