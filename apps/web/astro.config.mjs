@@ -4,11 +4,10 @@ import { defineConfig } from 'astro/config';
 import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { modelLibraries } from './integrations/model-libraries';
-import { storeAssets } from './integrations/store-assets';
 
 // https://astro.build/config
 export default defineConfig({
-	integrations: [svelte(), modelLibraries(), storeAssets()],
+	integrations: [svelte(), modelLibraries()],
 
 	vite: {
 		worker: { format: 'es' },

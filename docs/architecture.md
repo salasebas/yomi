@@ -58,7 +58,7 @@ The reader letters every translation of a page the same way, from four settings 
 - **Smallest text**, from 6 to 24 pixels on the screen, 6 by default. The size is on the screen, so a page shown at half its width sets its text at no less than twice as many image pixels. The page's own floor, 1/110 of its width, still applies when it is larger.
 - **Outline**: none, thin, medium or thick, a stroke of 0, 12, 22 or 34% of the font size. Medium is the width Yomi always drew.
 
-The preview letters a crop of a playground page, the first panel of Pepper&Carrot episode 1, which Yomi's own pipeline cleaned, with the same overlay the reader draws on a page.
+The preview letters a panel of the manga page made for the store screenshots, without its text, with the same overlay the reader draws on a page.
 
 ## Where each part runs
 
