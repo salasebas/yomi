@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import BookPlusIcon from '@lucide/svelte/icons/book-plus';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
@@ -15,13 +16,14 @@
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
-	import { innerHeight, scrollY } from 'svelte/reactivity/window';
+	import { innerHeight } from 'svelte/reactivity/window';
 	import { isFixedInSettings, progressLabel } from '../labels';
 	import { PageArea } from '../page-area.svelte';
 	import { drawingOf, type PageImage, type Placement, type Rect } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
 	import BubblePanel from './BubblePanel.svelte';
 	import EditLayer from './EditLayer.svelte';
+	import IconButton from './IconButton.svelte';
 	import Overlay from './Overlay.svelte';
 	import TranslatorChoice from './TranslatorChoice.svelte';
 
@@ -104,44 +106,61 @@
 
 	let editColumnHeight = $state(0);
 
+	const areaTop = $derived(selected?.lettering.area.y1);
+	const areaBottom = $derived(selected?.lettering.area.y2);
+
+	/** Where a height in image pixels falls inside the frame, in display pixels. */
+	function toFrame(y: number): number {
+		return content.top - frame.top + (y * content.height) / (translation?.page.height ?? 1);
+	}
+
 	/**
-	 * Level with the selected bubble, so the tools stay next to it on a long strip. Over the image,
-	 * the column goes under or above the bubble instead, where there is more room, so it covers
-	 * the bubble only when neither side has room. It follows the scroll to fit the viewport,
-	 * clear of any bar pinned over the image, because many readers lock the page's scroll, and leaves
-	 * the screen with the image.
+	 * How far the column starts from the top of the selected bubble, or of the image without one.
+	 * Level with the bubble, or, over the image, under or above it, where there is more room. It moves
+	 * from there only as far as fitting the viewport takes, clear of any bar pinned over the image,
+	 * because many readers lock the page's scroll. Scrolling does not change it, so the column stays
+	 * with its bubble.
 	 */
-	const editColumn = $derived.by(() => {
-		const left = {
+	const editOffset = $derived.by(() => {
+		const height = editColumnHeight;
+		const side = editSide;
+		const screenHeight = innerHeight.current ?? 0;
+		const bubble =
+			selectedId !== undefined && areaTop !== undefined && areaBottom !== undefined
+				? { y1: areaTop, y2: areaBottom }
+				: undefined;
+		return untrack(() => {
+			const covered = coveredByBars(target.placement);
+			const screenTop = window.scrollY - frame.top;
+			const start = Math.max(screenTop, covered.above || -Infinity) + EDIT_COLUMN_GAP;
+			const end =
+				Math.min(
+					screenTop + screenHeight,
+					covered.below ? frame.height - covered.below : Infinity
+				) - EDIT_COLUMN_GAP;
+			const anchor = bubble ? toFrame(bubble.y1) : 0;
+			const fit = (top: number, from = start, to = end) => ({
+				fromAnchor: Math.max(from, Math.min(top, to - height)) - anchor,
+				maxHeight: Math.max(0, to - from)
+			});
+			if (!bubble) return fit(EDIT_COLUMN_GAP);
+			const level = Math.max(EDIT_COLUMN_GAP, anchor - EDIT_COLUMN_LEAD);
+			if (side !== 'inside') return fit(level);
+			const under = Math.max(start, toFrame(bubble.y2) + EDIT_COLUMN_GAP);
+			const above = Math.min(end, anchor - EDIT_COLUMN_GAP);
+			if (Math.max(end - under, above - start) < EDIT_COLUMN_MIN_HEIGHT) return fit(level);
+			return end - under >= above - start ? fit(under, under) : fit(above, start, above);
+		});
+	});
+
+	const editColumn = $derived({
+		left: {
 			after: frame.width + EDIT_COLUMN_GAP,
 			before: -(EDIT_COLUMN_WIDTH + EDIT_COLUMN_GAP),
 			inside: frame.width - EDIT_COLUMN_WIDTH - EDIT_COLUMN_GAP
-		}[editSide];
-		const covered = coveredByBars(target.placement);
-		const screenTop = (scrollY.current ?? 0) - frame.top;
-		const screenBottom = screenTop + (innerHeight.current ?? 0);
-		const start = Math.max(screenTop, covered.above || -Infinity) + EDIT_COLUMN_GAP;
-		const end =
-			Math.min(screenBottom, covered.below ? frame.height - covered.below : Infinity) -
-			EDIT_COLUMN_GAP;
-		const fit = (top: number, from = start, to = end) => {
-			const fitted = Math.max(from, Math.min(top, to - editColumnHeight));
-			return {
-				left,
-				top: Math.max(-editColumnHeight, Math.min(fitted, frame.height)),
-				maxHeight: Math.max(0, to - from)
-			};
-		};
-		if (!translation || !selected) return fit(EDIT_COLUMN_GAP);
-		const { area } = selected.lettering;
-		const toFrame = (y: number) =>
-			content.top - frame.top + (y * content.height) / translation.page.height;
-		const level = Math.max(EDIT_COLUMN_GAP, toFrame(area.y1) - EDIT_COLUMN_LEAD);
-		if (editSide !== 'inside') return fit(level);
-		const under = Math.max(start, toFrame(area.y2) + EDIT_COLUMN_GAP);
-		const above = Math.min(end, toFrame(area.y1) - EDIT_COLUMN_GAP);
-		if (Math.max(end - under, above - start) < EDIT_COLUMN_MIN_HEIGHT) return fit(level);
-		return end - under >= above - start ? fit(under, under) : fit(above, start, above);
+		}[editSide],
+		top: (areaTop === undefined ? 0 : toFrame(areaTop)) + editOffset.fromAnchor,
+		maxHeight: editOffset.maxHeight
 	});
 
 	function placeEditColumn({ left, top, maxHeight }: typeof editColumn) {
@@ -153,6 +172,11 @@
 				node.style.maxHeight = '';
 			};
 		};
+	}
+
+	function closePanel(): void {
+		selectedId = undefined;
+		editLayer?.focus();
 	}
 
 	/** A page often turns on arrow keys, and cannot tell that the user is editing in the reader. */
@@ -288,27 +312,22 @@
 							<span class={label}>{toggle}</span>
 						</Button>
 						{#if editing}
-							<Button
-								size="icon-sm"
-								variant="secondary"
-								aria-label="Add a missed bubble"
-								title="Draw a box over text Yomi missed"
-								aria-pressed={drawingBox}
+							<IconButton
+								label="Add a missed bubble"
+								hint="Draw a box over text Yomi missed"
+								pressed={drawingBox}
 								disabled={translation?.pending !== undefined}
 								onclick={() => (drawingBox = !drawingBox)}
 							>
 								<SquareDashedIcon />
-							</Button>
+							</IconButton>
 							<Button size="sm" variant="secondary" onclick={() => (editing = false)}>
 								<CheckIcon />
 								Done
 							</Button>
 						{:else if image}
-							<Button
-								size="icon-sm"
-								variant="secondary"
-								aria-label="Edit bubbles"
-								title="Edit bubbles"
+							<IconButton
+								label="Edit bubbles"
 								disabled={target.showOriginal}
 								onclick={(event) => {
 									if (!event.isTrusted) return;
@@ -317,24 +336,18 @@
 								}}
 							>
 								<PencilIcon />
-							</Button>
+							</IconButton>
 							{#if usesGlossary}
-								<Button
-									size="icon-sm"
-									variant="secondary"
-									aria-label="Add a term"
-									title="Add a term"
-									aria-pressed={addingTerm}
+								<IconButton
+									label="Add a term"
+									pressed={addingTerm}
 									onclick={(event) => event.isTrusted && (addingTerm = !addingTerm)}
 								>
 									<BookPlusIcon />
-								</Button>
+								</IconButton>
 							{/if}
-							<Button
-								size="icon-sm"
-								variant="secondary"
-								aria-label="Download translation"
-								title="Download translation"
+							<IconButton
+								label="Download translation"
 								disabled={image.download.kind === 'saving'}
 								onclick={(event) => event.isTrusted && reader.download(image)}
 							>
@@ -343,17 +356,14 @@
 								{:else}
 									<DownloadIcon />
 								{/if}
-							</Button>
+							</IconButton>
 						{/if}
-						<Button
-							size="icon-sm"
-							variant="secondary"
-							aria-label="Translate again"
-							title="Translate again"
+						<IconButton
+							label="Translate again"
 							onclick={(event) => event.isTrusted && translate(true)}
 						>
 							<RotateCwIcon />
-						</Button>
+						</IconButton>
 						{#if target instanceof PageArea}
 							{@render close(target)}
 						{/if}
@@ -408,10 +418,8 @@
 								editLayer?.focus();
 							}}
 							onEditText={() => (textBubbleId = selected.id)}
-							onRemoved={() => {
-								selectedId = undefined;
-								editLayer?.focus();
-							}}
+							onRemoved={closePanel}
+							onClose={closePanel}
 						/>
 					{/if}
 					{#if image && translation && usesGlossary && addingTerm}
@@ -495,13 +503,7 @@
 </div>
 
 {#snippet close(area: PageArea)}
-	<Button
-		size="icon-sm"
-		variant="secondary"
-		aria-label="Close translation"
-		title="Close translation"
-		onclick={() => reader.closeArea(area)}
-	>
+	<IconButton label="Close translation" onclick={() => reader.closeArea(area)}>
 		<XIcon />
-	</Button>
+	</IconButton>
 {/snippet}

@@ -91,11 +91,15 @@ test('edits made in a tab are saved by the extension and shown on the next visit
 	await field.fill('Fixed in the extension');
 	await field.press('Enter');
 	await bubbles.nth(1).click();
+	await reader.getByRole('button', { name: 'Send to back' }).hover();
+	await expect(
+		reader.locator('[data-slot=tooltip-content]', { hasText: 'Send behind the other bubbles' })
+	).toBeVisible();
 	await reader.getByRole('button', { name: 'Remove bubble' }).click();
 	await expect(bubbles).toHaveCount(count - 1);
 	const translations = reader.locator('[data-yomi-translations] li');
 	await bubbles.nth(1).click();
-	const source = reader.getByRole('textbox', { name: 'Japanese' });
+	const source = reader.getByRole('textbox', { name: 'Original text' });
 	await source.fill('テスト');
 	await source.blur();
 	await reader.getByRole('button', { name: 'Translate bubble again' }).click();

@@ -7,6 +7,7 @@
 	import SendToBackIcon from '@lucide/svelte/icons/send-to-back';
 	import TextCursorInputIcon from '@lucide/svelte/icons/text-cursor-input';
 	import TrashIcon from '@lucide/svelte/icons/trash';
+	import XIcon from '@lucide/svelte/icons/x';
 	import type { HexColor, Lettering } from '@yomi/engine';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Field from '@yomi/svelte-ui/components/field';
@@ -16,6 +17,7 @@
 	import { Textarea } from '@yomi/svelte-ui/components/textarea';
 	import { messageOf } from '../error-message';
 	import { canSampleColor, sampleColor } from '../eye-dropper';
+	import IconButton from './IconButton.svelte';
 	import type { Bubble, TranslatedImage } from '../translated-image.svelte';
 
 	const COPIED_MS = 1500;
@@ -25,13 +27,15 @@
 		bubble,
 		onTranslateAgain,
 		onEditText,
-		onRemoved
+		onRemoved,
+		onClose
 	}: {
 		translation: TranslatedImage;
 		bubble: Bubble;
 		onTranslateAgain: () => void;
 		onEditText: () => void;
 		onRemoved: () => void;
+		onClose: () => void;
 	} = $props();
 
 	let copied = $state<'source' | 'translation'>();
@@ -100,20 +104,11 @@
 	data-yomi-bubble-panel
 >
 	<div class="flex flex-wrap gap-1">
-		<Button
-			size="icon-sm"
-			variant="secondary"
-			aria-label="Edit text"
-			title="Edit text"
-			onclick={onEditText}
-		>
+		<IconButton label="Edit text" hint="Edit the translation" onclick={onEditText}>
 			<TextCursorInputIcon />
-		</Button>
-		<Button
-			size="icon-sm"
-			variant="secondary"
-			aria-label="Translate bubble again"
-			title="Translate bubble again"
+		</IconButton>
+		<IconButton
+			label="Translate bubble again"
 			disabled={translation.pending !== undefined}
 			onclick={(event) => event.isTrusted && onTranslateAgain()}
 		>
@@ -122,39 +117,39 @@
 			{:else}
 				<RotateCwIcon />
 			{/if}
-		</Button>
-		<Button
-			size="icon-sm"
-			variant="secondary"
-			aria-label="Bring to front"
-			title="Bring to front"
+		</IconButton>
+		<IconButton
+			label="Bring to front"
+			hint="Bring in front of the other bubbles"
 			onclick={() => translation.reorder(bubble, 'front')}
 		>
 			<BringToFrontIcon />
-		</Button>
-		<Button
-			size="icon-sm"
-			variant="secondary"
-			aria-label="Send to back"
-			title="Send to back"
+		</IconButton>
+		<IconButton
+			label="Send to back"
+			hint="Send behind the other bubbles"
 			onclick={() => translation.reorder(bubble, 'back')}
 		>
 			<SendToBackIcon />
-		</Button>
-		<Button
-			size="icon-sm"
+		</IconButton>
+		<IconButton
 			variant="destructive"
-			aria-label="Remove bubble"
-			title="Remove bubble"
+			label="Remove bubble"
+			hint="Remove the bubble and show the original art"
 			onclick={remove}
 		>
 			<TrashIcon />
-		</Button>
+		</IconButton>
+		<div class="ms-auto">
+			<IconButton variant="ghost" label="Close" onclick={onClose}>
+				<XIcon />
+			</IconButton>
+		</div>
 	</div>
 
 	<Field.Group>
 		<Field.Field>
-			<Field.Label for="{id}-source">Japanese</Field.Label>
+			<Field.Label for="{id}-source">Original text</Field.Label>
 			<Textarea
 				id="{id}-source"
 				lang="ja"
@@ -168,7 +163,7 @@
 		<div class="flex flex-wrap gap-1">
 			<Button size="sm" variant="secondary" onclick={() => copy('source')}>
 				{#if copied === 'source'}<CheckIcon />{:else}<CopyIcon />{/if}
-				Copy Japanese
+				Copy original
 			</Button>
 			<Button size="sm" variant="secondary" onclick={() => copy('translation')}>
 				{#if copied === 'translation'}<CheckIcon />{:else}<CopyIcon />{/if}
@@ -190,15 +185,14 @@
 						setColor(color.key, event.currentTarget.value)}
 				/>
 				{#if canSampleColor()}
-					<Button
-						size="icon-sm"
+					<IconButton
 						variant="ghost"
-						aria-label="Sample {color.label.toLowerCase()} from the page"
-						title="Sample from the page"
+						label="Sample {color.label.toLowerCase()} from the page"
+						hint="Pick a color from the screen"
 						onclick={() => sample((value) => setColor(color.key, value))}
 					>
 						<PipetteIcon />
-					</Button>
+					</IconButton>
 				{/if}
 			</Field.Field>
 		{/each}
@@ -221,15 +215,14 @@
 					setBackgroundColor(event.currentTarget.value)}
 			/>
 			{#if canSampleColor()}
-				<Button
-					size="icon-sm"
+				<IconButton
 					variant="ghost"
-					aria-label="Sample background color from the page"
-					title="Sample from the page"
+					label="Sample background color from the page"
+					hint="Pick a color from the screen"
 					onclick={() => sample(setBackgroundColor)}
 				>
 					<PipetteIcon />
-				</Button>
+				</IconButton>
 			{/if}
 		</Field.Field>
 	</Field.Group>

@@ -129,7 +129,7 @@ test('fixes bubbles by hand and keeps the fixes for the next visit', async ({ pa
 	expect(await overlayAlpha(page, removedArea)).toBeGreaterThan(0);
 
 	await bubbles(page).nth(2).click();
-	const source = readerLayer(page).getByRole('textbox', { name: 'Japanese' });
+	const source = readerLayer(page).getByRole('textbox', { name: 'Original text' });
 	await source.fill('テスト');
 	await source.blur();
 	await readerLayer(page).getByRole('button', { name: 'Translate bubble again' }).click();

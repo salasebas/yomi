@@ -311,17 +311,23 @@ test('edits saved in a language chosen while the job waits its turn stay', async
 	expect(await job).toMatchObject({ job: { targetLanguage: 'es', cache: 'refresh' } });
 });
 
-test('the tools follow the scroll, and removing a bubble does not scroll the page', async ({
+test('the tools stay with their bubble while the page scrolls, and removing a bubble does not scroll the page', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 500 });
-	await page.addStyleTag({ content: '.sticky, .fixed { position: static !important; }' });
 	const frame = await translateFirstImage(page);
 	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
 	const bubble = frame.locator('[data-yomi-bubble]');
 	await bubble.click();
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
-	for (const top of [-80, 150]) {
+	const panel = frame.getByRole('group', { name: 'Selected bubble' });
+	await expect(panel).toBeInViewport({ ratio: 0.99 });
+	const distance = async () => {
+		const [tools, selected] = [await panel.boundingBox(), await bubble.boundingBox()];
+		return (tools?.y ?? NaN) - (selected?.y ?? NaN);
+	};
+	const opened = await distance();
+	for (const top of [100, -150, 150]) {
 		await image.evaluate(
 			(element, target) =>
 				window.scrollBy({
@@ -330,16 +336,51 @@ test('the tools follow the scroll, and removing a bubble does not scroll the pag
 				}),
 			top
 		);
-		await expect(frame.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
-		await expect(frame.getByRole('group', { name: 'Selected bubble' })).toBeInViewport({
-			ratio: 0.99
-		});
+		await page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+		);
+		expect(await distance()).toBeCloseTo(opened, 0);
 	}
 	const before = await page.evaluate(() => window.scrollY);
 	await bubble.press('Delete');
 	await expect(bubble).toHaveCount(0);
 	expect(await page.evaluate(() => window.scrollY)).toBe(before);
 	await expect(frame.locator('[data-yomi-edit-layer]')).toBeFocused();
+});
+
+test('the bubble tools and the term form each close with their button', async ({ page }) => {
+	const frame = await translateFirstImage(page);
+	const close = frame.getByRole('button', { name: 'Close', exact: true });
+	await frame.getByRole('button', { name: 'Add a term' }).click();
+	await expect(frame.getByRole('button', { name: 'Save and translate' })).toBeVisible();
+	await close.click();
+	await expect(frame.getByRole('button', { name: 'Save and translate' })).toHaveCount(0);
+
+	await hoverBelowStickyBars(page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }));
+	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+	const bubble = frame.locator('[data-yomi-bubble]');
+	const panel = frame.getByRole('group', { name: 'Selected bubble' });
+	await bubble.click();
+	await close.click();
+	await expect(panel).toHaveCount(0);
+	await expect(frame.locator('[data-yomi-edit-layer]')).toBeFocused();
+	await bubble.click();
+	await expect(panel).toBeVisible();
+});
+
+test('each icon of the editor says what it does under the pointer', async ({ page }) => {
+	const frame = await translateFirstImage(page);
+	await frame.getByRole('button', { name: 'Edit bubbles' }).click();
+	await frame.locator('[data-yomi-bubble]').click();
+	for (const [button, hint] of [
+		['Send to back', 'Send behind the other bubbles'],
+		['Add a missed bubble', 'Draw a box over text Yomi missed']
+	] as const) {
+		await frame.getByRole('button', { name: button }).hover();
+		await expect(
+			frame.locator('[data-slot=tooltip-content]').filter({ hasText: hint })
+		).toBeVisible();
+	}
 });
 
 test('the tools stay over a header above the image, and the progress goes back over it', async ({

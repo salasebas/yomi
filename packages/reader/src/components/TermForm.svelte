@@ -1,4 +1,5 @@
 <script lang="ts">
+	import XIcon from '@lucide/svelte/icons/x';
 	import {
 		GlossaryTerm,
 		MAX_TERM_LENGTH,
@@ -82,6 +83,11 @@
 	<Card.Header>
 		<Card.Title>Add a term</Card.Title>
 		<Card.Description>Select a name in a bubble, then write its translation.</Card.Description>
+		<Card.Action>
+			<Button size="icon-sm" variant="ghost" aria-label="Close" title="Close" onclick={onCancel}>
+				<XIcon />
+			</Button>
+		</Card.Action>
 	</Card.Header>
 	<Card.Content>
 		<div class="flex flex-col gap-4">
