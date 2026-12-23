@@ -43,10 +43,8 @@ export const LETTERING_FONTS: { readonly [Id in LetteringFontId]: LetteringFont 
 	}
 };
 
-/** The font of a target language the user has not chosen one for. */
 const DEFAULT_FONT: LetteringFontId = 'comic-neue';
 
-/** The fonts that can letter `language`, in the order the settings list them. */
 export function fontsFor(language: TargetLanguage): LetteringFont[] {
 	return LETTERING_FONT_IDS.map((id) => LETTERING_FONTS[id]).filter((font) =>
 		font.languages.includes(language)
@@ -73,7 +71,6 @@ export const MIN_FONT_SIZE_RANGE = { min: 6, max: 24 } as const;
 
 /** How the user wants translations lettered; each field falls back to its default on its own. */
 export const LetteringPreferences = z.object({
-	/** The font chosen for each target language. */
 	fonts: z
 		.partialRecord(z.enum(TARGET_LANGUAGES), z.enum(LETTERING_FONT_IDS).catch(DEFAULT_FONT))
 		.catch({}),
@@ -94,7 +91,6 @@ export function fontOf(preferences: LetteringPreferences, language: TargetLangua
 	return LETTERING_FONTS[preferences.fonts[language] ?? DEFAULT_FONT];
 }
 
-/** Where an app serves each lettering font. */
 export type FontUrl = (font: LetteringFont) => string;
 
 const faceName = (font: LetteringFont) => `Yomi ${font.name}`;

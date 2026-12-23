@@ -8,13 +8,11 @@ const OUTLINE = '#ffffff';
 
 type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-/** The part of a 2D context that measures text. */
 interface TextMeasurer {
 	font: string;
 	measureText(text: string): { readonly width: number };
 }
 
-/** How every translation of a page is lettered. */
 export interface LetteringStyle {
 	/** A CSS font family list, its first face already in the document's font set. */
 	readonly fontFamily: string;
