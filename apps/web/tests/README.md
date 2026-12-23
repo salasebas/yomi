@@ -98,7 +98,7 @@ The test starts the dev server, or reuses one on port 4321. Its profile under `n
 
 ## Check the reader
 
-Run this check after any change to how the reader shows a translation. It opens the playground, replaces the worker that translates with a stand-in that needs no model, and presses the shortcuts while a translation is still arriving. Shortcuts that Chrome assigns to the extension are covered by `apps/extension/tests/popup.spec.ts`.
+Run this check after any change to how the reader shows a translation. It opens the playground, replaces the worker that translates with a stand-in that needs no model, and presses the shortcuts while a translation is still arriving. It also checks that a download asks for the chosen lettering, in the page's own language and at the size it shows on screen. Shortcuts that Chrome assigns to the extension are covered by `apps/extension/tests/popup.spec.ts`.
 
 From `apps/web`, run the Playwright test.
 
