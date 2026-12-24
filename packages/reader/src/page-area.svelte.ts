@@ -7,7 +7,7 @@ import {
 	placeOver,
 	samePlacement
 } from './page-image.svelte';
-import type { ImageStatus, Placement } from './page-image.svelte';
+import type { ImageStatus, Placement, Rect } from './page-image.svelte';
 
 function documentBox({ x, y, width, height }: ViewportRect) {
 	return documentRect({ left: x, top: y, width, height });
@@ -21,6 +21,11 @@ function originOf(anchor: Element): { left: number; top: number } {
 		: { left: left - anchor.scrollLeft, top: top - anchor.scrollTop };
 }
 
+function moveBy({ content, frame, visible }: Placement, x: number, y: number): Placement {
+	const move = (rect: Rect) => ({ ...rect, left: rect.left + x, top: rect.top + y });
+	return { content: move(content), frame: move(frame), visible: move(visible) };
+}
+
 /** An area of the tab the user selected, translated from a capture of the screen. */
 export class PageArea {
 	placement: Placement;
@@ -31,6 +36,8 @@ export class PageArea {
 	private anchor: Element;
 	private offset: { left: number; top: number };
 	private pinned: boolean;
+	/** The page's scroll position when the area was last placed. */
+	private scroll = { x: window.scrollX, y: window.scrollY };
 
 	constructor(rect: ViewportRect) {
 		this.anchor = anchorUnder(rect);
@@ -46,6 +53,7 @@ export class PageArea {
 	}
 
 	pin(rect: ViewportRect): void {
+		this.scroll = { x: window.scrollX, y: window.scrollY };
 		this.anchor = anchorUnder(rect);
 		this.placement = placeOver(this.anchor, documentBox(rect));
 		this.offset = this.offsetFrom(this.anchor);
@@ -58,7 +66,12 @@ export class PageArea {
 	 * scrolls, does not take the anchor's place.
 	 */
 	measure(): void {
+		const { x, y } = this.scroll;
+		this.scroll = { x: window.scrollX, y: window.scrollY };
 		if (!this.anchor.isConnected || !this.anchor.checkVisibility()) {
+			if (this.pinned && (x !== window.scrollX || y !== window.scrollY)) {
+				this.placement = moveBy(this.placement, window.scrollX - x, window.scrollY - y);
+			}
 			const next = anchorUnder(this.viewportRect());
 			if (isPinned(next) !== this.pinned) return;
 			this.anchor = next;

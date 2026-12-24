@@ -763,6 +763,7 @@ test.describe("in a browser without Chrome's translator", () => {
 		await page.mouse.up();
 		const area = reader.locator('[data-yomi-area]');
 		await expect(area.getByText('Choose a translator')).toBeVisible();
+		const selected = await area.boundingBox();
 
 		await page.evaluate(async () => {
 			const measured = async () => {
@@ -774,10 +775,13 @@ test.describe("in a browser without Chrome's translator", () => {
 			const next = viewer.cloneNode(true);
 			viewer.remove();
 			await measured();
+			window.scrollBy({ top: 1200, behavior: 'instant' });
+			await measured();
 			document.body.append(next);
 			await measured();
 		});
 		await expect(area.getByText('Choose a translator')).toBeVisible();
+		expect(await area.boundingBox()).toEqual(selected);
 		await area.evaluate((element) => element.setAttribute('data-before', ''));
 		await repeat();
 		await expect(reader.locator('[data-yomi-area]:not([data-before])')).toBeVisible();
