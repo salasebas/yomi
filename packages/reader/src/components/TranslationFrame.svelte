@@ -12,10 +12,13 @@
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
-	import { isFixedInSettings, progressLabel } from '../labels';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { scale } from 'svelte/transition';
+	import { isFixedInSettings, progressLabel, workingLabel } from '../labels';
 	import { PageArea } from '../page-area.svelte';
 	import { drawingOf, type PageImage, type Placement, type Rect } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
+	import MoreActions, { type Action } from './MoreActions.svelte';
 	import Overlay from './Overlay.svelte';
 	import TranslatorChoice from './TranslatorChoice.svelte';
 
@@ -28,6 +31,7 @@
 	const ICON_ONLY_BELOW_WIDTH = 400;
 
 	let addingTerm = $state(false);
+	let menuOpen = $state(false);
 	const offersTerms = $derived(
 		reader.settings.termButton &&
 			(reader.settings.translator === 'chrome' || reader.settings.translator === 'local')
@@ -36,7 +40,8 @@
 	const image = $derived(target instanceof PageArea ? undefined : target);
 	const peeked = $derived(hovered && reader.peeking);
 	const showsToolbar = $derived(
-		(offersTerms && addingTerm) ||
+		menuOpen ||
+			(offersTerms && addingTerm) ||
 			(hovered && (!image || reader.settings.hoverButtons)) ||
 			target.status.kind === 'working' ||
 			target.status.kind === 'failed' ||
@@ -51,6 +56,40 @@
 	const size = $derived(iconOnly ? 'icon-sm' : 'sm');
 	const label = $derived(iconOnly ? 'sr-only' : undefined);
 
+	const actions = $derived.by((): Action[] => {
+		const again = { label: 'Retranslate', icon: RotateCwIcon, run: () => translate(true) };
+		if (!image) return [again];
+		return [
+			...(offersTerms
+				? [
+						{
+							label: 'Add a term',
+							icon: BookPlusIcon,
+							pressed: addingTerm,
+							run: () => (addingTerm = !addingTerm)
+						}
+					]
+				: []),
+			...(reader.settings.downloadButton || image.download.kind === 'saving'
+				? [
+						{
+							label: 'Download',
+							icon: DownloadIcon,
+							busy: image.download.kind === 'saving',
+							run: () => void reader.download(image)
+						}
+					]
+				: []),
+			again
+		];
+	});
+
+	const fadeIn = $derived({
+		start: 1,
+		opacity: 0.5,
+		duration: prefersReducedMotion.current ? 0 : 150
+	});
+
 	function translate(force = false): void {
 		if (target instanceof PageArea) void reader.translateAreaAgain(target);
 		else reader.translate(target, force);
@@ -61,6 +100,20 @@
 			node.style.translate = `${left}px ${top}px`;
 			node.style.width = `${width}px`;
 			node.style.height = `${height}px`;
+		};
+	}
+
+	/** Leaves out the parts of this translation that areas on top of it translate themselves. */
+	function leaveOut(areas: readonly Rect[]) {
+		return (node: HTMLElement) => {
+			const layer = 'linear-gradient(#000 0 0)';
+			const holes = areas.map(
+				(area) =>
+					`${layer} ${area.left - frame.left}px ${area.top - frame.top}px / ${area.width}px ${area.height}px no-repeat`
+			);
+			node.style.mask = holes.length > 0 ? [layer, ...holes].join(', ') : '';
+			node.style.maskComposite =
+				holes.length > 0 ? ['subtract', ...holes.map(() => 'add')].join(', ') : '';
 		};
 	}
 
@@ -76,14 +129,14 @@
 </script>
 
 <div
-	class="pointer-events-none absolute inset-s-0 inset-bs-0"
+	class={['pointer-events-none absolute inset-s-0 inset-bs-0', menuOpen && 'z-10']}
 	data-yomi-frame={target.status.kind}
 	data-yomi-area={target instanceof PageArea ? '' : undefined}
 	{@attach place(frame)}
 	{@attach hideUnderBars(target.placement)}
 >
 	{#if drawing && !target.showOriginal && !peeked}
-		<div class="absolute inset-0 overflow-hidden">
+		<div class="absolute inset-0 overflow-hidden" {@attach leaveOut(reader.areasOver(target))}>
 			<div
 				class="absolute inset-s-0 inset-bs-0"
 				{@attach place({
@@ -118,10 +171,23 @@
 						<span class={label}>Translate</span>
 					</Button>
 				{:else if target.status.kind === 'working'}
-					<Button size="sm" variant="secondary" disabled>
-						<Spinner />
-						<span class="tabular-nums">{progressLabel(target.status.progress)}</span>
-					</Button>
+					{@const { progress } = target.status}
+					{@const spinnerOnly = iconOnly && progress.kind !== 'download'}
+					<div title={progressLabel(progress)} in:scale={fadeIn}>
+						<Button
+							size={spinnerOnly ? 'icon-sm' : 'sm'}
+							variant="secondary"
+							class="pointer-events-none"
+							aria-label={progressLabel(progress)}
+							aria-disabled="true"
+							tabindex={-1}
+						>
+							<Spinner aria-hidden="true" />
+							{#if !spinnerOnly}
+								<span class="tabular-nums">{workingLabel(progress)}</span>
+							{/if}
+						</Button>
+					</div>
 				{:else if target.status.kind === 'done'}
 					{@const toggle = target.showOriginal ? 'Translation' : 'Original'}
 					{#if image?.download.kind === 'failed'}
@@ -131,7 +197,7 @@
 							<Alert.Description>{image.download.message}</Alert.Description>
 						</Alert.Root>
 					{/if}
-					<div class="flex gap-1">
+					<div class="flex gap-1" in:scale={fadeIn}>
 						<Button
 							{size}
 							variant="secondary"
@@ -146,45 +212,27 @@
 							{/if}
 							<span class={label}>{toggle}</span>
 						</Button>
-						{#if image}
-							{#if offersTerms}
+						{#if iconOnly && actions.length > 1}
+							<MoreActions {actions} bind:open={menuOpen} />
+						{:else}
+							{#each actions as action (action.label)}
 								<Button
 									size="icon-sm"
 									variant="secondary"
-									aria-label="Add a term"
-									title="Add a term"
-									aria-pressed={addingTerm}
-									onclick={(event) => event.isTrusted && (addingTerm = !addingTerm)}
+									aria-label={action.label}
+									title={action.label}
+									aria-pressed={action.pressed}
+									disabled={action.busy}
+									onclick={(event) => event.isTrusted && action.run()}
 								>
-									<BookPlusIcon />
-								</Button>
-							{/if}
-							{#if reader.settings.downloadButton || image.download.kind === 'saving'}
-								<Button
-									size="icon-sm"
-									variant="secondary"
-									aria-label="Download translation"
-									title="Download translation"
-									disabled={image.download.kind === 'saving'}
-									onclick={(event) => event.isTrusted && reader.download(image)}
-								>
-									{#if image.download.kind === 'saving'}
+									{#if action.busy}
 										<Spinner />
 									{:else}
-										<DownloadIcon />
+										<action.icon />
 									{/if}
 								</Button>
-							{/if}
+							{/each}
 						{/if}
-						<Button
-							size="icon-sm"
-							variant="secondary"
-							aria-label="Translate again"
-							title="Translate again"
-							onclick={(event) => event.isTrusted && translate(true)}
-						>
-							<RotateCwIcon />
-						</Button>
 						{#if target instanceof PageArea}
 							{@render close(target)}
 						{/if}

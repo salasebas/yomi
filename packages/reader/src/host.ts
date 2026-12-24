@@ -21,7 +21,7 @@ export interface ReaderSettings {
 	readonly hoverButtons: boolean;
 	/** Offer **Add a term** among the buttons over a translated image. */
 	readonly termButton: boolean;
-	/** Offer **Download translation** among those buttons. A download from the menu shows its progress either way. */
+	/** Offer **Download** among those buttons. A download from the menu shows its progress either way. */
 	readonly downloadButton: boolean;
 	/** Translate only the text inside speech bubbles, and leave sound effects and other text as drawn. */
 	readonly bubblesOnly: boolean;

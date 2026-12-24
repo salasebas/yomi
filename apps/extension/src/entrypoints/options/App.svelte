@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Card from '@yomi/svelte-ui/components/card';
 	import * as Sidebar from '@yomi/svelte-ui/components/sidebar';
 	import { Toaster } from '@yomi/svelte-ui/components/sonner';
 	import { ModeWatcher } from 'mode-watcher';
@@ -62,18 +63,22 @@
 			{:else if section.id === 'page'}
 				<PageSection {settings} />
 			{:else if section.id === 'lettering'}
-				<div class="rounded-2xl border bg-card p-4">
-					<LetteringFields
-						lettering={settings.current.lettering}
-						language={settings.current.targetLanguage}
-						fontUrl={letteringFontUrl}
-						onchange={(lettering) => void settings.update({ lettering })}
-					/>
-				</div>
+				<Card.Root size="sm">
+					<Card.Content>
+						<LetteringFields
+							lettering={settings.current.lettering}
+							language={settings.current.targetLanguage}
+							fontUrl={letteringFontUrl}
+							onchange={(lettering) => void settings.update({ lettering })}
+						/>
+					</Card.Content>
+				</Card.Root>
 			{:else if section.id === 'shortcuts'}
-				<div class="rounded-2xl border bg-card p-4">
-					<Shortcuts />
-				</div>
+				<Card.Root size="sm">
+					<Card.Content>
+						<Shortcuts />
+					</Card.Content>
+				</Card.Root>
 			{:else if section.id === 'history'}
 				<HistorySection {settings} {saved} />
 			{:else}

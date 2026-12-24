@@ -1,4 +1,4 @@
-import { Reader } from '@yomi/reader';
+import { Reader, READER_HOST } from '@yomi/reader';
 import { mount, unmount } from 'svelte';
 import { RunCommand } from '@/lib/messages';
 import { loadSettings, readerSettings, watchSettings, type Settings } from '@/lib/settings';
@@ -13,7 +13,7 @@ export default defineContentScript({
 	async main(ctx) {
 		let settings: Settings;
 		const ui = await createShadowRootUi(ctx, {
-			name: 'yomi-reader',
+			name: READER_HOST,
 			position: 'overlay',
 			// WXT positions the host with inline styles, which its own `:host { all: initial !important }`
 			// reset overrides. Left inline, the host would follow the page's `text-align`, and every frame

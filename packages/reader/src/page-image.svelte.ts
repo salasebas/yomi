@@ -1,4 +1,5 @@
 import type { Box, TargetLanguage, TranslatedPage } from '@yomi/engine';
+import type { ViewportRect } from './area';
 import type { EncodedPatch, JobError, JobProgress } from './job';
 
 /** Icons, avatars and thumbnails are smaller than this; manga pages are not. */
@@ -84,11 +85,57 @@ function sourceOf(image: HTMLImageElement): string {
 export function placementOf(image: HTMLImageElement): Placement {
 	const box = documentRect(image.getBoundingClientRect());
 	const content = contentRect(image, box);
-	const frame = clipByAncestors(image, intersect(content, box));
-	return { content, frame, visible: clipByPinnedBars(image, frame) };
+	return placeOver(image, content, intersect(content, box));
 }
 
-function documentRect(rect: Rect): Rect {
+/** Places `content`, of which its own box shows `shown`, over the page's `anchor`. */
+export function placeOver(anchor: Element, content: Rect, shown = content): Placement {
+	const frame = clipByAncestors(anchor, shown);
+	return { content, frame, visible: clipByPinnedBars(anchor, frame) };
+}
+
+/** The smallest element holding all of `rect`, starting from what the page draws at its center. */
+export function anchorUnder(rect: ViewportRect): Element {
+	const drawn = document
+		.elementsFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+		.find(
+			(element) =>
+				!isReaderUi(element) &&
+				(element.matches(REPLACED) || isPainted(element) || isScroller(element))
+		);
+	for (let element = drawn; element; element = element.parentElement ?? undefined) {
+		const box = element.getBoundingClientRect();
+		if (
+			box.left <= rect.x + 1 &&
+			box.top <= rect.y + 1 &&
+			box.right >= rect.x + rect.width - 1 &&
+			box.bottom >= rect.y + rect.height - 1
+		)
+			return element;
+	}
+	return document.documentElement;
+}
+
+/** Elements that draw a picture without a background of their own. */
+const REPLACED = 'img, canvas, video, svg, iframe, object, embed';
+
+function isScroller(element: Element): boolean {
+	const { overflowX, overflowY } = getComputedStyle(element);
+	const scrolls = /^(auto|scroll)$/;
+	return (
+		(scrolls.test(overflowY) && element.scrollHeight > element.clientHeight) ||
+		(scrolls.test(overflowX) && element.scrollWidth > element.clientWidth)
+	);
+}
+
+/** The element whose shadow root holds the reader when it runs on someone else's page. */
+export const READER_HOST = 'yomi-reader';
+
+function isReaderUi(element: Element): boolean {
+	return element.closest(`${READER_HOST}, [data-yomi-in-page]`) !== null;
+}
+
+export function documentRect(rect: Rect): Rect {
 	return {
 		left: rect.left + window.scrollX,
 		top: rect.top + window.scrollY,
@@ -142,10 +189,10 @@ function positionOffset(value: string, free: number): number {
 }
 
 /** Shrinks `rect` to the padding boxes of the ancestors whose `overflow` clips it. */
-function clipByAncestors(image: HTMLImageElement, rect: Rect): Rect {
+function clipByAncestors(anchor: Element, rect: Rect): Rect {
 	let clipped = rect;
 	for (
-		let element = image.parentElement;
+		let element = anchor.parentElement;
 		element && element !== document.body && element !== document.documentElement;
 		element = element.parentElement
 	) {
@@ -164,8 +211,8 @@ function clipByAncestors(image: HTMLImageElement, rect: Rect): Rect {
 	return clipped;
 }
 
-/** Shrinks `rect` to what lies between the headers and footers that stay in place while the image scrolls under them. */
-function clipByPinnedBars(image: HTMLImageElement, rect: Rect): Rect {
+/** Shrinks `rect` to what lies between the headers and footers that stay in place while `anchor` scrolls under them. */
+function clipByPinnedBars(anchor: Element, rect: Rect): Rect {
 	const left = Math.max(rect.left - window.scrollX, 0);
 	const right = Math.min(rect.left - window.scrollX + rect.width, window.innerWidth);
 	let top = rect.top - window.scrollY;
@@ -173,7 +220,7 @@ function clipByPinnedBars(image: HTMLImageElement, rect: Rect): Rect {
 	if (left >= right || bottom <= 0 || top >= window.innerHeight) return rect;
 
 	const barAt = (y: number) =>
-		pinnedCoversAt(image, (left + right) / 2, y).find(
+		pinnedCoversAt(anchor, (left + right) / 2, y).find(
 			(cover) => cover.left <= left + 1 && cover.right >= right - 1
 		);
 	// Clipping one bar away can reveal another, such as filters pinned under a header.
@@ -190,12 +237,15 @@ function clipByPinnedBars(image: HTMLImageElement, rect: Rect): Rect {
 	return { ...rect, top: top + window.scrollY, height: Math.max(0, bottom - top) };
 }
 
-/** The painted surfaces over `image` at a viewport point that are fixed or sticky, topmost first. */
-export function pinnedCoversAt(image: HTMLImageElement, x: number, y: number): DOMRect[] {
-	const stack = document.elementsFromPoint(x, y);
+/** The painted surfaces over `anchor` at a viewport point that are fixed or sticky, topmost first. */
+export function pinnedCoversAt(anchor: Element, x: number, y: number): DOMRect[] {
+	const stack = document.elementsFromPoint(x, y).filter((element) => !isReaderUi(element));
+	const end = stack.includes(anchor)
+		? stack.indexOf(anchor)
+		: stack.findIndex((element) => !isPinnedOver(element, anchor));
 	return stack
-		.slice(0, Math.max(0, stack.indexOf(image)))
-		.filter((element) => isPainted(element) && isPinnedOver(element, image))
+		.slice(0, Math.max(0, end))
+		.filter((element) => isPainted(element) && isPinnedOver(element, anchor))
 		.map((element) => element.getBoundingClientRect());
 }
 
@@ -208,11 +258,16 @@ function isPainted(element: Element): boolean {
 	);
 }
 
-/** A viewer that is itself fixed holds the image, so only what is pinned apart from it counts. */
-function isPinnedOver(element: Element, image: HTMLImageElement): boolean {
+/** Whether `element` stays in place while the page scrolls. */
+export function isPinned(element: Element): boolean {
+	return isPinnedOver(element, document.documentElement);
+}
+
+/** A viewer that is itself fixed holds the anchor, so only what is pinned apart from it counts. */
+function isPinnedOver(element: Element, anchor: Element): boolean {
 	for (
 		let current: Element | null = element;
-		current && !current.contains(image);
+		current && !current.contains(anchor);
 		current = current.parentElement
 	) {
 		if (/^(fixed|sticky)$/.test(getComputedStyle(current).position)) return true;
@@ -232,7 +287,7 @@ function paddingBox(element: HTMLElement): Rect {
 	});
 }
 
-function intersect(a: Rect, b: Rect): Rect {
+export function intersect(a: Rect, b: Rect): Rect {
 	const left = Math.max(a.left, b.left);
 	const top = Math.max(a.top, b.top);
 	const right = Math.min(a.left + a.width, b.left + b.width);
@@ -244,7 +299,7 @@ function sameRect(a: Rect, b: Rect): boolean {
 	return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
 }
 
-function samePlacement(a: Placement, b: Placement): boolean {
+export function samePlacement(a: Placement, b: Placement): boolean {
 	return (
 		sameRect(a.content, b.content) && sameRect(a.visible, b.visible) && sameRect(a.frame, b.frame)
 	);

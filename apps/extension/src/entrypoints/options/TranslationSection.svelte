@@ -10,6 +10,7 @@
 	import NanoHelp from './NanoHelp.svelte';
 	import PlatformSelect from './PlatformSelect.svelte';
 	import SettingRow from './SettingRow.svelte';
+	import SettingRows from './SettingRows.svelte';
 	import SetupControl from './SetupControl.svelte';
 	import Welcome from './Welcome.svelte';
 
@@ -32,7 +33,7 @@
 	<Welcome {settings} />
 {/if}
 
-<div class="rounded-2xl border bg-card">
+<SettingRows>
 	<SettingRow title="Translate into" labelFor="yomi-target-language">
 		<div class="w-40">
 			<PlatformSelect
@@ -43,7 +44,7 @@
 			/>
 		</div>
 	</SettingRow>
-</div>
+</SettingRows>
 
 <section class="flex flex-col gap-3">
 	<h2 id="yomi-translators" class="text-sm font-medium">Translator</h2>
@@ -57,19 +58,19 @@
 		}
 	>
 		{#snippet child({ props })}
-			<div {...props} class="divide-y rounded-2xl border bg-card">
+			<SettingRows {...props}>
 				{#each TRANSLATORS as kind (kind)}
 					{@const setup = setups.of(kind)}
 					{@const error = setups.error(kind)}
 					<div>
-						<div class="flex items-center gap-3 px-4">
+						<div class="flex items-center gap-3">
 							<RadioGroup.Item
 								id="yomi-translator-{kind}"
 								value={kind}
 								disabled={setup.kind === 'unavailable' && current.translator !== kind}
 								aria-describedby="yomi-translator-{kind}-about"
 							/>
-							<div class="flex min-w-0 flex-1 flex-col gap-1 py-3.5 text-sm">
+							<div class="flex min-w-0 flex-1 flex-col gap-1 text-sm">
 								<div class="flex h-4 items-center gap-1">
 									<Label for="yomi-translator-{kind}">{TRANSLATOR_NAMES[kind]}</Label>
 									{#if kind === 'nano'}<NanoHelp />{/if}
@@ -89,14 +90,14 @@
 						</div>
 						{#if kind === 'api' && current.translator === 'api'}
 							<div
-								class="px-4 ps-11 pbe-4 duration-200 ease-out-strong motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1"
+								class="ps-7 pbs-4 duration-200 ease-out-strong motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1"
 							>
 								<ApiTranslatorFields />
 							</div>
 						{/if}
 					</div>
 				{/each}
-			</div>
+			</SettingRows>
 		{/snippet}
 	</RadioGroup.Root>
 </section>

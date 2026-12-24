@@ -15,13 +15,6 @@
 	type Stage = 'detect' | 'read' | 'translate';
 	type Phase = { kind: 'idle' } | { kind: 'working'; stage: Stage } | { kind: 'done' };
 
-	/** The extension's own progress labels, from `apps/extension/src/entrypoints/content/labels.ts`. */
-	const STAGE_LABELS: Record<Stage, string> = {
-		detect: 'Finding text',
-		read: 'Reading',
-		translate: 'Translating'
-	};
-
 	/** How long the replay shows each stage. The real run took `DEMO.seconds`. */
 	const STAGE_MS: Record<Stage, number> = { detect: 700, read: 1500, translate: 1100 };
 
@@ -165,9 +158,15 @@
 					Translate
 				</Button>
 			{:else if phase.kind === 'working'}
-				<Button size="sm" variant="secondary" disabled>
+				<Button
+					size="sm"
+					variant="secondary"
+					class="pointer-events-none"
+					aria-disabled="true"
+					tabindex={-1}
+				>
 					<Spinner />
-					{STAGE_LABELS[phase.stage]}
+					Translating
 				</Button>
 			{:else}
 				<Button
@@ -184,7 +183,7 @@
 						Original
 					{/if}
 				</Button>
-				<Button size="icon-sm" variant="secondary" aria-label="Translate again" onclick={translate}>
+				<Button size="icon-sm" variant="secondary" aria-label="Retranslate" onclick={translate}>
 					<RotateCwIcon />
 				</Button>
 			{/if}

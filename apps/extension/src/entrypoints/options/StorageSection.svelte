@@ -9,6 +9,7 @@
 	import ConfirmButton from './ConfirmButton.svelte';
 	import { pagesLabel, type SavedTranslations } from './saved-translations.svelte';
 	import SettingRow from './SettingRow.svelte';
+	import SettingRows from './SettingRows.svelte';
 	import StoredModel from './StoredModel.svelte';
 
 	let { downloads, saved }: { downloads: ModelDownloads; saved: SavedTranslations } = $props();
@@ -26,7 +27,7 @@
 	});
 </script>
 
-<div class="rounded-2xl border bg-card">
+<SettingRows>
 	<SettingRow title="Saved translations" description={savedDetails}>
 		<ConfirmButton
 			action="Clear"
@@ -37,16 +38,16 @@
 			onconfirm={() => saved.clear()}
 		/>
 	</SettingRow>
-</div>
+</SettingRows>
 
 <section class="flex flex-col gap-3">
 	<div class="flex flex-col gap-1 text-sm">
 		<h2 class="font-medium">Models</h2>
 		<p class="text-muted-foreground">Deleted models download again when needed.</p>
 	</div>
-	<div class="divide-y rounded-2xl border bg-card">
+	<SettingRows>
 		{#each models as model (model.id)}
 			<StoredModel {model} {downloads} />
 		{/each}
-	</div>
+	</SettingRows>
 </section>

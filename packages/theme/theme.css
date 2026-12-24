@@ -76,21 +76,21 @@
 .dark {
 	--background: oklch(0.239 0 0);
 	--foreground: oklch(0.926 0.003 286.3);
-	--card: oklch(0.26 0 0);
+	--card: oklch(0.3 0 0);
 	--card-foreground: oklch(0.926 0.003 286.3);
-	--popover: oklch(0.285 0 0);
+	--popover: oklch(0.33 0 0);
 	--popover-foreground: oklch(0.926 0.003 286.3);
 	--primary: oklch(0.61 0.14 276.3);
 	--primary-foreground: oklch(1 0 0);
-	--secondary: oklch(0.313 0 0);
+	--secondary: oklch(0.36 0 0);
 	--secondary-foreground: oklch(0.926 0.003 286.3);
 	--muted: oklch(1 0 0 / 8%);
 	--muted-foreground: oklch(0.697 0.003 286.3);
 	--accent: oklch(1 0 0 / 8%);
 	--accent-foreground: oklch(0.926 0.003 286.3);
 	--destructive: oklch(0.653 0.183 23.7);
-	--border: oklch(0.302 0.004 286.2);
-	--input: oklch(0.361 0.003 286.2);
+	--border: oklch(0.37 0.004 286.2);
+	--input: oklch(0.46 0.003 286.2);
 	--ring: oklch(0.61 0.14 276.3);
 	--chart-1: oklch(0.61 0.14 276.3);
 	--chart-2: oklch(0.703 0.127 158.9);

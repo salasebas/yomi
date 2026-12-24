@@ -7,6 +7,7 @@
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import PlatformSelect from './PlatformSelect.svelte';
 	import SettingRow from './SettingRow.svelte';
+	import SettingRows from './SettingRows.svelte';
 	import type { SavedTranslations } from './saved-translations.svelte';
 
 	let { settings, saved }: { settings: SettingsState; saved: SavedTranslations } = $props();
@@ -52,7 +53,7 @@
 	}
 </script>
 
-<div class="rounded-2xl border bg-card">
+<SettingRows>
 	<SettingRow
 		title="Auto-delete translations"
 		description="Includes the story so far of each series."
@@ -66,7 +67,7 @@
 			/>
 		</div>
 	</SettingRow>
-</div>
+</SettingRows>
 
 <section class="flex flex-col gap-3">
 	<div class="flex flex-col gap-1 text-sm">
@@ -76,9 +77,9 @@
 		</p>
 	</div>
 	{#if saved.history.length > 0}
-		<ul class="divide-y rounded-2xl border bg-card">
+		<SettingRows role="list">
 			{#each saved.history as entry (`${entry.savedAt} ${entry.pageUrl}`)}
-				<li class="flex items-center gap-3 px-4 py-2.5 text-sm">
+				<div role="listitem" class="flex items-center gap-3 text-sm">
 					<a
 						href={entry.pageUrl}
 						target="_blank"
@@ -96,9 +97,9 @@
 					>
 						<XIcon />
 					</Button>
-				</li>
+				</div>
 			{/each}
-		</ul>
+		</SettingRows>
 		{#if saved.moreHistory}
 			<Button
 				variant="outline"

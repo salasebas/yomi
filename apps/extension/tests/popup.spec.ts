@@ -1,4 +1,11 @@
-import { chromium, expect, test as base, type Page, type Worker } from '@playwright/test';
+import {
+	chromium,
+	expect,
+	test as base,
+	type Locator,
+	type Page,
+	type Worker
+} from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const extension = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
@@ -67,6 +74,21 @@ async function saveTranslation(
 	);
 }
 
+async function runCommand(worker: Worker, command: string): Promise<void> {
+	await worker.evaluate(async (command) => {
+		const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+		if (tab?.id === undefined) throw new Error('No active tab');
+		await chrome.tabs.sendMessage(tab.id, { type: 'run-command', command });
+	}, command);
+}
+
+async function setWidth(image: Locator, width: number): Promise<void> {
+	await image.evaluate((element, width) => {
+		element.style.width = `${width}px`;
+		element.style.maxWidth = 'none';
+	}, width);
+}
+
 test('the popup pauses and resumes translation in open tabs', async ({
 	context,
 	extensionOrigin
@@ -113,7 +135,9 @@ test('the popup and Settings use the same control surface in both modes', async 
 		popup.goto(`${extensionOrigin}/popup.html`),
 		options.goto(`${extensionOrigin}/options.html`)
 	]);
-	const card = options.getByRole('radiogroup', { name: 'Translator' });
+	const card = options
+		.locator('[data-slot="card"]')
+		.filter({ has: options.getByRole('radiogroup', { name: 'Translator' }) });
 	const darkMode = popup.getByRole('button', { name: 'Dark mode' });
 	const optionsMode = options.getByRole('button', { name: 'Dark mode' });
 	await expect(optionsMode).toHaveAttribute('aria-pressed', 'true');
@@ -194,6 +218,7 @@ test('Settings hides Add a term and Download on a translated image', async ({
 	await page.goto(playground);
 	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await setWidth(image, 400);
 	await image.hover();
 	const imageKey = await image.evaluate((element: HTMLImageElement) => element.currentSrc);
 	const options = await context.newPage();
@@ -209,7 +234,7 @@ test('Settings hides Add a term and Download on a translated image', async ({
 	const reader = page.locator('yomi-reader');
 	await reader.getByRole('button', { name: 'Translate', exact: true }).click();
 	const addTerm = reader.getByRole('button', { name: 'Add a term' });
-	const download = reader.getByRole('button', { name: 'Download translation' });
+	const download = reader.getByRole('button', { name: 'Download', exact: true });
 	await expect(addTerm).toBeVisible();
 	await expect(download).toBeVisible();
 
@@ -220,7 +245,7 @@ test('Settings hides Add a term and Download on a translated image', async ({
 	await downloadButton.click();
 	await expect(download).toHaveCount(0);
 	await expect(reader.getByRole('button', { name: 'Original' })).toBeVisible();
-	await expect(reader.getByRole('button', { name: 'Translate again' })).toBeVisible();
+	await expect(reader.getByRole('button', { name: 'Retranslate' })).toBeVisible();
 
 	await options.reload();
 	await expect(termButton).not.toBeChecked();
@@ -249,10 +274,7 @@ test('the buttons over an image narrower than 400 pixels show only their icons',
 		[399, true],
 		[400, false]
 	] as const) {
-		await image.evaluate((element, width) => {
-			element.style.width = `${width}px`;
-			element.style.maxWidth = 'none';
-		}, width);
+		await setWidth(image, width);
 		await image.hover();
 		await expect(translate).toBeVisible();
 		await expect
@@ -262,6 +284,54 @@ test('the buttons over an image narrower than 400 pixels show only their icons',
 			})
 			.toBe(iconOnly);
 	}
+});
+
+test('the menu on a narrow translated image follows Settings and the keyboard', async ({
+	context,
+	extensionOrigin
+}) => {
+	const page = await context.newPage();
+	await page.goto(playground);
+	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await setWidth(image, 399);
+	const imageKey = await image.evaluate((element: HTMLImageElement) => element.currentSrc);
+	const options = await context.newPage();
+	await options.goto(`${extensionOrigin}/options.html#page`);
+	await saveTranslation(options, { imageKey, pageUrl: page.url() });
+
+	await page.bringToFront();
+	await image.hover();
+	const reader = page.locator('yomi-reader');
+	await reader.getByRole('button', { name: 'Translate', exact: true }).click();
+	const more = reader.getByRole('button', { name: 'More actions' });
+	const items = reader.getByRole('menuitem');
+	await more.click();
+	await expect(items).toHaveText(['Add a term', 'Download', 'Retranslate']);
+	const opened = context.waitForEvent('page');
+	await items.filter({ hasText: 'Add a term' }).click();
+	const form = await opened;
+	await expect(form.getByRole('textbox', { name: 'Term', exact: true })).toBeVisible();
+	await expect(items).toHaveCount(0);
+	await form.close();
+
+	await options.getByRole('switch', { name: 'Add a term button' }).click();
+	await page.bringToFront();
+	await image.hover();
+	await more.focus();
+	await page.keyboard.press('Enter');
+	await expect(items).toHaveText(['Download', 'Retranslate']);
+	await page.keyboard.press('Escape');
+	await expect(items).toHaveCount(0);
+	await more.click();
+	await expect(items).toHaveCount(2);
+	await page.mouse.click(5, 400);
+	await expect(items).toHaveCount(0);
+
+	await options.getByRole('switch', { name: 'Download button' }).click();
+	await image.hover();
+	await expect(reader.getByRole('button', { name: 'Retranslate' })).toBeVisible();
+	await expect(more).toHaveCount(0);
 });
 
 test('a click inside the buttons over an image stays off the page', async ({ context }) => {
@@ -577,15 +647,7 @@ test.describe("in a browser without Chrome's translator", () => {
 			.serviceWorkers()
 			.find((worker) => worker.url().startsWith(extensionOrigin));
 		if (!worker) throw new Error('Extension worker did not start');
-		const repeat = () =>
-			worker.evaluate(async () => {
-				const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-				if (tab?.id === undefined) throw new Error('No active tab');
-				await chrome.tabs.sendMessage(tab.id, {
-					type: 'run-command',
-					command: 'repeat-area'
-				});
-			});
+		const repeat = () => runCommand(worker, 'repeat-area');
 		const reader = page.locator('yomi-reader');
 		await repeat();
 		await expect(reader.getByRole('application', { name: 'Area to translate' })).toBeVisible();
@@ -602,6 +664,129 @@ test.describe("in a browser without Chrome's translator", () => {
 			reader.getByText('Scroll the area into view to translate it again.')
 		).toBeVisible();
 		await expect(area.getByText('Choose a translator')).toHaveCount(1);
+	});
+
+	test('an area goes under pinned bars and is clipped by the scroller it was selected in', async ({
+		context,
+		extensionOrigin
+	}) => {
+		const page = await context.newPage();
+		await page.goto(playground);
+		await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+		await page.bringToFront();
+		await page.evaluate(() => {
+			const scroller = document.createElement('div');
+			scroller.id = 'scroller';
+			scroller.style.cssText =
+				'position:absolute;left:100px;top:1000px;width:600px;height:500px;overflow:auto;z-index:1';
+			for (const color of ['teal', 'olive', 'navy']) {
+				const canvas = document.createElement('canvas');
+				canvas.style.cssText = `display:block;width:500px;height:300px;margin-bottom:100px;background:${color}`;
+				scroller.append(canvas);
+			}
+			document.body.append(scroller);
+			window.scrollTo({ top: 850, behavior: 'instant' });
+		});
+		const worker = context
+			.serviceWorkers()
+			.find((worker) => worker.url().startsWith(extensionOrigin));
+		if (!worker) throw new Error('Extension worker did not start');
+		await runCommand(worker, 'select-area');
+		const reader = page.locator('yomi-reader');
+		await expect(reader.getByRole('application', { name: 'Area to translate' })).toBeVisible();
+		const scroller = await page.locator('#scroller').boundingBox();
+		if (!scroller) throw new Error('The scroller has no box');
+		await page.mouse.move(scroller.x + 20, scroller.y + 200);
+		await page.mouse.down();
+		await page.mouse.move(scroller.x + 480, scroller.y + 490);
+		await page.mouse.up();
+		const area = reader.locator('[data-yomi-area]');
+		const choice = area.getByText('Choose a translator');
+		await expect(choice).toBeVisible();
+		const top = async () => (await area.boundingBox())?.y;
+		expect(await top()).toBeCloseTo(scroller.y + 200, 0);
+
+		const scrollInside = (y: number) =>
+			page.locator('#scroller').evaluate((element, y) => element.scrollTo(0, y), y);
+		await scrollInside(100);
+		await expect.poll(top).toBeCloseTo(scroller.y + 100, 0);
+		await scrollInside(600);
+		await expect(area).toHaveCount(0);
+		await scrollInside(0);
+		await expect.poll(top).toBeCloseTo(scroller.y + 200, 0);
+
+		const bar = await page.locator('.filter-bar').boundingBox();
+		if (!bar) throw new Error('The filters have no box');
+		const barBottom = bar.y + bar.height;
+		await page.evaluate(
+			(y) => window.scrollBy({ top: y, behavior: 'instant' }),
+			scroller.y + 200 - barBottom + 40
+		);
+		await expect.poll(top).toBeCloseTo(barBottom - 40, 0);
+		const card = await choice.boundingBox();
+		if (!card) throw new Error('The choice has no box');
+		const topmostAt = (y: number) =>
+			page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [
+				card.x + card.width / 2,
+				y
+			] as const);
+		await expect.poll(() => topmostAt(barBottom - 4)).not.toBe('YOMI-READER');
+		expect(await topmostAt(barBottom + 4)).toBe('YOMI-READER');
+	});
+
+	test('repeating an area works in a fixed viewer that replaces its page', async ({
+		context,
+		extensionOrigin
+	}) => {
+		const page = await context.newPage();
+		await page.goto(playground);
+		await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
+		await page.bringToFront();
+		await page.evaluate(() => {
+			const viewer = document.createElement('div');
+			viewer.id = 'viewer';
+			viewer.style.cssText = 'position:fixed;inset:0;background:black;z-index:100';
+			viewer.innerHTML = '<canvas style="width:600px;height:600px;background:teal"></canvas>';
+			document.body.append(viewer);
+		});
+		const worker = context
+			.serviceWorkers()
+			.find((worker) => worker.url().startsWith(extensionOrigin));
+		if (!worker) throw new Error('Extension worker did not start');
+		const repeat = () => runCommand(worker, 'repeat-area');
+		const reader = page.locator('yomi-reader');
+		await repeat();
+		await expect(reader.getByRole('application', { name: 'Area to translate' })).toBeVisible();
+		await page.mouse.move(50, 100);
+		await page.mouse.down();
+		await page.mouse.move(550, 550);
+		await page.mouse.up();
+		const area = reader.locator('[data-yomi-area]');
+		await expect(area.getByText('Choose a translator')).toBeVisible();
+		const selected = await area.boundingBox();
+
+		await page.evaluate(async () => {
+			const measured = async () => {
+				window.dispatchEvent(new Event('resize'));
+				for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+			};
+			const viewer = document.querySelector('#viewer');
+			if (!viewer) throw new Error('The viewer is missing');
+			const next = viewer.cloneNode(true);
+			viewer.remove();
+			await measured();
+			window.scrollBy({ top: 1200, behavior: 'instant' });
+			await measured();
+			document.body.append(next);
+			await measured();
+		});
+		await expect(area.getByText('Choose a translator')).toBeVisible();
+		expect(await area.boundingBox()).toEqual(selected);
+		await area.evaluate((element) => element.setAttribute('data-before', ''));
+		await repeat();
+		await expect(reader.locator('[data-yomi-area]:not([data-before])')).toBeVisible();
+		await expect(area.getByText('Choose a translator')).toBeVisible();
+		await expect(reader.getByText('Scroll the area into view')).toHaveCount(0);
 	});
 
 	test('the first translation asks for another translator', async ({
@@ -992,6 +1177,7 @@ test('the host page receives no input events from the glossary window', async ({
 	await page.goto(playground);
 	await expect(page.getByText('The Yomi extension runs on this page')).toBeVisible();
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
+	await setWidth(image, 400);
 	await image.hover();
 	const imageKey = await image.evaluate((element) =>
 		element instanceof HTMLImageElement ? element.currentSrc : ''

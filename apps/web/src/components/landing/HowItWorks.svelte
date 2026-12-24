@@ -35,9 +35,9 @@
 		<li class="flex flex-col gap-5 rounded-3xl border bg-card p-6">
 			<div aria-hidden="true" class="grid h-28 place-items-center rounded-2xl bg-muted">
 				<div class="drop-shadow-md">
-					<Button size="sm" variant="secondary" tabindex={-1} disabled>
+					<Button size="sm" variant="secondary" tabindex={-1}>
 						<Spinner />
-						Reading
+						Translating
 					</Button>
 				</div>
 			</div>
