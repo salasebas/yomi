@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.3](https://github.com/salasebas/yomi/compare/v0.0.2...v0.0.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **extension:** keep showing the Gemini Nano download after a reload ([#98](https://github.com/salasebas/yomi/issues/98)) ([e602f42](https://github.com/salasebas/yomi/commit/e602f424ca7a15d4716dbaae96bd208752f8866a))
+* stop area translations from overlapping text and page bars, and simplify the image buttons ([#100](https://github.com/salasebas/yomi/issues/100)) ([00dcc3a](https://github.com/salasebas/yomi/commit/00dcc3aef23223bf9fa53b559abe09275468d580))
+
 ## [0.0.2](https://github.com/salasebas/yomi/compare/v0.0.1...v0.0.2) (2026-12-23)
 
 
