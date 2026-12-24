@@ -40,8 +40,8 @@ export class ChromePack {
 	progress = $state<DownloadProgress | undefined>();
 	error = $state<string | undefined>();
 	private request = $state<AbortController>();
-	/** The progress key of the download this page no longer joins on its own. */
-	private declined: string | undefined;
+	/** The progress keys of the downloads this page no longer joins on its own. */
+	private readonly declined = new Set<string>();
 
 	constructor(
 		private readonly kind: () => 'nano' | 'language',
@@ -66,9 +66,10 @@ export class ChromePack {
 					this.availability = value;
 					clearTimeout(timer);
 					if (value === 'downloading') {
-						if (this.declined === this.progressKey) timer = setTimeout(refresh, POLL_MS);
+						if (this.declined.has(this.progressKey)) timer = setTimeout(refresh, POLL_MS);
 						else void this.follow();
 					} else if (value === 'available' || value === 'downloadable') {
+						this.declined.delete(this.progressKey);
 						saveProgress(this.progressKey, undefined);
 					}
 				} catch (cause) {
@@ -96,7 +97,7 @@ export class ChromePack {
 
 	/** Starts the download, or joins the one Chrome runs. Chrome needs a click to start one. */
 	async download(): Promise<void> {
-		this.declined = undefined;
+		this.declined.delete(this.progressKey);
 		await this.follow();
 	}
 
@@ -127,7 +128,7 @@ export class ChromePack {
 			if (!signal.aborted) this.availability = 'available';
 		} catch (cause) {
 			if (signal.aborted) return;
-			this.declined = key;
+			this.declined.add(key);
 			// Older Chrome versions, such as 138, also need a click to join a download.
 			if (cause instanceof DOMException && cause.name === 'NotAllowedError') return;
 			this.error = cause instanceof Error ? cause.message : String(cause);
@@ -141,7 +142,7 @@ export class ChromePack {
 
 	/** Stops following the download; Chrome may finish it on its own. */
 	cancel(): void {
-		this.declined = this.progressKey;
+		this.declined.add(this.progressKey);
 		this.request?.abort();
 	}
 }

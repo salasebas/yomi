@@ -779,7 +779,7 @@ test('a reload keeps showing Chrome progress and each request cancels independen
 	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
 });
 
-test('canceling one language pack still follows the download of another', async ({
+test('canceling a language pack holds for that pack alone', async ({
 	context,
 	extensionOrigin
 }) => {
@@ -798,10 +798,18 @@ test('canceling one language pack still follows the download of another', async 
 	await settings.goto(extensionOrigin + '/options.html');
 	await settings.getByRole('button', { name: 'Stop English pack download' }).click();
 	await expect(settings.getByRole('button', { name: 'Show English pack progress' })).toBeVisible();
-	await settings.evaluate(() =>
-		chrome.storage.local.set({ settings: { targetLanguage: 'es', onboarded: true } })
-	);
-	await expect(settings.getByRole('button', { name: 'Stop Spanish pack download' })).toBeVisible();
+	const translateInto = (targetLanguage: string): Promise<void> =>
+		settings.evaluate(
+			(targetLanguage) =>
+				chrome.storage.local.set({ settings: { targetLanguage, onboarded: true } }),
+			targetLanguage
+		);
+	await translateInto('es');
+	await settings.getByRole('button', { name: 'Stop Spanish pack download' }).click();
+	await expect(settings.getByRole('button', { name: 'Show Spanish pack progress' })).toBeVisible();
+	await translateInto('en');
+	await expect(settings.getByRole('button', { name: 'Show English pack progress' })).toBeVisible();
+	await expect(settings.getByLabel('Translate into')).toBeEnabled();
 });
 
 test('a Chrome that needs a click to join a download offers Show progress', async ({
