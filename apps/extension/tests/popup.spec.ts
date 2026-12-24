@@ -681,7 +681,7 @@ test.describe("in a browser without Chrome's translator", () => {
 				'position:absolute;left:100px;top:1000px;width:600px;height:500px;overflow:auto;z-index:1';
 			for (const color of ['teal', 'olive', 'navy']) {
 				const canvas = document.createElement('canvas');
-				canvas.style.cssText = `display:block;width:500px;height:400px;background:${color}`;
+				canvas.style.cssText = `display:block;width:500px;height:300px;margin-bottom:100px;background:${color}`;
 				scroller.append(canvas);
 			}
 			document.body.append(scroller);
@@ -698,7 +698,7 @@ test.describe("in a browser without Chrome's translator", () => {
 		if (!scroller) throw new Error('The scroller has no box');
 		await page.mouse.move(scroller.x + 20, scroller.y + 200);
 		await page.mouse.down();
-		await page.mouse.move(scroller.x + 480, scroller.y + 480);
+		await page.mouse.move(scroller.x + 480, scroller.y + 490);
 		await page.mouse.up();
 		const area = reader.locator('[data-yomi-area]');
 		const choice = area.getByText('Choose a translator');
@@ -764,12 +764,19 @@ test.describe("in a browser without Chrome's translator", () => {
 		const area = reader.locator('[data-yomi-area]');
 		await expect(area.getByText('Choose a translator')).toBeVisible();
 
-		await page.evaluate(() => {
+		await page.evaluate(async () => {
+			const measured = async () => {
+				window.dispatchEvent(new Event('resize'));
+				for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+			};
 			const viewer = document.querySelector('#viewer');
-			if (viewer) viewer.innerHTML = '<canvas style="width:600px;height:600px;background:navy">';
-			window.dispatchEvent(new Event('resize'));
+			if (!viewer) throw new Error('The viewer is missing');
+			const next = viewer.cloneNode(true);
+			viewer.remove();
+			await measured();
+			document.body.append(next);
+			await measured();
 		});
-		await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
 		await expect(area.getByText('Choose a translator')).toBeVisible();
 		await area.evaluate((element) => element.setAttribute('data-before', ''));
 		await repeat();

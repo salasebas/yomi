@@ -98,7 +98,11 @@ export function placeOver(anchor: Element, content: Rect, shown = content): Plac
 export function anchorUnder(rect: ViewportRect): Element {
 	const drawn = document
 		.elementsFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-		.find((element) => !isReaderUi(element) && (element.matches(REPLACED) || isPainted(element)));
+		.find(
+			(element) =>
+				!isReaderUi(element) &&
+				(element.matches(REPLACED) || isPainted(element) || isScroller(element))
+		);
 	for (let element = drawn; element; element = element.parentElement ?? undefined) {
 		const box = element.getBoundingClientRect();
 		if (
@@ -114,6 +118,15 @@ export function anchorUnder(rect: ViewportRect): Element {
 
 /** Elements that draw a picture without a background of their own. */
 const REPLACED = 'img, canvas, video, svg, iframe, object, embed';
+
+function isScroller(element: Element): boolean {
+	const { overflowX, overflowY } = getComputedStyle(element);
+	const scrolls = /^(auto|scroll)$/;
+	return (
+		(scrolls.test(overflowY) && element.scrollHeight > element.clientHeight) ||
+		(scrolls.test(overflowX) && element.scrollWidth > element.clientWidth)
+	);
+}
 
 /** The element whose shadow root holds the reader when it runs on someone else's page. */
 export const READER_HOST = 'yomi-reader';
@@ -243,6 +256,11 @@ function isPainted(element: Element): boolean {
 		(!transparent || backgroundImage !== 'none' || backdropFilter !== 'none') &&
 		element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
 	);
+}
+
+/** Whether `element` stays in place while the page scrolls. */
+export function isPinned(element: Element): boolean {
+	return isPinnedOver(element, document.documentElement);
 }
 
 /** A viewer that is itself fixed holds the anchor, so only what is pinned apart from it counts. */

@@ -24,8 +24,7 @@
 		open?: boolean;
 	} = $props();
 
-	const busy = $derived(actions.find((action) => action.busy));
-	const label = $derived(busy ? `${busy.label} in progress` : 'More actions');
+	const busy = $derived(actions.some((action) => action.busy));
 
 	/** Whether the event being dispatched is the user's: the menu selects with an untrusted click of its own. */
 	let userActing = false;
@@ -43,9 +42,15 @@
 
 <div class="relative">
 	<DropdownMenu.Root bind:open>
-		<DropdownMenu.Trigger disabled={busy !== undefined}>
+		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Button {...props} size="icon-sm" variant="secondary" aria-label={label} title={label}>
+				<Button
+					{...props}
+					size="icon-sm"
+					variant="secondary"
+					aria-label="More actions"
+					title="More actions"
+				>
 					{#if busy}
 						<Spinner aria-hidden="true" />
 					{:else}
@@ -67,7 +72,7 @@
 		>
 			<DropdownMenu.Group>
 				{#each actions as action (action.label)}
-					<DropdownMenu.Item onSelect={() => userActing && action.run()}>
+					<DropdownMenu.Item disabled={action.busy} onSelect={() => userActing && action.run()}>
 						<action.icon />
 						{action.label}
 					</DropdownMenu.Item>

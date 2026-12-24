@@ -12,6 +12,7 @@
 	import * as Alert from '@yomi/svelte-ui/components/alert';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { scale } from 'svelte/transition';
 	import { isFixedInSettings, progressLabel, workingLabel } from '../labels';
 	import { PageArea } from '../page-area.svelte';
@@ -83,7 +84,11 @@
 		];
 	});
 
-	const FADE_IN = { start: 1, opacity: 0.5, duration: 150 };
+	const fadeIn = $derived({
+		start: 1,
+		opacity: 0.5,
+		duration: prefersReducedMotion.current ? 0 : 150
+	});
 
 	function translate(force = false): void {
 		if (target instanceof PageArea) void reader.translateAreaAgain(target);
@@ -168,7 +173,7 @@
 				{:else if target.status.kind === 'working'}
 					{@const { progress } = target.status}
 					{@const spinnerOnly = iconOnly && progress.kind !== 'download'}
-					<div title={progressLabel(progress)} in:scale={FADE_IN}>
+					<div title={progressLabel(progress)} in:scale={fadeIn}>
 						<Button
 							size={spinnerOnly ? 'icon-sm' : 'sm'}
 							variant="secondary"
@@ -192,7 +197,7 @@
 							<Alert.Description>{image.download.message}</Alert.Description>
 						</Alert.Root>
 					{/if}
-					<div class="flex gap-1" in:scale={FADE_IN}>
+					<div class="flex gap-1" in:scale={fadeIn}>
 						<Button
 							{size}
 							variant="secondary"

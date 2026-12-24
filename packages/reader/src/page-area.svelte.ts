@@ -3,6 +3,7 @@ import {
 	anchorUnder,
 	documentRect,
 	intersect,
+	isPinned,
 	placeOver,
 	samePlacement
 } from './page-image.svelte';
@@ -29,11 +30,13 @@ export class PageArea {
 	/** What the area was selected on. The area moves, scrolls and is clipped with it. */
 	private anchor: Element;
 	private offset: { left: number; top: number };
+	private pinned: boolean;
 
 	constructor(rect: ViewportRect) {
 		this.anchor = anchorUnder(rect);
 		this.placement = $state.raw(placeOver(this.anchor, documentBox(rect)));
 		this.offset = this.offsetFrom(this.anchor);
+		this.pinned = isPinned(this.anchor);
 	}
 
 	/** Where the part of the area that shows is in the viewport now. */
@@ -46,12 +49,19 @@ export class PageArea {
 		this.anchor = anchorUnder(rect);
 		this.placement = placeOver(this.anchor, documentBox(rect));
 		this.offset = this.offsetFrom(this.anchor);
+		this.pinned = isPinned(this.anchor);
 	}
 
-	/** Follows the anchor. When a viewer removes or hides it to turn the page, the area stays in place. */
+	/**
+	 * Follows the anchor. When a viewer removes or hides it to turn the page, the area stays in place
+	 * until the next page is there: the page behind a fixed viewer, or a bar over a page that
+	 * scrolls, does not take the anchor's place.
+	 */
 	measure(): void {
 		if (!this.anchor.isConnected || !this.anchor.checkVisibility()) {
-			this.anchor = anchorUnder(this.viewportRect());
+			const next = anchorUnder(this.viewportRect());
+			if (isPinned(next) !== this.pinned) return;
+			this.anchor = next;
 			this.offset = this.offsetFrom(this.anchor);
 		}
 		const origin = originOf(this.anchor);
