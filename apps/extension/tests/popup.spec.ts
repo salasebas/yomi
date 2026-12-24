@@ -715,7 +715,7 @@ test('Gemini Nano is opt-in and downloads only on a click', async ({
 	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
 });
 
-test('a reload lets the reader reconnect to Chrome progress and cancel each request independently', async ({
+test('a reload keeps showing Chrome progress and each request cancels independently', async ({
 	context,
 	extensionOrigin
 }) => {
@@ -723,7 +723,13 @@ test('a reload lets the reader reconnect to Chrome progress and cancel each requ
 		for (const name of ['LanguageModel', 'Translator']) {
 			Object.defineProperty(window, name, {
 				value: {
-					availability: async () => localStorage.getItem(name) ?? 'downloadable',
+					availability: async () => {
+						if (sessionStorage.getItem('failing-check') === name) {
+							sessionStorage.removeItem('failing-check');
+							throw new Error('Chrome did not answer');
+						}
+						return localStorage.getItem(name) ?? 'downloadable';
+					},
 					create: async ({
 						monitor,
 						signal
@@ -731,14 +737,13 @@ test('a reload lets the reader reconnect to Chrome progress and cancel each requ
 						monitor: (target: EventTarget) => void;
 						signal: AbortSignal;
 					}) => {
-						if (!navigator.userActivation.isActive) throw new Error('User activation required');
 						const joined = localStorage.getItem(name) === 'downloading';
+						if (!navigator.userActivation.isActive && !joined)
+							throw new DOMException('User activation required', 'NotAllowedError');
 						localStorage.setItem(name, 'downloading');
 						const target = new EventTarget();
 						monitor(target);
-						target.dispatchEvent(
-							new ProgressEvent('downloadprogress', { loaded: joined ? 0.6 : 0.25, total: 1 })
-						);
+						target.dispatchEvent(new ProgressEvent('downloadprogress', { loaded: 0.5, total: 1 }));
 						return new Promise((_, reject) => {
 							signal.addEventListener('abort', () => {
 								if (name === 'Translator') localStorage.removeItem(name);
@@ -754,21 +759,85 @@ test('a reload lets the reader reconnect to Chrome progress and cancel each requ
 	await settings.goto(extensionOrigin + '/options.html');
 	const language = settings.getByLabel('Translate into');
 	await settings.getByRole('button', { name: 'Download Gemini Nano' }).click();
-	await expect(settings.getByText('25%', { exact: true })).toBeVisible();
+	await expect(settings.getByText('50%', { exact: true })).toBeVisible();
+	await settings.evaluate(() => sessionStorage.setItem('failing-check', 'LanguageModel'));
 	await settings.reload();
+	await expect(settings.getByText('Not available in this browser.')).toBeVisible();
+	await settings.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await expect(settings.getByText('75%', { exact: true })).toBeVisible();
 	const show = settings.getByRole('button', { name: 'Show Gemini Nano progress' });
-	await show.click();
-	await expect(settings.getByText('60%', { exact: true })).toBeVisible();
+	await expect(show).toHaveCount(0);
 	await settings.getByRole('button', { name: 'Download English pack' }).click();
 	await settings.getByRole('button', { name: 'Stop Gemini Nano download' }).click();
 	await expect(show).toBeVisible();
-	await expect(settings.getByText('25%', { exact: true })).toBeVisible();
+	await expect(settings.getByText('50%', { exact: true })).toBeVisible();
 	await expect(language).toBeDisabled();
 	await settings.getByRole('button', { name: 'Stop English pack download' }).click();
 	await expect(settings.getByRole('button', { name: 'Download English pack' })).toBeVisible();
 	await expect(language).toBeEnabled();
 	await settings.evaluate(() => localStorage.setItem('LanguageModel', 'available'));
 	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
+});
+
+test('canceling a language pack holds for that pack alone', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'Translator', {
+			value: {
+				availability: async () => 'downloading',
+				create: ({ signal }: { signal: AbortSignal }) =>
+					new Promise((_, reject) => {
+						signal.addEventListener('abort', () => reject(signal.reason));
+					})
+			}
+		});
+	});
+	const settings = await context.newPage();
+	await settings.goto(extensionOrigin + '/options.html');
+	await settings.getByRole('button', { name: 'Stop English pack download' }).click();
+	await expect(settings.getByRole('button', { name: 'Show English pack progress' })).toBeVisible();
+	const translateInto = (targetLanguage: string): Promise<void> =>
+		settings.evaluate(
+			(targetLanguage) =>
+				chrome.storage.local.set({ settings: { targetLanguage, onboarded: true } }),
+			targetLanguage
+		);
+	await translateInto('es');
+	await settings.getByRole('button', { name: 'Stop Spanish pack download' }).click();
+	await expect(settings.getByRole('button', { name: 'Show Spanish pack progress' })).toBeVisible();
+	await translateInto('en');
+	await expect(settings.getByRole('button', { name: 'Show English pack progress' })).toBeVisible();
+	await expect(settings.getByLabel('Translate into')).toBeEnabled();
+});
+
+test('a Chrome that needs a click to join a download offers Show progress', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'LanguageModel', {
+			value: {
+				availability: async () => 'downloading',
+				create: async ({ monitor }: { monitor: (target: EventTarget) => void }) => {
+					if (!navigator.userActivation.isActive)
+						throw new DOMException('User activation required', 'NotAllowedError');
+					const target = new EventTarget();
+					monitor(target);
+					target.dispatchEvent(new ProgressEvent('downloadprogress', { loaded: 0.5, total: 1 }));
+					return new Promise(() => {});
+				}
+			}
+		});
+	});
+	const settings = await context.newPage();
+	await settings.goto(extensionOrigin + '/options.html');
+	const show = settings.getByRole('button', { name: 'Show Gemini Nano progress' });
+	await expect(show).toBeVisible();
+	await expect(settings.getByText('User activation required')).toHaveCount(0);
+	await show.click();
+	await expect(settings.getByText('50%', { exact: true })).toBeVisible();
 });
 
 test('Settings links to each section and says when the translator is not ready', async ({
