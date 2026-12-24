@@ -53,6 +53,7 @@
 
 	$effect(() => {
 		downloading = pack.requested;
+		return () => (downloading = false);
 	});
 </script>
 

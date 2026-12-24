@@ -10,6 +10,24 @@ import {
 
 const POLL_MS = 1000;
 
+function readProgress(key: string): number {
+	try {
+		return Number(localStorage.getItem(key));
+	} catch (error) {
+		console.warn('Yomi could not read the saved download progress', error);
+		return 0;
+	}
+}
+
+function saveProgress(key: string, progress: number | undefined): void {
+	try {
+		if (progress === undefined) localStorage.removeItem(key);
+		else localStorage.setItem(key, String(progress));
+	} catch {
+		// The browser blocks storage, which `readProgress` already reported.
+	}
+}
+
 /**
  * A model Chrome downloads and owns: Gemini Nano, or the language pack for one target language.
  * Create it while a component initializes; until the component goes away it follows a download and
@@ -22,7 +40,8 @@ export class ChromePack {
 	progress = $state<DownloadProgress | undefined>();
 	error = $state<string | undefined>();
 	private request = $state<AbortController>();
-	private joins = true;
+	/** The progress key of the download this page no longer joins on its own. */
+	private declined: string | undefined;
 
 	constructor(
 		private readonly kind: () => 'nano' | 'language',
@@ -46,9 +65,12 @@ export class ChromePack {
 					checkFailed = false;
 					this.availability = value;
 					clearTimeout(timer);
-					if (value !== 'downloading') localStorage.removeItem(this.progressKey);
-					else if (this.joins) void this.follow();
-					else timer = setTimeout(refresh, POLL_MS);
+					if (value === 'downloading') {
+						if (this.declined === this.progressKey) timer = setTimeout(refresh, POLL_MS);
+						else void this.follow();
+					} else if (value === 'available' || value === 'downloadable') {
+						saveProgress(this.progressKey, undefined);
+					}
 				} catch (cause) {
 					if (disposed) return;
 					checkFailed = true;
@@ -74,7 +96,7 @@ export class ChromePack {
 
 	/** Starts the download, or joins the one Chrome runs. Chrome needs a click to start one. */
 	async download(): Promise<void> {
-		this.joins = true;
+		this.declined = undefined;
 		await this.follow();
 	}
 
@@ -91,13 +113,13 @@ export class ChromePack {
 		const key = this.progressKey;
 		// Chrome reports progress over the bytes left when a page joins:
 		// https://webmachinelearning.github.io/writing-assistance-apis/#create-an-ai-model-object
-		const before = Number(localStorage.getItem(key));
+		const before = readProgress(key);
 		if (before > 0) this.progress = { loaded: before, total: 1 };
 		const report = ({ loaded, total }: DownloadProgress): void => {
 			if (signal.aborted || loaded === 0) return;
 			const overall = before + (1 - before) * (loaded / total);
 			this.progress = { loaded: overall, total: 1 };
-			localStorage.setItem(key, String(overall));
+			saveProgress(key, overall);
 		};
 		try {
 			if (this.kind() === 'nano') await downloadNano(this.target(), report, signal);
@@ -105,7 +127,7 @@ export class ChromePack {
 			if (!signal.aborted) this.availability = 'available';
 		} catch (cause) {
 			if (signal.aborted) return;
-			this.joins = false;
+			this.declined = key;
 			// Older Chrome versions, such as 138, also need a click to join a download.
 			if (cause instanceof DOMException && cause.name === 'NotAllowedError') return;
 			this.error = cause instanceof Error ? cause.message : String(cause);
@@ -119,7 +141,7 @@ export class ChromePack {
 
 	/** Stops following the download; Chrome may finish it on its own. */
 	cancel(): void {
-		this.joins = false;
+		this.declined = this.progressKey;
 		this.request?.abort();
 	}
 }

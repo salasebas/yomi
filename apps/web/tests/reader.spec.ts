@@ -193,3 +193,49 @@ test('a site address without a hostname cannot replace a global term', async ({ 
 	await expect(page.getByText('file:///tmp/manga.html is not a site address.')).toBeVisible();
 	await expect(page.getByText('猫 → Cat', { exact: true })).toBeVisible();
 });
+
+test('a language pack download works without storage and frees the language when it leaves', async ({
+	page
+}) => {
+	await page.addInitScript(() => {
+		const { getItem, setItem } = Storage.prototype;
+		const check = (key: string): void => {
+			if (key.startsWith('yomi-chrome-download')) throw new DOMException('Denied', 'SecurityError');
+		};
+		Storage.prototype.getItem = function (key) {
+			check(key);
+			return getItem.call(this, key);
+		};
+		Storage.prototype.setItem = function (key, value) {
+			check(key);
+			setItem.call(this, key, value);
+		};
+		Object.defineProperty(navigator, 'gpu', { value: { requestAdapter: async () => ({}) } });
+		Object.defineProperty(window, 'Translator', {
+			value: {
+				availability: async () => 'downloading',
+				create: ({
+					monitor,
+					signal
+				}: {
+					monitor: (target: EventTarget) => void;
+					signal: AbortSignal;
+				}) => {
+					const target = new EventTarget();
+					monitor(target);
+					target.dispatchEvent(new ProgressEvent('downloadprogress', { loaded: 0.5, total: 1 }));
+					return new Promise((_, reject) => {
+						signal.addEventListener('abort', () => reject(signal.reason));
+					});
+				}
+			}
+		});
+	});
+	await page.reload({ waitUntil: 'networkidle' });
+	const language = page.getByLabel('Translate into');
+	await expect(page.getByText('50%', { exact: true })).toBeVisible();
+	await expect(language).toBeDisabled();
+	await page.getByLabel('Translator', { exact: true }).click();
+	await page.getByRole('option', { name: 'Local model' }).click();
+	await expect(language).toBeEnabled();
+});

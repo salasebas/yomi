@@ -723,7 +723,13 @@ test('a reload keeps showing Chrome progress and each request cancels independen
 		for (const name of ['LanguageModel', 'Translator']) {
 			Object.defineProperty(window, name, {
 				value: {
-					availability: async () => localStorage.getItem(name) ?? 'downloadable',
+					availability: async () => {
+						if (sessionStorage.getItem('failing-check') === name) {
+							sessionStorage.removeItem('failing-check');
+							throw new Error('Chrome did not answer');
+						}
+						return localStorage.getItem(name) ?? 'downloadable';
+					},
 					create: async ({
 						monitor,
 						signal
@@ -754,7 +760,10 @@ test('a reload keeps showing Chrome progress and each request cancels independen
 	const language = settings.getByLabel('Translate into');
 	await settings.getByRole('button', { name: 'Download Gemini Nano' }).click();
 	await expect(settings.getByText('50%', { exact: true })).toBeVisible();
+	await settings.evaluate(() => sessionStorage.setItem('failing-check', 'LanguageModel'));
 	await settings.reload();
+	await expect(settings.getByText('Not available in this browser.')).toBeVisible();
+	await settings.evaluate(() => window.dispatchEvent(new Event('focus')));
 	await expect(settings.getByText('75%', { exact: true })).toBeVisible();
 	const show = settings.getByRole('button', { name: 'Show Gemini Nano progress' });
 	await expect(show).toHaveCount(0);
@@ -768,6 +777,31 @@ test('a reload keeps showing Chrome progress and each request cancels independen
 	await expect(language).toBeEnabled();
 	await settings.evaluate(() => localStorage.setItem('LanguageModel', 'available'));
 	await expect(settings.getByText('Ready', { exact: true })).toBeVisible();
+});
+
+test('canceling one language pack still follows the download of another', async ({
+	context,
+	extensionOrigin
+}) => {
+	await context.addInitScript(() => {
+		Object.defineProperty(window, 'Translator', {
+			value: {
+				availability: async () => 'downloading',
+				create: ({ signal }: { signal: AbortSignal }) =>
+					new Promise((_, reject) => {
+						signal.addEventListener('abort', () => reject(signal.reason));
+					})
+			}
+		});
+	});
+	const settings = await context.newPage();
+	await settings.goto(extensionOrigin + '/options.html');
+	await settings.getByRole('button', { name: 'Stop English pack download' }).click();
+	await expect(settings.getByRole('button', { name: 'Show English pack progress' })).toBeVisible();
+	await settings.evaluate(() =>
+		chrome.storage.local.set({ settings: { targetLanguage: 'es', onboarded: true } })
+	);
+	await expect(settings.getByRole('button', { name: 'Stop Spanish pack download' })).toBeVisible();
 });
 
 test('a Chrome that needs a click to join a download offers Show progress', async ({
