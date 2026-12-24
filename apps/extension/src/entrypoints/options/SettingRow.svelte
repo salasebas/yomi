@@ -17,7 +17,7 @@
 	} = $props();
 </script>
 
-<div class="flex items-center justify-between gap-6 px-4 py-3.5">
+<div class="flex items-center justify-between gap-6">
 	<div class="flex min-w-0 flex-col gap-1 text-sm">
 		{#if labelFor}
 			<Label for={labelFor}>{title}</Label>

@@ -17,7 +17,9 @@
 		{/if}
 	{/each}
 	{#each reader.areas as area (area)}
-		<TranslationFrame target={area} {reader} hovered={reader.hovered === area} />
+		{#if area.isVisible}
+			<TranslationFrame target={area} {reader} hovered={reader.hovered === area} />
+		{/if}
 	{/each}
 
 	{#if reader.selection.kind === 'selecting'}

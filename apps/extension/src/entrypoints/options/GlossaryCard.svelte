@@ -7,7 +7,7 @@
 	let { settings }: { settings: SettingsState } = $props();
 </script>
 
-<Card.Root>
+<Card.Root size="sm">
 	<Card.Header>
 		<Card.Title>Translation notes</Card.Title>
 		<Card.Description>How the local model translates every page.</Card.Description>
@@ -22,7 +22,7 @@
 	</Card.Content>
 </Card.Root>
 
-<Card.Root>
+<Card.Root size="sm">
 	<Card.Header>
 		<Card.Title>Glossary</Card.Title>
 		<Card.Description>

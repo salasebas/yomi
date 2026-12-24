@@ -81,7 +81,7 @@ async function updateImageMenu({
 }: ImageMenuState) {
 	await Promise.all([
 		browser.contextMenus.update('translate' satisfies ImageMenuItem, {
-			title: translated ? 'Translate again' : 'Translate image',
+			title: translated ? 'Retranslate' : 'Translate image',
 			enabled: !working
 		}),
 		browser.contextMenus.update('toggle-original' satisfies ImageMenuItem, {

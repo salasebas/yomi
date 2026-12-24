@@ -4,6 +4,7 @@
 	import { Switch } from '@yomi/svelte-ui/components/switch';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import SettingRow from './SettingRow.svelte';
+	import SettingRows from './SettingRows.svelte';
 
 	let { settings }: { settings: SettingsState } = $props();
 
@@ -14,7 +15,7 @@
 	}
 </script>
 
-<div class="divide-y rounded-2xl border bg-card">
+<SettingRows>
 	<SettingRow
 		title="Show buttons on hover"
 		description="You can also right-click an image or use a shortcut."
@@ -67,7 +68,7 @@
 			}
 		/>
 	</SettingRow>
-</div>
+</SettingRows>
 
 <section class="flex flex-col gap-3">
 	<div class="flex flex-col gap-1 text-sm">
@@ -75,7 +76,7 @@
 		<p class="text-muted-foreground">Turn one on from Yomi’s toolbar button while you read it.</p>
 	</div>
 	{#if sites.length > 0}
-		<div class="divide-y rounded-2xl border bg-card">
+		<SettingRows>
 			{#each sites as site (site)}
 				<SettingRow title={site}>
 					<Button
@@ -88,6 +89,6 @@
 					</Button>
 				</SettingRow>
 			{/each}
-		</div>
+		</SettingRows>
 	{/if}
 </section>

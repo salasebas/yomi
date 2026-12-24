@@ -58,7 +58,7 @@ function afterPaint(): Promise<void> {
 
 const SCROLL_AREA_INTO_VIEW = 'Scroll the area into view to translate it again.';
 
-/** The part of `area` inside the viewport, or `undefined` when too little of it shows to capture. */
+/** The part of `area` that shows in the viewport, or `undefined` when too little of it shows to capture. */
 function visibleBox(area: PageArea): ViewportRect | undefined {
 	const shown = area.viewportRect();
 	const box = boxBetween(
@@ -222,6 +222,13 @@ export class Reader {
 	get shown(): PageImage[] {
 		const hovered = this.hoveredImage;
 		return hovered && !this.images.includes(hovered) ? [...this.images, hovered] : this.images;
+	}
+
+	/** Where areas selected on top of `target` draw their own translation, so `target` leaves it to them. */
+	areasOver(target: PageImage | PageArea): Rect[] {
+		const above =
+			target instanceof PageArea ? this.areas.slice(this.areas.indexOf(target) + 1) : this.areas;
+		return above.filter(({ status }) => drawingOf(status)).map(({ placement }) => placement.frame);
 	}
 
 	private get autoTranslate(): boolean {
@@ -390,7 +397,7 @@ export class Reader {
 		const pointer = this.pointer;
 		if (!pointer) return;
 		const area = this.areas.findLast((candidate) =>
-			contains(candidate.placement.content, pointer.x + scrollX, pointer.y + scrollY)
+			contains(candidate.placement.visible, pointer.x + scrollX, pointer.y + scrollY)
 		);
 		if (area) {
 			this.hovered = area;
@@ -527,7 +534,7 @@ export class Reader {
 			if (this.autoTranslate) this.observeImages();
 			this.sendNext();
 		}
-		for (const image of this.shown) image.measure();
+		for (const target of [...this.shown, ...this.areas]) target.measure();
 	}
 
 	/** Translates `image` once this reader's running job ends, before images farther from view. */

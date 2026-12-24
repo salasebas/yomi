@@ -1,6 +1,10 @@
 import { percent } from './format';
 import type { JobErrorCode, JobProgress } from './job';
 
+export function workingLabel(progress: JobProgress): string {
+	return progress.kind === 'stage' ? 'Translating' : progressLabel(progress);
+}
+
 export function progressLabel(progress: JobProgress): string {
 	switch (progress.kind) {
 		case 'queued':

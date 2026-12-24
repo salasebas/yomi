@@ -114,7 +114,7 @@ test('downloads a translated page as the overlay shows it, and every page as a Z
 	await translate(page, second);
 	await translate(page, first);
 
-	const download = page.getByRole('button', { name: 'Download translation' });
+	const download = page.getByRole('button', { name: 'Download', exact: true });
 	const disabledAfterScriptedClick = await download.evaluate(async (button) => {
 		if (!(button instanceof HTMLButtonElement)) throw new Error('Missing download button');
 		button.click();
