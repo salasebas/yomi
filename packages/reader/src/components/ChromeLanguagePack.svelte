@@ -49,11 +49,11 @@
 		}
 	});
 
-	async function download(): Promise<void> {
-		downloading = true;
-		await pack.download();
+	const download = (): void => void pack.download();
+
+	$effect(() => {
 		downloading = pack.requested;
-	}
+	});
 </script>
 
 <Item.Root variant="outline" size="sm" data-language-pack={availability}>
