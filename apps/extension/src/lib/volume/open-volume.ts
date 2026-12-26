@@ -23,19 +23,28 @@ async function volumeOwner() {
 	const id = (await browser.tabs.getCurrent())?.id;
 	if (id === undefined) throw new Error('The reader needs a browser tab.');
 	const session = sessionStorage.getItem(TAB_KEY) ?? crypto.randomUUID();
-	sessionStorage.setItem(TAB_KEY, session);
-	return { id, key: [id, session].join(':') };
+	return { id, session, key: [id, session].join(':') };
 }
 
 const currentTab = volumeOwner();
 
 /** Copies what this tab has open to the extension's own storage, so a reload can open it again. */
 export async function keepOpenVolume(source: VolumeSource): Promise<void> {
-	await (await database()).put('volumes', source, (await currentTab).key);
+	sessionStorage.removeItem(TAB_KEY);
+	const tab = await currentTab;
+	await (await database()).put('volumes', source, tab.key);
+	sessionStorage.setItem(TAB_KEY, tab.session);
 }
 
 export async function forgetOpenVolume(): Promise<void> {
-	await (await database()).delete('volumes', (await currentTab).key);
+	const tab = await currentTab;
+	try {
+		await (await database()).delete('volumes', tab.key);
+	} catch (error) {
+		if (sessionStorage.getItem(TAB_KEY) === tab.session) throw error;
+		console.error('Yomi will retry removal of stale copies next time the reader opens', { error });
+	}
+	sessionStorage.removeItem(TAB_KEY);
 }
 
 /** What this tab had open before it reloaded. Deletes the copies of tabs that were closed. */

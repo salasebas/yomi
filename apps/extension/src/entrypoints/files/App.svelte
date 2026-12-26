@@ -55,17 +55,13 @@
 		}
 	}
 
-	let hasCopy = Promise.resolve(true);
+	let pendingSave = Promise.resolve();
 	async function pick(source: VolumeSource) {
 		clearTabPage();
 		if (!(await open(source))) return;
-		hasCopy = keepOpenVolume(source).then(
-			() => true,
-			() => {
-				toast.error('Could not save a local copy. Reloading will close this volume.');
-				return false;
-			}
-		);
+		pendingSave = keepOpenVolume(source).catch(() => {
+			toast.error('Could not save a local copy. Reloading will close this volume.');
+		});
 	}
 
 	restoreOpenVolume()
@@ -92,7 +88,8 @@
 		if (closing) return;
 		closing = true;
 		try {
-			if (await hasCopy) await forgetOpenVolume();
+			await pendingSave;
+			await forgetOpenVolume();
 			clearTabPage();
 			view?.close();
 			view = undefined;

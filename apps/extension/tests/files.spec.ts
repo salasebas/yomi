@@ -943,3 +943,42 @@ test('an unsaved volume still closes when the database is unavailable', async ({
 	await page.getByRole('button', { name: 'Close volume' }).click();
 	await expect(page.getByRole('button', { name: 'Open file' })).toBeVisible();
 });
+
+for (const recoverBeforeClose of [true, false]) {
+	test(`a failed replacement cannot reopen a closed copy when storage recovers ${recoverBeforeClose ? 'before' : 'after'} close`, async ({
+		context,
+		extensionOrigin,
+		files
+	}) => {
+		const archive = join(files, 'Old.cbz');
+		await writeVolume(archive, 2);
+		const page = await context.newPage();
+		await page.goto(extensionOrigin + '/files.html');
+		await openFile(page, archive);
+		await expect.poll(() => keptVolumes(page)).toBe(1);
+		await page.addInitScript(() => {
+			if (!sessionStorage.getItem('test:offline')) return;
+			const open = indexedDB.open.bind(indexedDB);
+			Object.defineProperty(indexedDB, 'open', {
+				value: (name: string, version?: number) => {
+					if (name === 'yomi-open-volumes' && sessionStorage.getItem('test:offline'))
+						throw new Error('Storage unavailable');
+					return open(name, version);
+				}
+			});
+		});
+		await page.evaluate(() => sessionStorage.setItem('test:offline', '1'));
+		await page.reload();
+		await openFile(page, archive);
+		await expect(page.getByText(/Could not save a local copy/)).toBeVisible();
+		const recover = () => page.evaluate(() => sessionStorage.removeItem('test:offline'));
+		if (recoverBeforeClose) await recover();
+		await page.getByRole('button', { name: 'Close volume' }).click();
+		await expect(page.getByRole('button', { name: 'Open file' })).toBeVisible();
+		if (recoverBeforeClose) expect(await keptVolumes(page)).toBe(0);
+		else await recover();
+		await page.reload();
+		await expect(page.getByRole('button', { name: 'Open file' })).toBeVisible();
+		expect(await keptVolumes(page)).toBe(0);
+	});
+}
