@@ -150,7 +150,6 @@ export class Reader {
 	private readonly known = new WeakMap<HTMLImageElement, PageImage>();
 	private readonly resizes = new ResizeObserver(() => this.scheduleMeasure());
 	private readonly visible = new Set<HTMLImageElement>();
-	/** The images from the last `translateAhead`. */
 	private ahead: readonly HTMLImageElement[] = [];
 	private readonly intersections = new IntersectionObserver(
 		(entries) => this.onIntersect(entries),

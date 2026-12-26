@@ -100,7 +100,6 @@
 		if (layout === 'strip') untrack(() => slots[view.current]?.scrollIntoView({ block: 'start' }));
 	});
 
-	/** In the long strip, the page across the middle of the screen is the one being read. */
 	$effect(() => {
 		if (layout !== 'strip' || !scroller) return;
 		const observer = new IntersectionObserver(
@@ -122,7 +121,6 @@
 		if (image) view.setRatio(index, image.naturalWidth / image.naturalHeight);
 	}
 
-	/** Keeps the place of a page whose image was freed at its size, so the long strip does not jump. */
 	function keepShape(ratio: number | undefined) {
 		return (node: HTMLElement) => {
 			node.style.aspectRatio = ratio === undefined ? '' : String(ratio);

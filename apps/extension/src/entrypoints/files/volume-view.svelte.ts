@@ -1,7 +1,6 @@
 import type { ReadingLayout } from '@/lib/settings';
 import type { Volume } from '@/lib/volume/volume';
 
-/** Pages Yomi translates after the ones shown, so the next pages are ready when the reader turns to them. */
 const AHEAD_PAGES = 4;
 
 /** Page images kept on each side of the page being read. Must cover what `nearby` loads. */
@@ -15,7 +14,6 @@ export type PageState = { readonly ratio?: number } & (
 	| { readonly kind: 'failed'; readonly message: string }
 );
 
-/** An open volume: which pages are shown, and the page images near them. */
 export class VolumeView {
 	/** The first page shown; in double page layout, the first page of the spread. */
 	current = $state(0);

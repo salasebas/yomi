@@ -2,7 +2,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PDF_CMAP_DIR, PDF_WASM_DIR, PDF_WORKER } from './pdf-files';
 import { VolumeError, volumeId, type Volume } from './volume';
 
-/** A page renders this many pixels along its longer side, about the size of a scanned page. */
+/** About the size of a scanned page. */
 const PAGE_LONG_SIDE = 2048;
 
 function extensionUrl(path: string): string {

@@ -43,7 +43,6 @@ const test = base.extend<{ extensionOrigin: string; files: string }>({
 	}
 });
 
-/** A ZIP archive whose entries are stored uncompressed, as most CBZ files are. */
 function storedZip(entries: readonly { name: string; data: Buffer }[]): Buffer {
 	const locals: Buffer[] = [];
 	const centrals: Buffer[] = [];
@@ -94,7 +93,6 @@ function japaneseTextPdf(): Buffer {
 	]);
 }
 
-/** A PDF with one filled square per page, on pages of 300 × 450 points. */
 function squaresPdf(pages: number): Buffer {
 	const objects = ['<< /Type /Catalog /Pages 2 0 R >>'];
 	const kids = Array.from({ length: pages }, (_, index) => `${3 + index * 2} 0 R`);

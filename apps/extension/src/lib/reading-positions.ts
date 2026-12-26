@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 const KEY = 'readingPositions';
-/** Volumes whose last page Yomi remembers; opening one more forgets the one read longest ago. */
 const MAX_VOLUMES = 200;
 
 const Positions = z
@@ -13,7 +12,7 @@ async function loadPositions(): Promise<z.infer<typeof Positions>> {
 	return Positions.parse(stored[KEY] ?? {});
 }
 
-/** The index of the page the reader last had open in the volume, from `chrome.storage.local`. */
+/** The index of the page the reader last had open in the volume. */
 export async function loadReadingPosition(volumeId: string): Promise<number | undefined> {
 	return (await loadPositions())[volumeId]?.page;
 }
