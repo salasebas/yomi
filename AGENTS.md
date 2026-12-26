@@ -34,9 +34,7 @@ Run models in the offscreen document. The service worker routes messages and cap
 
 Bundle all JavaScript and WASM, including ONNX Runtime's `.wasm` and `.mjs` and every WebLLM model library. Download only weights at runtime.
 
-## Dev servers
+## Dev servers and browsers
 
-After changes, leave the web server running and share its URL. Run browser checks headlessly. Open or focus a browser window only when the user explicitly asks.
-
-- In `apps/web`, run `bunx astro dev --background` on port 4321 or the next free port. Verify with `bunx astro dev status`. Stop with `bunx astro dev stop`.
-- Run `bun run dev` in `apps/extension` only when the user asks to launch Chrome with the extension.
+- Start dev servers only when the user explicitly asks.
+- Run browser checks headlessly. Open or focus a browser window only when the user explicitly asks.

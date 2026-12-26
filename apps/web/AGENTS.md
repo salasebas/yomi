@@ -1,7 +1,5 @@
 # Astro
 
-Start with `astro dev --background`. Use `astro dev status`, `astro dev logs`, and `astro dev stop` to manage it.
-
 Before changing a feature, read its [Astro guide](https://docs.astro.build).
 
 - [Pages, routes, and middleware](https://docs.astro.build/en/guides/routing/)
