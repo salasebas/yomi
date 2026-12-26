@@ -1,8 +1,6 @@
 # Chrome Web Store listing
 
-The text and answers to submit for "Yomi — Manga Translator", [published in the Chrome Web Store](https://chromewebstore.google.com/detail/jndkeichgpdcjkbfhcklkgepojmbcjba).
-
-The dashboard is the only place to change the listing text, the images and the privacy answers: the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api) only uploads and publishes packages of an existing item. When this file or an image changes, copy the change to the dashboard by hand. [Publish to the Chrome Web Store](../apps/extension/README.md#publish-to-the-chrome-web-store) covers the package.
+Edit the [published listing](https://chromewebstore.google.com/detail/jndkeichgpdcjkbfhcklkgepojmbcjba), images, and privacy answers in the dashboard. The [API](https://developer.chrome.com/docs/webstore/using-api) handles [package releases](../apps/extension/README.md#publish-to-the-chrome-web-store) only.
 
 ## Listing
 
@@ -43,13 +41,13 @@ The dashboard is the only place to change the listing text, the images and the p
 
 **Permission justifications:**
 
-| Permission               | Why Yomi needs it                                                                                                                                                                                                                                                                                    |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Host access to all sites | Manga is read on many sites, and their images come from CDNs on other domains. Yomi fetches the image a reader asks to translate, which a page script cannot do across origins. When a reader selects an area, Yomi uses this permission to capture the visible tab and crop the screenshot locally. |
-| `storage`                | Saves the reader's settings: target language, translator, translation notes, lettering, the sites to translate as they scroll, and the provider, model and key of the API key translator.                                                                                                            |
-| `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB) and saved translations from being evicted.                                                                                                                                                                                                                |
-| `offscreen`              | Runs the models in an offscreen document, because the service worker stops after 30 seconds idle.                                                                                                                                                                                                    |
-| `contextMenus`           | Adds Translate image, Show original and the downloads of translated images to the menu that opens when the reader right-clicks an image.                                                                                                                                                             |
+| Permission               | Why Yomi needs it                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------------- |
+| Host access to all sites | Fetch requested images across sites and CDNs. Capture the visible tab for local area selection.   |
+| `storage`                | Remember languages, translator, notes, lettering, automatic sites, and provider credentials.      |
+| `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB) and saved translations from being evicted.             |
+| `offscreen`              | Runs the models in an offscreen document, because the service worker stops after 30 seconds idle. |
+| `contextMenus`           | Offer translation, original view, and downloads on right-click.                                   |
 
 **Remote code:** No. Every script and WASM file is in the package, including ONNX Runtime and the WebLLM model library. Only model weights download at runtime, and each is checked against a pinned SHA-256.
 
@@ -71,4 +69,4 @@ Upload these files in this order. The screenshots and promo tile are 24-bit PNGs
 | `apps/extension/store-assets/screenshot-5-lettering.png`    | 1280 × 800 | The lettering settings, with a preview.                          |
 | `apps/extension/store-assets/promo-tile-small.png`          | 440 × 280  | The small promo tile.                                            |
 
-The screenshots come from the built extension in Chromium, with Qwen3 4B translating `manga-page.jpg` on the device. That page and the promo tile are original art generated with AI for Yomi. The promo tile is a fixed image. To capture the screenshots again, follow [Capture the store images](../apps/extension/README.md#capture-the-store-images).
+[Capture the screenshots](../apps/extension/README.md#capture-the-store-images) in Chromium with Qwen3 4B. The source manga and fixed promo tile use original AI-generated artwork for Yomi.

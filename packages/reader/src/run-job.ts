@@ -130,7 +130,9 @@ function cachedPatchEncoder(): (patch: Patch) => Promise<EncodedPatch> {
 }
 
 async function withImage<T>(url: string, use: (image: ImageBitmap) => Promise<T>): Promise<T> {
+	const start = performance.now();
 	const image = await fetchImage(url);
+	performance.measure('yomi:image', { start });
 	try {
 		return await use(image);
 	} finally {
@@ -160,8 +162,10 @@ export class JobRunner {
 
 	/** Queues a job; if `signal` aborts before its turn, it rejects without running. */
 	run(job: TranslateJob, report: Report, options: RunOptions): Promise<JobResult> {
+		const submitted = performance.now();
 		const turn = this.queue.then(() => {
 			options.signal?.throwIfAborted();
+			performance.measure('yomi:queue', { start: submitted });
 			return this.runNow(job, report, options);
 		});
 		this.queue = turn.catch(() => undefined);
@@ -179,11 +183,13 @@ export class JobRunner {
 	): Promise<JobResult> {
 		const reportProgress: ReportProgress = (progress) => report({ kind: 'progress', progress });
 		await forgetExpired(job.resultLifetime, Date.now());
+		const lookup = performance.now();
 		const key = job.cache === 'off' ? undefined : await imageKey(job.imageUrl);
 		const cached =
 			key === undefined || job.cache === 'refresh'
 				? undefined
 				: await getCachedPage(key, job.targetLanguage, job.bubblesOnly, job.pageUrl);
+		if (job.cache === 'read') performance.measure('yomi:lookup', { start: lookup });
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
@@ -197,7 +203,9 @@ export class JobRunner {
 				return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: true };
 			});
 		}
+		const preparing = performance.now();
 		const translate = await this.prepareTranslator(job, reportProgress, { signal, incognito });
+		performance.measure('yomi:prepare', { start: preparing });
 		return withImage(job.imageUrl, async (image) => {
 			const encode = cachedPatchEncoder();
 			let bubblesSent = Promise.resolve();
@@ -223,6 +231,7 @@ export class JobRunner {
 				}
 			});
 			if (!incognito && key !== undefined) {
+				const saving = performance.now();
 				await putCachedPage({
 					...page,
 					imageKey: key,
@@ -232,6 +241,7 @@ export class JobRunner {
 					pageTitle: job.pageTitle,
 					savedAt: Date.now()
 				});
+				performance.measure('yomi:save', { start: saving });
 			}
 			const encoded = await Promise.all(patches.map(encode));
 			await bubblesSent;

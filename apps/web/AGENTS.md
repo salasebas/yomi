@@ -1,22 +1,12 @@
-## Development
+# Astro
 
-When starting the dev server, use background mode:
+Start with `astro dev --background`. Use `astro dev status`, `astro dev logs`, and `astro dev stop` to manage it.
 
-```
-astro dev --background
-```
+Before changing a feature, read its [Astro guide](https://docs.astro.build).
 
-Manage the background server with `astro dev stop`, `astro dev status`, and `astro dev logs`.
-
-## Documentation
-
-Full documentation: https://docs.astro.build
-
-Consult these guides before working on related tasks:
-
-- [Adding pages, dynamic routes, or middleware](https://docs.astro.build/en/guides/routing/)
-- [Working with Astro components](https://docs.astro.build/en/basics/astro-components/)
-- [Using React, Vue, Svelte, or other framework components](https://docs.astro.build/en/guides/framework-components/)
-- [Adding or managing content](https://docs.astro.build/en/guides/content-collections/)
-- [Adding styles or using Tailwind](https://docs.astro.build/en/guides/styling/)
-- [Supporting multiple languages](https://docs.astro.build/en/guides/internationalization/)
+- [Pages, routes, and middleware](https://docs.astro.build/en/guides/routing/)
+- [Astro components](https://docs.astro.build/en/basics/astro-components/)
+- [Framework components](https://docs.astro.build/en/guides/framework-components/)
+- [Content collections](https://docs.astro.build/en/guides/content-collections/)
+- [Styles and Tailwind](https://docs.astro.build/en/guides/styling/)
+- [Languages](https://docs.astro.build/en/guides/internationalization/)
