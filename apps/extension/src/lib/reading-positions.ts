@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+const TAB_PAGE = 'yomi:currentPage';
 const KEY = 'readingPositions';
 const MAX_VOLUMES = 200;
 
@@ -12,12 +13,19 @@ async function loadPositions(): Promise<z.infer<typeof Positions>> {
 	return Positions.parse(stored[KEY] ?? {});
 }
 
+export function clearTabPage(): void {
+	sessionStorage.removeItem(TAB_PAGE);
+}
+
 /** The index of the page the reader last had open in the volume. */
 export async function loadReadingPosition(volumeId: string): Promise<number | undefined> {
+	const current = sessionStorage.getItem(TAB_PAGE);
+	if (current !== null) return z.coerce.number().int().nonnegative().parse(current);
 	return (await loadPositions())[volumeId]?.page;
 }
 
 export async function saveReadingPosition(volumeId: string, page: number): Promise<void> {
+	sessionStorage.setItem(TAB_PAGE, String(page));
 	const positions = { ...(await loadPositions()), [volumeId]: { page, readAt: Date.now() } };
 	const kept = Object.entries(positions)
 		.sort(([, a], [, b]) => b.readAt - a.readAt)

@@ -10,7 +10,7 @@
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { ModeWatcher } from 'mode-watcher';
-	import { loadReadingPosition } from '@/lib/reading-positions';
+	import { clearTabPage, loadReadingPosition } from '@/lib/reading-positions';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
 	import { folderImages, openFolder } from '@/lib/volume/folder';
 	import { openFile } from '@/lib/volume/open-file';
@@ -54,6 +54,7 @@
 	}
 
 	async function pick(source: VolumeSource) {
+		clearTabPage();
 		if (!(await open(source))) return;
 		await keepOpenVolume(source).catch((cause: unknown) =>
 			console.error('Yomi could not keep the volume for a reload', { error: cause })
@@ -80,6 +81,7 @@
 	}
 
 	function close() {
+		clearTabPage();
 		view?.close();
 		view = undefined;
 		forgetOpenVolume().catch((cause: unknown) =>

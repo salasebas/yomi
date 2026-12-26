@@ -949,3 +949,27 @@ test('a duplicate reader tab owns its own file across reloads', async ({
 	await reload(first);
 	await expect(first.getByRole('heading', { name: 'First' })).toBeVisible();
 });
+
+test('a reload keeps the current page even while the bookmark write is pending', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const archive = join(files, 'Pending.cbz');
+	await writeVolume(archive, 3);
+	const page = await context.newPage();
+	await page.goto(extensionOrigin + '/files.html');
+	await openFile(page, archive);
+	await expect(page.getByText('1 of 3')).toBeVisible();
+	await page.evaluate(() => {
+		const set = chrome.storage.local.set.bind(chrome.storage.local);
+		Object.defineProperty(chrome.storage.local, 'set', {
+			value: (values: Record<string, unknown>) =>
+				'readingPositions' in values ? new Promise(() => {}) : set(values)
+		});
+	});
+	await page.keyboard.press('ArrowLeft');
+	await expect(page.getByText('2 of 3')).toBeVisible();
+	await reload(page);
+	await expect(page.getByText('2 of 3')).toBeVisible();
+});
