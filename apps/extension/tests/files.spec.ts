@@ -208,6 +208,7 @@ async function writeVolume(path: string, pages: number): Promise<Buffer[]> {
 }
 
 interface SentJob {
+	readonly bubblesOnly: boolean;
 	readonly imageUrl: string;
 	readonly pageUrl: string;
 	readonly pageTitle: string;
@@ -508,6 +509,22 @@ test('O shows the original of both pages, and History names the file without a l
 	await expect(page.locator('[data-yomi-frame="done"]')).toHaveCount(2);
 	const drawn = page.locator('[data-yomi-frame="done"] canvas');
 	await expect(drawn).toHaveCount(2);
+	const swapped = await page
+		.getByRole('button', { name: 'Right to left' })
+		.evaluate(async (button) => {
+			const first = document.querySelector('main img[alt="Page 1"]')!;
+			const left = (element: Element) => element.getBoundingClientRect().left;
+			const frame = [...document.querySelectorAll('[data-yomi-frame="done"]')].find(
+				(node) => Math.abs(left(node) - left(first)) < 1
+			)!;
+			const before = left(first);
+			if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a direction button');
+			button.click();
+			await new Promise(requestAnimationFrame);
+			return { moved: left(first) < before, offset: left(frame) - left(first) };
+		});
+	expect(swapped.moved).toBe(true);
+	expect(swapped.offset).toBeCloseTo(0, 0);
 	await page.keyboard.press('o');
 	await expect(drawn).toHaveCount(0);
 	await page.keyboard.press('o');
@@ -805,6 +822,10 @@ test('the page picker goes to a page by its picture or its number, in every layo
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('button', { name: '15 of 20' })).toBeVisible();
 	await expect(page.getByRole('img', { name: 'Page 15', exact: true })).toBeInViewport();
+	await page.getByRole('radio', { name: 'Double page' }).click();
+	await page.getByRole('button', { name: '15–16 of 20' }).click();
+	await page.getByRole('button', { name: 'Go to page 4', exact: true }).click();
+	await expect(page.getByRole('button', { name: '3–4 of 20' })).toBeVisible();
 });
 
 test('a page returned to after its image was freed shows its translation without a new job', async ({
@@ -828,6 +849,20 @@ test('a page returned to after its image was freed shows its translation without
 	await goTo(20, 1);
 	await expect(page.locator('[data-yomi-frame="done"] canvas')).toHaveCount(1);
 	expect(pagesOf(await sentJobs(page), images).filter((number) => number === 1)).toHaveLength(1);
+	for (const bubblesOnly of [true, false]) {
+		await goTo(1, 20);
+		await expect(page.locator('main img[alt="Page 1"]')).toHaveCount(0);
+		await page.evaluate(async (bubblesOnly) => {
+			const { settings } = await chrome.storage.local.get('settings');
+			await chrome.storage.local.set({ settings: { ...settings, bubblesOnly } });
+		}, bubblesOnly);
+		await goTo(20, 1);
+		await expect(page.locator('[data-yomi-frame="done"] canvas')).toHaveCount(1);
+		const jobs = await sentJobs(page);
+		expect(jobs.filter((job) => job.imageUrl === jobs[0]?.imageUrl).at(-1)?.bubblesOnly).toBe(
+			bubblesOnly
+		);
+	}
 });
 
 test('translations move and change in the same frame as their pages', async ({
@@ -882,4 +917,35 @@ test('closing a volume deletes the copy a reload would open', async ({
 	await closeVolume(page);
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Open file' })).toBeVisible();
+});
+
+test('a duplicate reader tab owns its own file across reloads', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const first = await context.newPage();
+	await first.goto(extensionOrigin + '/files.html');
+	const a = join(files, 'First.cbz');
+	const b = join(files, 'Second.cbz');
+	await writeVolume(a, 2);
+	await writeVolume(b, 3);
+	await openFile(first, a);
+	await expect.poll(() => keptVolumes(first)).toBe(1);
+	const duplicate = context.waitForEvent('page', (page) => page.url() === first.url());
+	await first.evaluate(async () => {
+		const tab = await chrome.tabs.getCurrent();
+		if (tab?.id === undefined) throw new Error('No tab');
+		await chrome.tabs.duplicate(tab.id);
+	});
+	const second = await duplicate;
+	await expect(second.getByRole('button', { name: 'Open file' })).toBeVisible();
+	await openFile(second, b);
+	await expect.poll(() => keptVolumes(first)).toBe(2);
+	await Promise.all([first.reload(), second.reload()]);
+	await expect(first.getByRole('heading', { name: 'First' })).toBeVisible();
+	await expect(second.getByRole('heading', { name: 'Second' })).toBeVisible();
+	await second.getByRole('button', { name: 'Close volume' }).click();
+	await reload(first);
+	await expect(first.getByRole('heading', { name: 'First' })).toBeVisible();
 });

@@ -769,7 +769,7 @@ export class Reader {
 		const { image, page } = request;
 		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image);
 		this.jobInHost = jobId;
-		const { targetLanguage } = this.settings;
+		const { targetLanguage, bubblesOnly } = this.settings;
 		let progress: JobProgress = { kind: 'queued' };
 		let drawing: Drawing | undefined;
 		const showWorking = () => {
@@ -828,7 +828,7 @@ export class Reader {
 				translator: this.settings.translator,
 				localModel: this.settings.localModel,
 				notes: this.settings.notes,
-				bubblesOnly: this.settings.bubblesOnly,
+				bubblesOnly,
 				cache: 'crop' in request ? 'off' : request.force ? 'refresh' : 'read'
 			},
 			(update) => {
@@ -858,6 +858,7 @@ export class Reader {
 									page: update.result.page,
 									patches,
 									encodedPatches: update.result.patches,
+									bubblesOnly,
 									targetLanguage
 								};
 							}

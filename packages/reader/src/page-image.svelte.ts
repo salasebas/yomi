@@ -39,6 +39,7 @@ export interface Drawing {
 
 /** A whole translation without its decoded pixels, which take many times more memory. */
 export interface FinishedTranslation {
+	readonly bubblesOnly: boolean;
 	readonly page: TranslatedPage;
 	readonly targetLanguage: TargetLanguage;
 	/** The patches as the job sent them, to draw the image again at full resolution. */

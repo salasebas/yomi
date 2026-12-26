@@ -11,7 +11,6 @@ interface OpenVolumes extends DBSchema {
 }
 
 const TAB_KEY = 'yomi:tab';
-const lockName = (tab: string) => `yomi:volume:${tab}`;
 
 const database = () =>
 	openDB<OpenVolumes>('yomi-open-volumes', 1, {
@@ -20,31 +19,34 @@ const database = () =>
 		}
 	});
 
-/** This tab's name, which `sessionStorage` keeps across reloads. Its lock tells other tabs it is open. */
-function tabName(): string {
-	const tab = sessionStorage.getItem(TAB_KEY) ?? crypto.randomUUID();
-	sessionStorage.setItem(TAB_KEY, tab);
-	return tab;
+async function volumeOwner() {
+	const id = (await browser.tabs.getCurrent())?.id;
+	if (id === undefined) throw new Error('The reader needs a browser tab.');
+	const session = sessionStorage.getItem(TAB_KEY) ?? crypto.randomUUID();
+	sessionStorage.setItem(TAB_KEY, session);
+	return { id, key: [id, session].join(':') };
 }
+
+const currentTab = volumeOwner();
 
 /** Copies what this tab has open to the extension's own storage, so a reload can open it again. */
 export async function keepOpenVolume(source: VolumeSource): Promise<void> {
-	await (await database()).put('volumes', source, tabName());
+	await (await database()).put('volumes', source, (await currentTab).key);
 }
 
 export async function forgetOpenVolume(): Promise<void> {
-	await (await database()).delete('volumes', tabName());
+	await (await database()).delete('volumes', (await currentTab).key);
 }
 
 /** What this tab had open before it reloaded. Deletes the copies of tabs that were closed. */
 export async function restoreOpenVolume(): Promise<VolumeSource | undefined> {
-	const tab = tabName();
-	void navigator.locks.request(lockName(tab), () => new Promise(() => {}));
+	const tab = await currentTab;
 	const db = await database();
-	const { held = [], pending = [] } = await navigator.locks.query();
-	const open = new Set([...held, ...pending].map(({ name }) => name));
-	for (const other of await db.getAllKeys('volumes')) {
-		if (other !== tab && !open.has(lockName(other))) await db.delete('volumes', other);
+	const keys = await db.getAllKeys('volumes');
+	const open = new Set((await browser.tabs.query({})).map(({ id }) => id));
+	for (const key of keys) {
+		const id = Number(key.split(':')[0]);
+		if (!open.has(id) || (id === tab.id && key !== tab.key)) await db.delete('volumes', key);
 	}
-	return db.get('volumes', tab);
+	return db.get('volumes', tab.key);
 }

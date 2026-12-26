@@ -80,6 +80,17 @@
 		view.loadNearby(layout);
 	});
 
+	$effect(() => {
+		if (layout !== 'double') return;
+		void direction;
+		const spread = shownImages;
+		untrack(() => {
+			for (const image of reader.images) {
+				if (spread.includes(image.element)) image.measure();
+			}
+		});
+	});
+
 	/** Pages load at their own pace, so the ones after a page still loading wait for it. */
 	function readyInOrder(indexes: readonly number[]): HTMLImageElement[] {
 		const ready: HTMLImageElement[] = [];
@@ -96,17 +107,19 @@
 		for (const { element, status } of reader.images) {
 			const index = images.indexOf(element);
 			if (status.kind !== 'done' || index < 0) continue;
-			const { page, targetLanguage, encodedPatches } = status;
-			view.translations.set(index, { page, targetLanguage, encodedPatches });
+			const { page, targetLanguage, bubblesOnly, encodedPatches } = status;
+			view.translations.set(index, { page, targetLanguage, bubblesOnly, encodedPatches });
 		}
 	});
 
 	// One effect, so a page with a finished translation is restored before it could be queued.
 	$effect(() => {
-		const { targetLanguage } = settings.current;
+		const { targetLanguage, bubblesOnly } = settings.current;
 		const finished = images.flatMap((image, index) => {
 			const translation = view.translations.get(index);
-			return image && translation?.targetLanguage === targetLanguage
+			return image &&
+				translation?.targetLanguage === targetLanguage &&
+				translation.bubblesOnly === bubblesOnly
 				? [{ image, translation }]
 				: [];
 		});

@@ -1226,3 +1226,20 @@ test('the host page receives no input events from the glossary window', async ({
 	await expect(page.locator('body')).not.toHaveAttribute('data-input-seen');
 	await expect(reader.locator('[data-yomi-frame="done"]')).toHaveCount(0);
 });
+
+test('a failed pause leaves the popup enabled', async ({ context, extensionOrigin }) => {
+	const popup = await context.newPage();
+	await popup.addInitScript(() => {
+		Object.defineProperty(chrome.storage.local, 'set', {
+			value: async () => {
+				throw new Error('Storage unavailable');
+			}
+		});
+	});
+	await popup.goto(extensionOrigin + '/popup.html');
+	const enabled = popup.getByRole('switch', { name: 'Enable Yomi' });
+	await enabled.click();
+	await expect(popup.getByText('Could not save. Try again.')).toBeVisible();
+	await expect(enabled).toBeChecked();
+	await expect(popup.getByText('Paused on every site')).toHaveCount(0);
+});
