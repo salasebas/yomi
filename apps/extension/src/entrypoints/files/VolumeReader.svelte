@@ -51,6 +51,7 @@
 	const shown = $derived(view.shown(layout));
 	const position = $derived(layout === 'strip' ? [view.current] : shown);
 	const toTranslate = $derived(view.toTranslate(layout));
+	const shapesKnown = $derived(view.shapesKnown);
 
 	let scroller = $state<HTMLElement>();
 	const slots = $state<HTMLElement[]>([]);
@@ -167,7 +168,7 @@
 
 	// A page whose shape matches its placeholder does not resize, so its shape is awaited here too.
 	$effect(() => {
-		if (layout !== 'strip' || !scroller || view.shapesKnown === 0) return;
+		if (layout !== 'strip' || !scroller || shapesKnown === 0) return;
 		const root = scroller;
 		untrack(() => {
 			place(root);
