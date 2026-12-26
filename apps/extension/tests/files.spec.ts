@@ -563,19 +563,55 @@ test('in the long strip, O shows the originals of every page in the viewport', a
 	await expect(drawn).toHaveCount(0);
 });
 
-test('the long strip remembers a short last page', async ({ context, extensionOrigin, files }) => {
+test('the long strip reopens at a short last page, and translates the page above it first', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
 	const pdf = join(files, 'Short end.pdf');
 	await writeFile(pdf, squaresPdf(3, 60));
 	const page = await context.newPage();
+	await recordJobs(page);
 	await page.goto(`${extensionOrigin}/files.html`);
 	await openFile(page, pdf);
+	await expect.poll(async () => (await sentJobs(page)).length).toBe(3);
+	const images = (await sentJobs(page)).map(({ imageUrl }) =>
+		Buffer.from(imageUrl.split(',')[1]!, 'base64')
+	);
 	await page.getByRole('radio', { name: 'Long strip' }).click();
 	await expect(page.locator('main img')).toHaveCount(3);
 	await page.locator('main').evaluate((strip) => strip.scrollTo(0, strip.scrollHeight));
 	await expect(page.getByText('3 of 3')).toBeVisible();
 	await page.reload();
 	await openFile(page, pdf);
+	await expect.poll(async () => pagesOf(await sentJobs(page), images)).toEqual([2, 3]);
 	await expect(page.getByText('3 of 3')).toBeVisible();
+});
+
+test('a damaged image says so and does not hold back the pages after it', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const archive = join(files, 'Damaged.cbz');
+	const images = await uniquePages(3);
+	images[0] = Buffer.from('not an image');
+	await writeFile(
+		archive,
+		storedZip(images.map((data, index) => ({ name: `${index + 1}.jpg`, data })))
+	);
+	const page = await context.newPage();
+	await page.setViewportSize({ width: 1000, height: 1900 });
+	await recordJobs(page);
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openFile(page, archive);
+	await page.getByRole('radio', { name: 'Long strip' }).click();
+	await expect(page.getByText('Page 1 could not be read')).toBeVisible();
+
+	await page.reload();
+	await openFile(page, archive);
+	await expect(page.getByText('Page 1 could not be read')).toBeVisible();
+	await expect.poll(async () => pagesOf(await sentJobs(page), images)).toEqual([2, 3]);
 });
 
 test('O hides a translation while the model still writes it, and it stays hidden', async ({

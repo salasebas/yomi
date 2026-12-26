@@ -19,7 +19,9 @@ export class VolumeView {
 	current = $state(0);
 	pages = $state<PageState[]>([]);
 	/** The pages of the long strip in the viewport, in reading order. */
-	inViewport = $state.raw<readonly number[]>([]);
+	private inViewport = $state.raw<readonly number[]>([]);
+	/** Whether the pages in the viewport had their real shapes when it was measured. */
+	private viewportSettled = $state(false);
 	private kept = { first: 0, last: 0 };
 	private closed = false;
 
@@ -45,9 +47,25 @@ export class VolumeView {
 		return layout === 'double' && first + 1 < this.count ? [first, first + 1] : [first];
 	}
 
-	/** The pages to translate now, in reading order; none until the long strip knows its viewport. */
+	/** The pages to translate now, in reading order; none while a shape can still move the strip. */
 	toTranslate(layout: ReadingLayout): readonly number[] {
-		return layout === 'strip' && this.inViewport.length === 0 ? [] : this.ahead(layout);
+		return layout === 'strip' && !this.viewportSettled ? [] : this.ahead(layout);
+	}
+
+	/** Takes the pages of the long strip in the viewport, in reading order; none outside the strip. */
+	setViewport(indexes: readonly number[]): void {
+		if (indexes.join() !== this.inViewport.join()) this.inViewport = indexes;
+		this.viewportSettled = indexes.length > 0 && indexes.every((index) => this.hasShape(index));
+	}
+
+	/** How many pages take their final space in the long strip. */
+	get shapesKnown(): number {
+		return this.pages.filter((_, index) => this.hasShape(index)).length;
+	}
+
+	private hasShape(index: number): boolean {
+		const page = this.pages[index];
+		return page?.kind === 'failed' || page?.ratio !== undefined;
 	}
 
 	/** The pages shown and the next few, in reading order. */
@@ -95,6 +113,12 @@ export class VolumeView {
 		if (page) this.pages[index] = { ...page, ratio };
 	}
 
+	fail(index: number, message: string): void {
+		const page = this.pages[index];
+		if (page?.kind === 'loaded') URL.revokeObjectURL(page.url);
+		this.pages[index] = { kind: 'failed', message, ratio: page?.ratio };
+	}
+
 	private isKept(index: number): boolean {
 		return index >= this.kept.first && index <= this.kept.last;
 	}
@@ -112,9 +136,7 @@ export class VolumeView {
 					? { kind: 'loaded', url: URL.createObjectURL(blob), ratio }
 					: { kind: 'idle', ratio };
 			},
-			(error: unknown) => {
-				this.pages[index] = { kind: 'failed', message: String(error), ratio };
-			}
+			(error: unknown) => this.fail(index, String(error))
 		);
 	}
 

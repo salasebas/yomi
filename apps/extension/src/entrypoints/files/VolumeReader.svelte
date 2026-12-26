@@ -107,20 +107,40 @@
 		);
 	});
 
+	/** Where the strip was put at the page it opened on; undefined once the user scrolls. */
+	let placedAt: number | undefined;
+
+	function place(root: HTMLElement) {
+		const slot = slots[view.current];
+		if (placedAt === undefined || !slot) return;
+		slot.scrollIntoView({ block: slot.offsetHeight < root.clientHeight ? 'center' : 'start' });
+		placedAt = root.scrollTop;
+	}
+
+	function measure(root: HTMLElement) {
+		const { top, bottom } = root.getBoundingClientRect();
+		const middle = (top + bottom) / 2;
+		const inViewport: number[] = [];
+		let centered: number | undefined;
+		for (const [index, slot] of slots.entries()) {
+			const page = slot.getBoundingClientRect();
+			// A page can overlap the edge of the screen by a fraction of a pixel.
+			if (page.bottom > top + 1 && page.top < bottom - 1) inViewport.push(index);
+			if (page.top <= middle && page.bottom > middle) centered = index;
+		}
+		view.setViewport(inViewport);
+		if (placedAt !== undefined) return;
+		// A short last page never reaches the middle of the screen.
+		const atEnd = root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 1;
+		view.current = atEnd ? view.count - 1 : (centered ?? view.current);
+	}
+
 	$effect(() => {
 		if (layout !== 'strip' || !scroller) return;
 		const root = scroller;
-		const inViewport = new Set<number>();
-		let centered: number | undefined;
 		// Until the user scrolls, the strip stays at the page it opened on while images change its size.
-		let placedAt: number | undefined = 0;
+		placedAt = 0;
 		root.style.overflowAnchor = 'none';
-		const place = () => {
-			const slot = slots[untrack(() => view.current)];
-			if (placedAt === undefined || !slot) return;
-			slot.scrollIntoView({ block: slot.offsetHeight < root.clientHeight ? 'center' : 'start' });
-			placedAt = root.scrollTop;
-		};
 		const onscroll = () => {
 			if (placedAt !== undefined) {
 				const end = root.scrollHeight - root.clientHeight;
@@ -128,53 +148,31 @@
 				placedAt = undefined;
 				root.style.overflowAnchor = '';
 			}
-			follow();
+			measure(root);
 		};
-		const pageOf = ({ target }: IntersectionObserverEntry) =>
-			Number(target instanceof HTMLElement ? target.dataset.page : undefined);
-		const follow = () => {
-			if (placedAt !== undefined) return;
-			// A short last page never reaches the middle of the screen.
-			const atEnd =
-				root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 1;
-			if (atEnd) view.current = view.count - 1;
-			else if (centered !== undefined) view.current = centered;
-		};
-		const viewport = new IntersectionObserver(
-			(entries) => {
-				for (const entry of entries) {
-					if (entry.isIntersecting) inViewport.add(pageOf(entry));
-					else inViewport.delete(pageOf(entry));
-				}
-				view.inViewport = [...inViewport].sort((a, b) => a - b);
-				follow();
-			},
-			// A page that only touches the edge of the screen also counts as intersecting.
-			{ root, rootMargin: '-1px 0px' }
-		);
-		const middle = new IntersectionObserver(
-			(entries) => {
-				for (const entry of entries) if (entry.isIntersecting) centered = pageOf(entry);
-				follow();
-			},
-			{ root, rootMargin: '-50% 0px -50% 0px' }
-		);
-		const sizes = new ResizeObserver(place);
+		const sizes = new ResizeObserver(() => {
+			place(root);
+			measure(root);
+		});
 		sizes.observe(root);
-		for (const slot of slots) {
-			sizes.observe(slot);
-			viewport.observe(slot);
-			middle.observe(slot);
-		}
+		for (const slot of slots) sizes.observe(slot);
 		root.addEventListener('scroll', onscroll, { passive: true });
 		return () => {
 			sizes.disconnect();
-			viewport.disconnect();
-			middle.disconnect();
 			root.removeEventListener('scroll', onscroll);
 			root.style.overflowAnchor = '';
-			view.inViewport = [];
+			view.setViewport([]);
 		};
+	});
+
+	// A page whose shape matches its placeholder does not resize, so its shape is awaited here too.
+	$effect(() => {
+		if (layout !== 'strip' || !scroller || view.shapesKnown === 0) return;
+		const root = scroller;
+		untrack(() => {
+			place(root);
+			measure(root);
+		});
 	});
 
 	function rememberShape(index: number) {
@@ -362,6 +360,7 @@
 							alt={`Page ${index + 1}`}
 							draggable="false"
 							onload={() => rememberShape(index)}
+							onerror={() => view.fail(index, 'the image is damaged')}
 							class={layout === 'strip' ? 'block h-auto w-full' : 'max-h-full max-w-full'}
 							{@attach keepShape(page.ratio)}
 						/>
