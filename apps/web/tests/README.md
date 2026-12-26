@@ -1,121 +1,69 @@
 # Playground checks
 
-## Test playground responsiveness
-
-Run this check in desktop Chrome with the Yomi extension disabled. The Playground at `localhost:4321` must have Chrome's Japanese-to-Spanish language pack ready.
-
-From `apps/web`, start the dev server and print the test URL.
-
-```sh
-bunx astro dev --background
-printf 'http://localhost:4321/@fs%s/tests/playground-responsiveness.html\n' "$PWD"
-```
-
-Open the URL, select **Translate strip**, and keep the tab in the foreground. The test passes when the strip finishes translating and the 100 ms timer never waits two seconds. The image URL changes on each reload so the check runs OCR every time.
+Run commands from `apps/web`. See the [MacBook Pro results](../../../docs/benchmark.md) for a sample report.
 
 ## Measure translation latency
 
-Run the benchmark in desktop Google Chrome with WebGPU, in a separate profile. The benchmark writes its own translations and series context to the playground's storage.
-
-From `apps/web`, start the dev server and print the benchmark URL.
+1. Run the commands below. Open the printed URL in a separate desktop Chrome profile with WebGPU.
+2. Click **Prepare models**. Wait for the Japanese-to-Spanish pack and models to download.
+3. Reload, click **Measure Chrome**, and keep the tab visible. Save the JSON at **Complete**.
+4. Reload and repeat with **Measure Qwen3 4B**.
 
 ```sh
 bunx astro dev --background
 printf 'http://localhost:4321/@fs%s/tests/translation-benchmark.html\n' "$PWD"
 ```
 
-1. Open the URL, select **Prepare models**, and wait for the Japanese-to-Spanish Chrome language pack and the Yomi models to finish downloading.
-2. Reload the page, select **Measure Chrome**, and keep the tab in the foreground. Save the JSON output when the status reads **Complete**.
-3. Reload the page, select **Measure Qwen3 4B**, and save the second report.
+The benchmark saves results and context in playground storage. It runs one cold page, five warm pages, then reopens those five. Downloads and font setup happen before timing.
 
-Each run starts with a cold pass on the first image, then runs five pages with the same model sessions. The run timer starts after the weight check. The per-page total covers the shared `JobRunner` from submission through PNG encoding and ends before the overlay draws. With Qwen3 4B, `firstBubbleMs` is the time from submission until the job sends the reader its first translated and cleaned bubble. The four `stageMs` fields come from User Timing. Translation and cleaning overlap. Chrome also reports session creation time on the first page and one duration per bubble.
+| Milliseconds               | What the timer covers                                            |
+| -------------------------- | ---------------------------------------------------------------- |
+| `stageMs.queue`, `lookup`  | Runner wait, then saved text and positions on a cache hit        |
+| `prepare`, `image`         | Translator setup, then image fetch and decode                    |
+| `detect`, `read`           | Detection and OCR, excluding model initialization                |
+| `translate`, `clean`       | Dialogue and background repair in parallel. Never add them.      |
+| `save`                     | Writing a fresh result                                           |
+| `firstBubbleMs`, `totalMs` | Submission to first clean Qwen bubble and to all encoded patches |
+| `drawMs`, `throughDrawMs`  | Final patch decode and draw, and elapsed time through that draw  |
 
-Compare `ocrSha256` and `patchSha256` between runs to check the ordered OCR regions and encoded patches. For OCR changes, also check the bottom-left ad in the color sample `ppc-literacy01.jpg`. Its date uses placeholders, so a fully specified date is an OCR error.
+Chrome session creation and per-text calls fall inside translation. Compare `ocrSha256` and `patchSha256` across runs. Saved text and positions must match the warm run. The final draw excludes browser compositing.
 
-The benchmark runs the shared pipeline in a window on the Astro dev server. WASM runs on one thread there. Use the extension's offscreen document to confirm the results before keeping a change that depends on WASM threading, job scheduling, or worker transfers.
+The playground uses one WASM thread. Confirm threading, queue, and transfer changes in the extension.
+
+## Automated checks
+
+Install Chromium once with `bunx playwright install chromium`. Playwright starts Astro or reuses port 4321. For another port, check `bunx astro dev status` and set `PORT`. Reports go to `node_modules/.cache/playwright-results`.
 
 ## Measure page scheduling
 
-Run this benchmark after any change to how the reader queues jobs or how `JobRunner` runs them. It stacks six pages of one chapter in the playground reader, translates a warm-up page, and then measures how long the page on screen waits in two cases. In the scroll case, the site translates as the user scrolls, and the user jumps from page 1 to page 5 while page 1 translates. In the click case, the user clicks **Translate** on pages 1 and 2, jumps to page 5 and clicks it. The test fails unless every round finishes the pages in the order the reader should pick them: 1, 5, 6, 4 in the scroll case, so the page below goes before the page above, and 1, 5, 2 in the click case.
+Run `bun run bench:page-scheduling`. The default uses a Chrome stand-in for three rounds. Set `TRANSLATOR=local` for Qwen3 or `ROUNDS` to change the count. Qwen needs WebGPU and caches 2.3 GB per profile.
 
-From `apps/web`, run the Playwright test.
-
-```sh
-bunx playwright install chromium
-bun run bench:page-scheduling
-```
-
-Playwright starts Astro or uses the server on port 4321. If Astro starts in the background and Playwright exits early, run `bunx astro dev status` and set `PORT` to the running server’s port before retrying. By default, a stand-in for Chrome's translator takes the time Chrome's translator took in the translation benchmark, because Chrome for Testing cannot download a language pack. Set `TRANSLATOR=local` to measure with Qwen3 4B. That run needs WebGPU, and the first one downloads the model, about 2.3 GB, into a profile under `node_modules/.cache/page-scheduling-profile`. Set `ROUNDS` to change the number of rounds, three by default.
-
-The test saves its report as `page-scheduling-chrome.json` or `page-scheduling-local.json` under `node_modules/.cache/playwright-results`. Each Qwen scenario starts with empty series context in the benchmark profile. For each round, `visibleMs` measures the time from the jump or click until the complete translation canvas lines up with page 5, and `finishedInOrder` lists the pages in the order they finished. In the scroll case, `nextAfterVisibleMs` is the time from then until page 6 finishes. Each page also gives when its job was requested, started, reached translation and finished.
-
-The page runs the reader with the playground's worker, which is not cross-origin isolated, so WASM runs on one thread. Confirm a change in the extension's offscreen document before you keep it.
+Jump to page 5 while page 1 runs. The test expects 1, 5, 6, 4 on scroll and 1, 5, 2 on click. Check `visibleMs`, `nextAfterVisibleMs`, and `finishedInOrder` in `page-scheduling-<translator>.json`.
 
 ## Measure the local model
 
-Run this benchmark after any change to the local model's prompt, answer format, or series context. It translates the reference Japanese text of nine OpenMantra pages with Qwen3 4B, three pages for each of three series in reading order, so OCR does not change the input. The run needs WebGPU, so it runs only on a machine with a GPU, not in CI.
+Run `bun run bench:local-translation` with WebGPU. Qwen3 translates nine fixed OpenMantra pages without OCR. The first run downloads 2.3 GB. Set `ROUNDS` for repeats.
 
-From `apps/web`, run the Playwright test.
-
-```sh
-bunx playwright install chromium
-bun run bench:local-translation
-```
-
-The test starts the dev server, or reuses one on port 4321. Set `PORT` to use another port, for example when another checkout's server already uses 4321. The first run downloads the model, about 2.3 GB, into a profile under `node_modules/.cache/local-translation-profile`. Later runs reuse it. One round takes about a minute after the model loads. Set `ROUNDS` to run more rounds, because sampling makes each round differ by a few percent.
-
-The test saves its report as `local-translation.json` under `node_modules/.cache/playwright-results`. For each page, the report gives the time, the time to its first translation as `firstTranslationMs`, the translations next to OpenMantra's English text, and one entry per request to the model with its prompt and completion tokens, time to first token, and decoding speed, and the answer itself when it did not finish. `pagesWithoutRefresh` gives the median time to the whole page and to its first translation over the pages that did not refresh the summary and glossary. A page that fails both attempts appears with its `error`, the run goes on without adding it to the series context, and the test fails at the end. The run stops when a page finishes without streaming any translation. The test also fails when the dev server reloads the page during a run, and when the model compiles a WebGPU pipeline with the synchronous `createComputePipeline`, which freezes the screen. The report counts those pipelines in `synchronousPipelines`.
+Check `local-translation.json` for first text, full page, tokens, errors, and summary refreshes. The test rejects missing streams, reloads, synchronous GPU compilation, and failed retries.
 
 ## Check OCR quality
 
-Run this check after any change to detection or OCR. It detects and reads every Japanese playground sample and compares the text with each sample's reference. The **OCR quality** workflow runs it on every pull request that changes the engine or the samples.
+Run `bun run test:ocr-quality` for multithreaded WASM. Compare `sources` in `ocr-quality.json`. The recorded error rate is 2.48%. CI fails above 4.5%. Check that the ad on `ppc-literacy01` keeps its date placeholders.
 
-From `apps/web`, run the Playwright test.
-
-```sh
-bunx playwright install chromium
-bun run test:ocr-quality
-```
-
-The test starts the dev server, or reuses one on port 4321. It hides WebGPU and adds cross-origin isolation headers, so the models run on the WASM path with several threads, as on a device without a GPU. It fails when the character error rate passes 4.5%. On `main` with the cached decoder, the rate is 2.48%. The test saves its report as `ocr-quality.json` under `node_modules/.cache/playwright-results`.
-
-The report gives the total `yomi:read` and the character error rate against the reference text. Each reference line counts the edits to the closest text read on its page, so a line the detector missed counts as fully wrong. Compare two reports page by page through their `sources`. Also check the bottom-left ad of `ppc-literacy01`: its date uses placeholders, so a fully specified date is an OCR error.
-
-To read on WebGPU instead, start the dev server, open `tests/ocr-quality.html` under `/@fs` as in the translation benchmark, and select **Read every sample**.
+For WebGPU, open `ocr-quality.html` in place of the benchmark file and select **Read every sample**.
 
 ## Check downloads
 
-Run this check after any change to the overlay, the lettering or downloads. It translates two playground pages with the playground's reader, a stand-in for Chrome's translator and lettering settings other than the defaults, then downloads the first page with **Download** and both pages as a ZIP while the second page translates again.
-
-From `apps/web`, run the Playwright test.
-
-```sh
-bunx playwright install chromium
-bun run test:download
-```
-
-The test starts the dev server, or reuses one on port 4321. Its profile under `node_modules/.cache/download-profile` keeps the models between runs, so only the first run downloads them. The page is not cross-origin isolated, like the playground. The pages show at their natural size with a device pixel ratio of 1, so the overlay's canvas has the image's resolution. The test fails when the downloaded PNG differs from the page with its overlay on more than 0.1% of the pixels, when it barely differs from the original page, or when the ZIP does not hold the pages in document order, each one byte for byte as downloaded alone, even when the site hides a page before the ZIP.
+Run `bun run test:download`. It compares the PNG with the overlay at native resolution, allows 0.1% differing pixels, and checks ZIP order and contents with a hidden page.
 
 ## Check the reader
 
-Run this check after any change to how the reader shows a translation. It opens the playground, replaces the worker that translates with a stand-in that needs no model, and presses the shortcuts while a translation is still arriving. It also checks that a download asks for the chosen lettering, in the page's own language and at the size it shows on screen. Shortcuts that Chrome assigns to the extension are covered by `apps/extension/tests/popup.spec.ts`.
+Run `bun run test:reader` for shortcuts during translation and download settings. A stand-in worker replaces the models. See the [popup test](../../extension/README.md#test-the-popup) for Chrome shortcuts.
 
-From `apps/web`, run the Playwright test.
+## Test playground responsiveness
 
-```sh
-bunx playwright install chromium
-bun run test:reader
-```
+Open `playground-responsiveness.html` in place of the benchmark file. Disable the extension and install Chrome's Japanese-to-Spanish pack. Click **Translate strip**. Keep the tab visible. The 100 ms timer must never stall for two seconds.
 
 ## Check glossary placeholders
 
-Run this check after changing how Chrome's translator gets glossary terms. It translates the 28 OpenMantra lines that contain one of ten names, in Japanese to Spanish and Japanese to English, and counts the lines whose placeholders all came back. Use desktop Google Chrome with both language packs.
-
-From `apps/web`, start the dev server and print the URL.
-
-```sh
-bunx astro dev --background
-printf 'http://localhost:4321/@fs%s/tests/glossary-placeholders.html\n' "$PWD"
-```
-
-Open the URL and select **Measure**. The click lets Chrome download a missing language pack. When the status reads **Complete**, the report lists `placeholdersKept` out of `texts` for each language and, for each line, the text sent with placeholders and the translation.
+Open `glossary-placeholders.html` the same way in desktop Chrome. Click **Measure** and allow the English and Spanish packs to download. Check `placeholdersKept` across 28 Japanese lines per language.

@@ -1,43 +1,42 @@
 # Yomi — Manga Translator
 
-A Chrome MV3 extension (`apps/extension`) that translates manga images in place on any website with `packages/engine`, plus a landing page (`apps/web`, Astro). Read `docs/architecture.md` before changing the pipeline, the package layout, or how models are loaded and stored.
+Read `docs/architecture.md` before changing the pipeline, package layout, model loading, or storage.
 
 ## Local-first
 
-Images never leave the user's device: detection, OCR, text removal and rendering always run locally. There is no backend. The only network traffic is downloading pinned model weights and, when the user configured their own API key, sending bubble text and series context to that provider.
+Keep images, detection, OCR, cleanup, and rendering on the device. Yomi has no backend. Only download pinned weights and, when the reader configures a provider, send it dialogue and series context.
 
 ## Stated facts
 
-A change that alters a fact the repo states elsewhere updates every statement of it in the same change. Facts include a measurement, a model, a feature, a command, or an issue's state. Statements live in `docs/`, the READMEs, `AGENTS.md`, and the landing page (`apps/web/src/landing` and `apps/web/src/components/landing`). Before you commit, search the repo for the old value and for the names the change touches, and leave no stale copy.
+Before committing, search for changed names and old values. Update every affected measurement, model, feature, command, and issue status in the same change. Check `docs/`, READMEs, `AGENTS.md`, `apps/web/src/landing`, and `apps/web/src/components/landing`.
 
-## Commits and pull requests
-
-Use Conventional Commits.
+Use Conventional Commits for commits and PRs.
 
 ## UI
 
-Read `DESIGN.md` before changing any interface.
+Read `DESIGN.md` first.
 
-- Primitives first: build every Svelte interface from the shadcn-svelte primitives in `packages/svelte-ui`, composed and styled through their variants and the theme tokens in `packages/theme/theme.css`.
-- Components in `packages/svelte-ui/src/components/ui` stay as the shadcn-svelte registry generates them. Change their look through `packages/theme/theme.css` and `packages/svelte-ui/components.json`.
-- Write a custom component only when no primitive or composition of primitives covers the need. Build it from UI SDK (`@ui-sdk/svelte`, see the `ui-sdk` skill), not from bits-ui, and style it with the theme tokens.
-- A component more than one app can use goes in `packages/svelte-ui`, or in `packages/reader` when it needs the engine; a component only one app uses stays in that app.
-- `packages/theme` is framework-free CSS shared by every UI package; components for another framework get their own package (for example `react-ui`).
+- Compose shadcn-svelte primitives from `packages/svelte-ui`. Use variants and `packages/theme/theme.css`.
+- Keep registry files in `packages/svelte-ui/src/components/ui` intact. Change tokens or `packages/svelte-ui/components.json`.
+- When primitives cannot cover a need, use `@ui-sdk/svelte` and theme tokens. Follow the `ui-sdk` skill. Avoid bits-ui.
+- Keep app-specific components in their app. Share components in `packages/svelte-ui` or, for engine consumers, `packages/reader`.
+- Keep `packages/theme` framework-free. Give each framework its own component package.
 
 ## Engine
 
-- Each pipeline stage is a folder under `packages/engine/src/`. Apps reach the engine only through its public exports.
-- Each ONNX model runs on the backend measured fastest for it and also runs on WASM alone, for devices without WebGPU; `docs/architecture.md` records the measurements. The local LLM is the exception: it runs only on WebGPU and is not offered without it.
-- Pin every model to a Hugging Face commit and verify its SHA-256 before use.
+- Give each stage a folder in `packages/engine/src/`. Apps use public exports only.
+- Run each ONNX model on its fastest measured backend and support WASM alone. Record measurements in `docs/architecture.md`. Offer the local LLM only with WebGPU.
+- Pin models to Hugging Face commits. Verify SHA-256 before use.
 
 ## Extension (MV3)
 
-- Models run in the offscreen document. The service worker only routes messages and captures the visible tab; the content script only finds images, lets the user select an area and renders.
-- Bundle every JavaScript and WASM file, including ONNX Runtime's `.wasm` and `.mjs` files and each WebLLM model library. Only model weights download at runtime.
+Run models in the offscreen document. The service worker routes messages and captures the visible tab. The content script finds images, handles area selection, and draws translations.
+
+Bundle all JavaScript and WASM, including ONNX Runtime's `.wasm` and `.mjs` and every WebLLM model library. Download only weights at runtime.
 
 ## Dev servers
 
-When you finish a change, start this checkout's web app and extension so the user can try them, and give the user the web URL. Both keep running after your task ends.
+After changes, leave both apps running in this checkout and share the web URL.
 
-- Web: `bunx astro dev --background` in `apps/web`, on port 4321 or the next free one. Check it with `bunx astro dev status` and stop it with `bunx astro dev stop`.
-- Extension: `bun run dev` in `apps/extension`. WXT opens Chrome with the extension loaded and reloads it on changes. The profile lives in `apps/extension/.wxt/chrome-data`, so models download once per checkout.
+- In `apps/web`, run `bunx astro dev --background` on port 4321 or the next free port. Verify with `bunx astro dev status`. Stop with `bunx astro dev stop`.
+- In `apps/extension`, run `bun run dev`. WXT reloads Chrome and keeps models in `.wxt/chrome-data`.

@@ -8,6 +8,7 @@
 		"./base64": "./src/base64.ts",
 		"./commands": "./src/commands.ts",
 		"./compose": "./src/compose.ts",
+		"./drawing": "./src/drawing.ts",
 		"./job": "./src/job.ts",
 		"./lettering": "./src/lettering.ts",
 		"./run-job": "./src/run-job.ts",

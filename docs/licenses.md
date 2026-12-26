@@ -1,10 +1,10 @@
 # Third-party licenses
 
-Yomi's own code is under the [GPL-3.0](../LICENSE). This page lists what the extension bundles or downloads from others, and under which license. The options page also shows each model's license next to its size.
+Yomi uses [GPL-3.0](../LICENSE). Settings shows each model's license and size.
 
 ## Downloaded at runtime
 
-Each file is pinned to a commit and checked against its SHA-256 before use. The pins live in `packages/engine/src/models.ts` and `packages/engine/src/translation/local-models/`.
+Yomi checks SHA-256 against the pins in `packages/engine/src/models.ts` and `packages/engine/src/translation/local-models/`.
 
 | Model                                       | Used for                         | Source                                                                                                                                                                                    | License    |
 | ------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
@@ -33,4 +33,4 @@ The model card of `ogkalu/aot-inpainting` says MIT, but the weights are the chec
 
 ## Test pages
 
-The pages on the website's playground come from OpenMantra (CC BY-NC 4.0) and Pepper&Carrot (CC BY 4.0). They are not part of the extension. See `apps/web/public/samples/LICENSES.md`.
+The [playground samples](../apps/web/public/samples/LICENSES.md) have separate licenses. The extension excludes them.

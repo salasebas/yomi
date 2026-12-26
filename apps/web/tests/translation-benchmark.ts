@@ -11,6 +11,9 @@ import {
 	pipelineModels,
 	useOnnxRuntimeFiles
 } from '@yomi/engine';
+import { decodePatches, drawTranslation } from '@yomi/reader/drawing';
+import { fontOf, LetteringPreferences, loadLetteringFont } from '@yomi/reader/lettering';
+import { letteringFontUrl } from '../src/playground/lettering-fonts';
 import type { TranslatorKind } from '@yomi/reader/job';
 import { JobRunner } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
@@ -23,7 +26,17 @@ const cases = [
 	{ sample: 'variant-tencho_isoro-020-q12', series: 'tencho' },
 	{ sample: 'variant-tojime_no_siora-009-011-strip', series: 'tojime' }
 ] as const;
-const stages = ['detect', 'read', 'translate', 'clean'] as const;
+const stages = [
+	'queue',
+	'lookup',
+	'prepare',
+	'image',
+	'detect',
+	'read',
+	'translate',
+	'clean',
+	'save'
+] as const;
 const targetLanguage = 'es';
 
 function requireValue<T>(value: T | null | undefined, name: string): T {
@@ -67,6 +80,9 @@ async function verifyModels(includeQwen: boolean): Promise<void> {
 
 async function benchmark(translator: TranslatorKind): Promise<void> {
 	await verifyModels(translator === 'local');
+	const lettering = LetteringPreferences.parse({});
+	const font = fontOf(lettering, targetLanguage);
+	await loadLetteringFont(font, letteringFontUrl(font), document.fonts);
 	const bubbleMs: number[] = [];
 	let chromeSession: Promise<Translator> | undefined;
 	let createChromeMs: number | undefined;
@@ -104,10 +120,13 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 	};
 
 	try {
-		for (const [index, fixture] of [cases[0], ...cases].entries()) {
+		const passes = [cases[0], ...cases, ...cases];
+		const freshPages = new Map<string, string>();
+		for (const [index, fixture] of passes.entries()) {
+			const cached = index > cases.length;
 			const { sample, series } = fixture;
 			const modelState = index === 0 ? 'cold' : 'warm';
-			status.textContent = `Running ${index + 1} of ${cases.length + 1} (${modelState}): ${sample}`;
+			status.textContent = `Running ${index + 1} of ${passes.length} (${cached ? 'saved' : modelState}): ${sample}`;
 			for (const stage of stages) performance.clearMeasures(`yomi:${stage}`);
 			bubbleMs.length = 0;
 			const imageUrl = new URL(`/samples/ja/${sample}.jpg`, location.href);
@@ -127,7 +146,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 					notes: NO_NOTES,
 					bubblesOnly: false,
 					resultLifetime: 'forever',
-					cache: 'refresh'
+					cache: cached ? 'read' : 'refresh'
 				},
 				(report) => {
 					if (report.kind === 'bubble') firstBubbleMs ??= milliseconds(performance.now() - start);
@@ -135,18 +154,48 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 				{ incognito: false }
 			);
 			const totalMs = milliseconds(performance.now() - start);
-			if (result.fromCache || result.page.regions.length === 0)
-				throw new Error(`Expected a fresh page with text for ${sample}`);
+			if (result.fromCache !== cached || !result.page.regions.length || !result.patches.length)
+				throw new Error(
+					`Expected a ${cached ? 'saved' : 'fresh'} page with text and patches for ${sample}`
+				);
+			const drawStart = performance.now();
+			const patches = await decodePatches(result.patches);
+			try {
+				const canvas = new OffscreenCanvas(result.page.width, result.page.height);
+				const context = requireValue(canvas.getContext('2d'), 'canvas context');
+				drawTranslation(
+					context,
+					{ page: result.page, patches, targetLanguage },
+					{ lettering, scale: 1 }
+				);
+			} finally {
+				for (const patch of patches) patch.bitmap.close();
+			}
+			const end = performance.now();
+			const pageHash = await fingerprint(result.page);
+			if (cached && freshPages.get(sample) !== pageHash)
+				throw new Error(`Saved text or positions changed for ${sample}`);
+			if (!cached) freshPages.set(sample, pageHash);
 			const stageMs = Object.fromEntries(
-				stages.map((stage) => {
+				stages.flatMap((stage) => {
 					const entries = performance.getEntriesByName(`yomi:${stage}`, 'measure');
+					const expected = cached
+						? ['queue', 'lookup', 'image', 'clean'].includes(stage)
+						: stage !== 'lookup';
+					if (!expected) {
+						if (entries.length) throw new Error(`Unexpected yomi:${stage}`);
+						return [];
+					}
 					if (entries.length !== 1 || !entries[0]) throw new Error(`Missing yomi:${stage}`);
-					return [stage, milliseconds(entries[0].duration)];
+					return [[stage, milliseconds(entries[0].duration)]];
 				})
 			);
 			rows.push({
 				sample,
 				modelState,
+				fromCache: result.fromCache,
+				drawMs: milliseconds(end - drawStart),
+				throughDrawMs: milliseconds(end - start),
 				bubbles: result.page.regions.length,
 				totalMs,
 				firstBubbleMs,
