@@ -48,6 +48,7 @@ export type ImageStatus =
 	  }
 	| ({
 			readonly kind: 'done';
+			readonly translationLabel: string;
 			/** The patches as the job sent them, to draw the image again at full resolution. */
 			readonly encodedPatches: readonly EncodedPatch[];
 	  } & Drawing)

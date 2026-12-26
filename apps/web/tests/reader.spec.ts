@@ -1,3 +1,4 @@
+import type { JobProgress, JobUpdate } from '@yomi/reader/job';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.use({ channel: 'chromium' });
@@ -24,7 +25,13 @@ test.beforeEach(async ({ page }) => {
 	await page.goto('/playground', { waitUntil: 'networkidle' });
 });
 
-function report(page: Page, update: object): Promise<boolean> {
+const freshChrome = {
+	fromCache: false,
+	selected: 'chrome',
+	provenance: { actual: 'chrome', elapsedMs: 25 }
+} as const;
+
+function report(page: Page, update: JobUpdate): Promise<boolean> {
 	return page.evaluate(
 		(detail) => window.dispatchEvent(new CustomEvent('test:update', { detail })),
 		update
@@ -35,7 +42,7 @@ test('Alt+Shift+O and Shift hide a translation, even while it is still arriving'
 	page
 }) => {
 	const box = { x1: 100, y1: 100, x2: 300, y2: 300 };
-	const region = { kind: 'free', texts: [box], source: '\u732b', translation: 'A cat' };
+	const region = { kind: 'free' as const, texts: [box], source: '\u732b', translation: 'A cat' };
 	const size = { width: 1000, height: 1400 };
 	const translation = page.locator('[data-yomi-frame] canvas');
 
@@ -50,10 +57,20 @@ test('Alt+Shift+O and Shift hide a translation, even while it is still arriving'
 	await expect(translation).toHaveCount(0);
 	await report(page, {
 		kind: 'done',
-		result: { page: { ...size, regions: [region] }, patches: [] }
+		result: {
+			selected: 'chrome',
+			fromCache: true,
+			provenance: { actual: 'nano', elapsedMs: 215 },
+			page: { ...size, regions: [region] },
+			patches: []
+		}
 	});
 	await expect(page.locator('[data-yomi-frame="done"]')).toBeAttached();
 	await expect(translation).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Translation', exact: true })).toHaveAttribute(
+		'title',
+		"Translation · Saved · Gemini Nano (215 ms) · Selected: Chrome's translator"
+	);
 	await page.keyboard.press('Alt+Shift+KeyO');
 	await expect(translation).toHaveCount(1);
 
@@ -89,10 +106,10 @@ test('a download asks for the chosen lettering at the size the image shows on sc
 	await page.keyboard.press('Alt+Shift+KeyM');
 	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
 	const box = { x1: 100, y1: 100, x2: 300, y2: 300 };
-	const region = { kind: 'free', texts: [box], source: '\u732b', translation: 'A cat' };
+	const region = { kind: 'free' as const, texts: [box], source: '\u732b', translation: 'A cat' };
 	await report(page, {
 		kind: 'done',
-		result: { page: { width: 1000, height: 1400, regions: [region] }, patches: [] }
+		result: { ...freshChrome, page: { width: 1000, height: 1400, regions: [region] }, patches: [] }
 	});
 
 	await pick('Translate into', 'Spanish');
@@ -120,7 +137,7 @@ test('a download asks for the chosen lettering at the size the image shows on sc
 
 test('the button over an image keeps its size through the steps of a job', async ({ page }) => {
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
-	const progress = (step: object) => report(page, { kind: 'progress', progress: step });
+	const progress = (step: JobProgress) => report(page, { kind: 'progress', progress: step });
 	const button = (name: string) =>
 		page.locator('[data-yomi-frame]').getByRole('button', { name, exact: true });
 	const width = async (name: string) => {
@@ -181,10 +198,10 @@ test('an area selected over a translated image replaces that part of its transla
 	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
 	const done = (width: number, height: number, translation: string) => {
 		const texts = [{ x1: 60, y1: 160, x2: width - 60, y2: 400 }];
-		const region = { kind: 'free', texts, source: '猫', translation };
+		const region = { kind: 'free' as const, texts, source: '猫', translation };
 		return report(page, {
 			kind: 'done',
-			result: { page: { width, height, regions: [region] }, patches: [] }
+			result: { ...freshChrome, page: { width, height, regions: [region] }, patches: [] }
 		});
 	};
 	await done(1000, 1400, 'A cat sleeps');
@@ -221,7 +238,7 @@ test('only a user action chooses from the menu on a narrow image', async ({ page
 	const done = () =>
 		report(page, {
 			kind: 'done',
-			result: { page: { width: 1000, height: 1400, regions: [] }, patches: [] }
+			result: { ...freshChrome, page: { width: 1000, height: 1400, regions: [] }, patches: [] }
 		});
 	await hoverBelowStickyBars(image);
 	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
@@ -272,10 +289,10 @@ test('only a user action saves a glossary term and retranslates the image', asyn
 	await page.keyboard.press('Alt+Shift+KeyM');
 	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
 	const box = { x1: 100, y1: 100, x2: 300, y2: 300 };
-	const region = { kind: 'free', texts: [box], source: '猫', translation: 'Cat' };
+	const region = { kind: 'free' as const, texts: [box], source: '猫', translation: 'Cat' };
 	await report(page, {
 		kind: 'done',
-		result: { page: { width: 1000, height: 1400, regions: [region] }, patches: [] }
+		result: { ...freshChrome, page: { width: 1000, height: 1400, regions: [region] }, patches: [] }
 	});
 	await page.getByRole('button', { name: 'More actions' }).click();
 	await page.getByRole('menuitem', { name: 'Add a term' }).click();

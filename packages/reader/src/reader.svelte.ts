@@ -1,3 +1,4 @@
+import { translationLabel } from './labels';
 import type { TranslatedPage, PageRegion } from '@yomi/engine';
 import { boxBetween, cropCapture, MIN_AREA_SIDE, type ViewportRect } from './area';
 import { blobToDataUrl } from './base64';
@@ -797,6 +798,7 @@ export class Reader {
 								image.status = {
 									kind: 'done',
 									page: update.result.page,
+									translationLabel: translationLabel(update.result),
 									patches,
 									encodedPatches: update.result.patches,
 									targetLanguage

@@ -201,7 +201,7 @@
 						<Button
 							{size}
 							variant="secondary"
-							title={iconOnly ? toggle : undefined}
+							title={toggle + ' · ' + target.status.translationLabel}
 							aria-pressed={target.showOriginal}
 							onclick={() => (target.showOriginal = !target.showOriginal)}
 						>

@@ -1,3 +1,4 @@
+import type { TranslationProvenance } from '../translation/provenance';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { z } from 'zod';
 import type { TranslatedPage } from '../pipeline';
@@ -8,6 +9,7 @@ import type { GlossaryTerm, GlossaryTermKey } from '../translation/glossary';
 
 /** A translated page: boxes, source text and translations, never the image itself. */
 export interface CachedPage extends TranslatedPage {
+	readonly provenance?: TranslationProvenance;
 	/** From `imageKey`. */
 	readonly imageKey: string;
 	readonly bubblesOnly: boolean;

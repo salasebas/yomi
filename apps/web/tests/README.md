@@ -26,6 +26,10 @@ The benchmark saves results and context in playground storage. It runs one cold 
 | `firstBubbleMs`, `totalMs` | Submission to first clean Qwen bubble and to all encoded patches |
 | `drawMs`, `throughDrawMs`  | Final patch decode and draw, and elapsed time through that draw  |
 
+Each row records the selected translator in `selected` and the translator that produced the text in `provenance.actual`. On a cache hit, `fromCache` is true and the durations in `provenance` belong to the original translation. The benchmark rejects results without translator details.
+
+`provenance.elapsedMs` covers the successful call. For the local model and API providers it includes series context reads and writes. For Nano it covers session creation through validation. If Chrome takes over, `fallback.elapsedMs` measures the Nano attempt or the availability check when Nano was unavailable or the check timed out. Chrome fallback time starts after the pack check. When you select Chrome directly, its time includes glossary lookup and term protection.
+
 Chrome session creation and per-text calls fall inside translation. Compare `ocrSha256` and `patchSha256` across runs. Saved text and positions must match the warm run. The final draw excludes browser compositing.
 
 The playground uses one WASM thread. Confirm threading, queue, and transfer changes in the extension.

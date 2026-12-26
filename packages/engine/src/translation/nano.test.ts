@@ -1,5 +1,6 @@
+import type { TranslationProvenance } from './provenance';
 import 'fake-indexeddb/auto';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { clearSeriesContexts } from '../storage/database';
 import { prepareNano, NanoSetupError } from './nano';
 
@@ -138,4 +139,70 @@ test('cancelling a pending prompt releases the model without starting the fallba
 	controller.abort();
 	await expect(answer).rejects.toMatchObject({ name: 'AbortError' });
 	expect(destroyed()).toBe(true);
+});
+
+test.each(['nano', 'unavailable', 'timeout', 'rejected', 'failed'] as const)(
+	'identical output identifies the translator and timing for %s',
+	async (scenario) => {
+		installPack();
+		if (scenario !== 'unavailable')
+			install(async () => {
+				if (scenario === 'timeout') throw new DOMException('timed out', 'TimeoutError');
+				if (scenario === 'failed') throw new Error('private diagnostic');
+				if (scenario === 'rejected') return 'private malformed response';
+				return '{"1":"Buenas","2":"Adiós"}';
+			});
+		const outcomes: TranslationProvenance[] = [];
+		const translate = await prepareNano(page, 'es', undefined, false, (result) =>
+			outcomes.push(result)
+		);
+		expect(await translate(texts, partial)).toEqual(['Buenas', 'Adiós']);
+		expect(outcomes).toEqual([
+			scenario === 'nano'
+				? { actual: 'nano', elapsedMs: expect.any(Number) }
+				: {
+						actual: 'chrome',
+						elapsedMs: expect.any(Number),
+						fallback: { reason: scenario, elapsedMs: expect.any(Number) }
+					}
+		]);
+	}
+);
+
+test('a rejected answer cannot claim a Chrome result without its pack', async () => {
+	install(async () => '{}');
+	const outcomes: TranslationProvenance[] = [];
+	const translate = await prepareNano(page, 'es', undefined, false, (result) =>
+		outcomes.push(result)
+	);
+	await expect(translate(texts, partial)).rejects.toBeInstanceOf(NanoSetupError);
+	expect(outcomes).toEqual([]);
+});
+
+test('Chrome time excludes the rejected prompt and the pack check', async () => {
+	let now = 0;
+	const clock = spyOn(performance, 'now').mockImplementation(() => now);
+	try {
+		install(async () => {
+			now += 780;
+			return '{}';
+		});
+		installPack();
+		Object.assign(Translator, {
+			availability: async () => {
+				now += 45;
+				return 'available';
+			}
+		});
+		const outcomes: TranslationProvenance[] = [];
+		const translate = await prepareNano(page, 'es', undefined, false, (result) =>
+			outcomes.push(result)
+		);
+		await translate(texts, partial);
+		expect(outcomes).toEqual([
+			{ actual: 'chrome', elapsedMs: 0, fallback: { reason: 'rejected', elapsedMs: 780 } }
+		]);
+	} finally {
+		clock.mockRestore();
+	}
 });
