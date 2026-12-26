@@ -825,7 +825,14 @@ test('the page picker goes to a page by its picture or its number, in every layo
 	await page.getByRole('radio', { name: 'Double page' }).click();
 	await page.getByRole('button', { name: '15–16 of 20' }).click();
 	await page.getByRole('button', { name: 'Go to page 4', exact: true }).click();
-	await expect(page.getByRole('button', { name: '3–4 of 20' })).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 400 });
+	await page.getByRole('button', { name: '3–4 of 20' }).click();
+	await expect(page.getByRole('button', { name: 'Go', exact: true })).toBeInViewport({ ratio: 1 });
+	const last = page.getByRole('button', { name: 'Go to page 20' });
+	await last.scrollIntoViewIfNeeded();
+	await expect(last).toBeInViewport({ ratio: 0.99 });
+	await last.click();
+	await expect(page.getByRole('button', { name: '19–20 of 20' })).toBeVisible();
 });
 
 test('a page returned to after its image was freed shows its translation without a new job', async ({
@@ -914,6 +921,17 @@ test('closing a volume deletes the copy a reload would open', async ({
 	await openFile(page, archive);
 	await reload(page);
 	await expect(page.getByRole('heading', { name: 'Closed' })).toBeVisible();
+	await page.evaluate(() => {
+		const remove = IDBObjectStore.prototype.delete;
+		IDBObjectStore.prototype.delete = function (key) {
+			if (this.name !== 'volumes') return remove.call(this, key);
+			IDBObjectStore.prototype.delete = remove;
+			throw new Error('Storage unavailable');
+		};
+	});
+	await page.getByRole('button', { name: 'Close volume' }).click();
+	await expect(page.getByText(/Could not delete the local copy/)).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Closed' })).toBeVisible();
 	await closeVolume(page);
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Open file' })).toBeVisible();
@@ -940,6 +958,12 @@ test('a duplicate reader tab owns its own file across reloads', async ({
 	});
 	const second = await duplicate;
 	await expect(second.getByRole('button', { name: 'Open file' })).toBeVisible();
+	await openFile(second, a);
+	await second.getByRole('button', { name: 'Next page' }).click();
+	await expect(second.getByText('2 of 2')).toBeVisible();
+	await first.reload();
+	await expect(first.getByText('1 of 2')).toBeVisible();
+	await second.getByRole('button', { name: 'Close volume' }).click();
 	await openFile(second, b);
 	await expect.poll(() => keptVolumes(first)).toBe(2);
 	await Promise.all([first.reload(), second.reload()]);

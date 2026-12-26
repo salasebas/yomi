@@ -59,7 +59,11 @@ export type ImageStatus =
 	| { readonly kind: 'failed'; readonly error: JobError };
 
 /** The translation to draw: whole once the job ends, the bubbles so far while it works. */
-export function drawingOf(status: ImageStatus): Drawing | undefined {
+export function drawingOf(
+	status:
+		| ImageStatus
+		| ({ readonly kind: 'done' } & Drawing & Omit<FinishedTranslation, 'bubblesOnly'>)
+): Drawing | undefined {
 	if (status.kind === 'done') return status;
 	return status.kind === 'working' ? status.drawing : undefined;
 }

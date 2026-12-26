@@ -76,7 +76,7 @@
 	</Popover.Trigger>
 	<Popover.Content
 		dir="ltr"
-		class="w-96"
+		class="max-h-(--bits-popover-content-available-height) w-96 max-w-(--bits-popover-content-available-width)"
 		aria-label="Pages"
 		collisionPadding={12}
 		onOpenAutoFocus={showCurrent}
@@ -95,7 +95,7 @@
 		</form>
 		<div
 			bind:this={grid}
-			class="relative -mx-1 grid max-h-96 grid-cols-4 gap-2 overflow-y-auto overscroll-contain p-1"
+			class="relative -mx-1 grid max-h-96 min-h-0 grid-cols-4 gap-2 overflow-y-auto overscroll-contain p-1"
 		>
 			{#each view.pages as _, index (index)}
 				{@const current = position.includes(index)}

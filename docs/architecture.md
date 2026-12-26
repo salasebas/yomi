@@ -242,7 +242,7 @@ When WebLLM translates a page again, it omits the earlier translation of that pa
 | Store                  | Holds                                                                                                                                                                                                                  |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Cache API              | ONNX weights, keyed by their pinned URL, and WebLLM weights and model libraries in the caches WebLLM reads.                                                                                                            |
-| IndexedDB              | Translations, image keys, page URLs and titles, series contexts, save times and glossary terms.                                                                                                                        |
+| IndexedDB              | Translations, image keys, page URLs and titles, series contexts, save times, glossary terms, and copies of open volumes in `yomi-open-volumes`.                                                                        |
 | `chrome.storage.local` | Settings, including translation notes, and the API key translator's provider, model and key under their own key, which content scripts never read. Also the last page read of up to 200 volumes. Never `storage.sync`. |
 
 Use **Retranslate** to apply glossary or notes changes to a saved translation. **Add a term** translates the current image again when you save the term.
@@ -261,7 +261,7 @@ Results and series contexts stay until the user clears them, or until one day, o
 
 **History** lists the results newest first, one row per run of results saved on the same page, with a link to that page. Each result keeps the page's URL and `document.title` for it. Deleting a row deletes its results and the series context of its page, and a toast offers to undo it. Version 3 of the database added the page, the image key and the save times. Upgrades from earlier versions clear saved translations and series contexts because the old records lack the referring page address or save time. Version 4 adds the glossary store and keeps version 3 translations and series contexts. The upgrade also preserves the glossary from earlier builds.
 
-The storage card shows the size of IndexedDB from `usageDetails` in `navigator.storage.estimate()`, which only Chromium reports. In the extension's origin, IndexedDB holds only Yomi's database, because WebLLM keeps its weights in the Cache API.
+The storage card shows the size of IndexedDB from `usageDetails` in `navigator.storage.estimate()`, which only Chromium reports. The total includes the glossary and local file copies. Clearing saved translations leaves both in place. WebLLM keeps its weights in the Cache API.
 
 ## Manifest V3 rules
 

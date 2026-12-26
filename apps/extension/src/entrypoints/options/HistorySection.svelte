@@ -30,7 +30,10 @@
 
 	function setLifetime(value: string): void {
 		const chosen = RESULT_LIFETIMES.find((candidate) => candidate === value);
-		if (chosen) void settings.update({ resultLifetime: chosen });
+		if (chosen)
+			void settings
+				.update({ resultLifetime: chosen })
+				.catch(() => toast.error('Could not save the auto-delete setting. Try again.'));
 	}
 
 	const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });

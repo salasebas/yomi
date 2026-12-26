@@ -3,7 +3,7 @@ import { loadSettings, saveSettings, watchSettings, type Settings } from './sett
 /** Settings for an extension page, kept in sync with changes from other pages and tabs. */
 export class SettingsState {
 	private confirmed: Settings;
-	private readonly pending: Partial<Settings>[] = [];
+	private readonly pending: Partial<Pick<Settings, 'readingLayout' | 'readingDirection'>>[] = [];
 	private saved = Promise.resolve();
 	current: Settings;
 
@@ -24,9 +24,12 @@ export class SettingsState {
 		return new SettingsState(await loadSettings());
 	}
 
-	/** Shows the change at once and then saves it. */
 	async update(changes: Partial<Settings>): Promise<void> {
-		this.pending.push(changes);
+		const { readingLayout, readingDirection } = changes;
+		this.pending.push({
+			...(readingLayout && { readingLayout }),
+			...(readingDirection && { readingDirection })
+		});
 		this.refresh();
 		const write = this.saved.then(async () => {
 			try {

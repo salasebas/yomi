@@ -7,6 +7,8 @@
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import * as Empty from '@yomi/svelte-ui/components/empty';
 	import { Input } from '@yomi/svelte-ui/components/input';
+	import { Toaster } from '@yomi/svelte-ui/components/sonner';
+	import { toast } from 'svelte-sonner';
 	import { Spinner } from '@yomi/svelte-ui/components/spinner';
 	import { ModeToggle } from '@yomi/svelte-ui/mode-toggle';
 	import { ModeWatcher } from 'mode-watcher';
@@ -80,17 +82,25 @@
 		if (files.length > 0) void pick({ kind: 'folder', images: folderImages(files) });
 	}
 
-	function close() {
-		clearTabPage();
-		view?.close();
-		view = undefined;
-		forgetOpenVolume().catch((cause: unknown) =>
-			console.error('Yomi could not delete its copy of the volume', { error: cause })
-		);
+	let closing = false;
+	async function close() {
+		if (closing) return;
+		closing = true;
+		try {
+			await forgetOpenVolume();
+			clearTabPage();
+			view?.close();
+			view = undefined;
+		} catch {
+			toast.error('Could not delete the local copy. Try closing the volume again.');
+		} finally {
+			closing = false;
+		}
 	}
 </script>
 
 <ModeWatcher synchronousModeChanges />
+<Toaster />
 
 <svelte:head>
 	<title>{view ? `${view.volume.name} — Yomi` : 'Read a manga file — Yomi'}</title>

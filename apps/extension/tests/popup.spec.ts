@@ -1071,14 +1071,16 @@ test('clearing saved translations empties History and closes the question', asyn
 			request.onsuccess = () => resolve(request.result);
 			request.onerror = () => reject(request.error);
 		});
-		const transaction = database.transaction('pages', 'readwrite');
+		const transaction = database.transaction(['pages', 'series'], 'readwrite');
+		const savedAt = Date.now() - 2 * 86400000;
+		transaction.objectStore('series').put({ series: 'example', savedAt });
 		transaction.objectStore('pages').put({
 			imageKey: 'image',
 			target: 'en',
 			bubblesOnly: false,
 			pageUrl: 'https://manga.example/chapter-1',
 			pageTitle: 'Chapter 1',
-			savedAt: Date.now()
+			savedAt
 		});
 		await new Promise<void>((resolve, reject) => {
 			transaction.oncomplete = () => resolve();
@@ -1088,6 +1090,38 @@ test('clearing saved translations empties History and closes the question', asyn
 	});
 	await settings.reload();
 	await expect(settings.getByText('Chapter 1')).toBeVisible();
+	await settings.evaluate(() => {
+		Object.defineProperty(chrome.storage.local, 'set', {
+			value: async () => {
+				throw new Error('Rejected lifetime');
+			}
+		});
+	});
+	const lifetime = settings.getByRole('combobox', { name: 'Auto-delete translations' });
+	if (await lifetime.evaluate((element) => element instanceof HTMLSelectElement))
+		await lifetime.selectOption('day');
+	else {
+		await lifetime.click();
+		await settings.getByRole('option', { name: 'After one day' }).click();
+	}
+	await expect(
+		settings.getByText('Could not save the auto-delete setting. Try again.')
+	).toBeVisible();
+	await settings.reload();
+	await expect(settings.getByText('Chapter 1')).toBeVisible();
+	expect(
+		await settings.evaluate(async () => {
+			const db = await new Promise<IDBDatabase>((resolve) => {
+				const request = indexedDB.open('yomi');
+				request.onsuccess = () => resolve(request.result);
+			});
+			const count = db.transaction('series').objectStore('series').count();
+			db.close();
+			return new Promise<number>((resolve) => {
+				count.onsuccess = () => resolve(count.result);
+			});
+		})
+	).toBe(1);
 
 	const nav = settings.getByRole('navigation', { name: 'Settings' });
 	await nav.getByRole('link', { name: 'Storage' }).click();
