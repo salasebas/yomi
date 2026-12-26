@@ -43,24 +43,25 @@ export async function nanoAvailability(
 	target: TargetLanguage
 ): Promise<ChromeTranslatorAvailability> {
 	const status = await checkNano(target);
-	return status === 'availability-timeout' ? 'unavailable' : status;
+	return status === 'availability-timeout' || status === 'failed' ? 'unavailable' : status;
 }
 
 async function checkNano(
-	target: TargetLanguage
-): Promise<ChromeTranslatorAvailability | 'availability-timeout'> {
+	target: TargetLanguage,
+	signal?: AbortSignal
+): Promise<ChromeTranslatorAvailability | 'availability-timeout' | 'failed'> {
 	if (typeof LanguageModel === 'undefined') return 'unsupported';
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const deadline = Promise.withResolvers<'availability-timeout'>();
+	const timer = setTimeout(() => deadline.resolve('availability-timeout'), 3000);
+	const abort = () => deadline.reject(signal?.reason);
+	signal?.addEventListener('abort', abort);
 	try {
-		return await Promise.race([
-			LanguageModel.availability(options(target)),
-			new Promise<'availability-timeout'>((resolve) => {
-				timer = setTimeout(() => resolve('availability-timeout'), 3000);
-			})
-		]);
+		return await Promise.race([LanguageModel.availability(options(target)), deadline.promise]);
 	} catch {
-		return 'unavailable';
+		signal?.throwIfAborted();
+		return 'failed';
 	} finally {
+		signal?.removeEventListener('abort', abort);
 		clearTimeout(timer);
 	}
 }
@@ -102,7 +103,7 @@ export async function prepareNano(
 ): Promise<PageTranslate> {
 	signal?.throwIfAborted();
 	const checking = performance.now();
-	const status = await checkNano(target);
+	const status = await checkNano(target, signal);
 	const ready = status === 'available';
 	const checkMs = performance.now() - checking;
 	signal?.throwIfAborted();
@@ -119,7 +120,8 @@ export async function prepareNano(
 				const attempt: NanoAttempt = ready
 					? await tryNano(request, signal)
 					: {
-							reason: status === 'availability-timeout' ? status : 'unavailable',
+							reason:
+								status === 'availability-timeout' || status === 'failed' ? status : 'unavailable',
 							elapsedMs: checkMs
 						};
 				signal?.throwIfAborted();
