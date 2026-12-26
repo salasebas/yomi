@@ -8,7 +8,7 @@
 	import RectangleVerticalIcon from '@lucide/svelte/icons/rectangle-vertical';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Reader, ReaderLayer } from '@yomi/reader';
+	import { drawingOf, Reader, ReaderLayer } from '@yomi/reader';
 	import { Button } from '@yomi/svelte-ui/components/button';
 	import { Kbd } from '@yomi/svelte-ui/components/kbd';
 	import { Skeleton } from '@yomi/svelte-ui/components/skeleton';
@@ -49,6 +49,7 @@
 	const layout = $derived(settings.current.readingLayout);
 	const direction = $derived(settings.current.readingDirection);
 	const shown = $derived(view.shown(layout));
+	const position = $derived(layout === 'strip' ? [view.current] : shown);
 	const ahead = $derived(view.ahead(layout));
 
 	let scroller = $state<HTMLElement>();
@@ -57,9 +58,7 @@
 
 	const shownImages = $derived(shown.flatMap((index) => images[index] ?? []));
 	const shownTranslations = $derived(
-		reader.images.filter(
-			(image) => image.status.kind === 'done' && shownImages.includes(image.element)
-		)
+		reader.images.filter((image) => drawingOf(image.status) && shownImages.includes(image.element))
 	);
 	const showsOriginal = $derived(
 		shownTranslations.length > 0 && shownTranslations.every((image) => image.showOriginal)
@@ -85,8 +84,20 @@
 		view.loadNearby(layout);
 	});
 
+	/** Pages load at their own pace, so the ones after a page still loading wait for it. */
+	function readyInOrder(indexes: readonly number[]): HTMLImageElement[] {
+		const ready: HTMLImageElement[] = [];
+		for (const index of indexes) {
+			if (view.pages[index]?.kind === 'failed') continue;
+			const image = images[index];
+			if (!image) break;
+			ready.push(image);
+		}
+		return ready;
+	}
+
 	$effect(() => {
-		const elements = ahead.flatMap((index) => images[index] ?? []);
+		const elements = readyInOrder(ahead);
 		untrack(() => reader.translateAhead(elements));
 	});
 
@@ -102,18 +113,47 @@
 
 	$effect(() => {
 		if (layout !== 'strip' || !scroller) return;
-		const observer = new IntersectionObserver(
+		const root = scroller;
+		const inViewport = new Set<number>();
+		let centered: number | undefined;
+		const pageOf = ({ target }: IntersectionObserverEntry) =>
+			Number(target instanceof HTMLElement ? target.dataset.page : undefined);
+		const follow = () => {
+			view.inViewport = [...inViewport].sort((a, b) => a - b);
+			// A short last page never reaches the middle of the screen.
+			const atEnd =
+				root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 1;
+			if (atEnd) view.current = view.count - 1;
+			else if (centered !== undefined) view.current = centered;
+		};
+		const viewport = new IntersectionObserver(
 			(entries) => {
 				for (const entry of entries) {
-					if (entry.isIntersecting && entry.target instanceof HTMLElement) {
-						view.current = Number(entry.target.dataset.page);
-					}
+					if (entry.isIntersecting) inViewport.add(pageOf(entry));
+					else inViewport.delete(pageOf(entry));
 				}
+				follow();
 			},
-			{ root: scroller, rootMargin: '-50% 0px -50% 0px' }
+			{ root }
 		);
-		for (const slot of slots) observer.observe(slot);
-		return () => observer.disconnect();
+		const middle = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) if (entry.isIntersecting) centered = pageOf(entry);
+				follow();
+			},
+			{ root, rootMargin: '-50% 0px -50% 0px' }
+		);
+		for (const slot of slots) {
+			viewport.observe(slot);
+			middle.observe(slot);
+		}
+		root.addEventListener('scroll', follow, { passive: true });
+		return () => {
+			viewport.disconnect();
+			middle.disconnect();
+			root.removeEventListener('scroll', follow);
+			view.inViewport = [];
+		};
 	});
 
 	function rememberShape(index: number) {
@@ -214,7 +254,7 @@
 				{@render turnButton(-1)}
 			{/if}
 			<span class="px-1 text-sm text-muted-foreground tabular-nums" dir="ltr">
-				{shown.map((index) => index + 1).join('–')} of {view.count}
+				{position.map((index) => index + 1).join('–')} of {view.count}
 			</span>
 			{#if layout !== 'strip'}
 				{@render turnButton(1)}

@@ -446,7 +446,7 @@ export class Reader {
 		toggleTogether(
 			elements.flatMap((element) => {
 				const image = this.known.get(element);
-				return image?.status.kind === 'done' ? [image] : [];
+				return image && drawingOf(image.status) ? [image] : [];
 			})
 		);
 	}

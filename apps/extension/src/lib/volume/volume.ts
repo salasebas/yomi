@@ -55,10 +55,9 @@ export async function volumePageUrl(volumeId: string): Promise<string> {
 	return `file://v${hex.join('').slice(0, 32)}/`;
 }
 
-/** Whether `pageUrl` comes from `volumePageUrl`: a file the browser opens itself has no host. */
+/** Whether `pageUrl` comes from `volumePageUrl`. */
 export function isVolumeUrl(pageUrl: string): boolean {
-	const { protocol, host } = new URL(pageUrl);
-	return protocol === 'file:' && host !== '';
+	return /^file:\/\/v[0-9a-f]{32}\/$/.test(pageUrl);
 }
 
 export function volumeId(name: string, bytes: number, pages: number): string {

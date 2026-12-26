@@ -93,14 +93,14 @@ function japaneseTextPdf(): Buffer {
 	]);
 }
 
-function squaresPdf(pages: number): Buffer {
+function squaresPdf(pages: number, lastHeight = 450): Buffer {
 	const objects = ['<< /Type /Catalog /Pages 2 0 R >>'];
 	const kids = Array.from({ length: pages }, (_, index) => `${3 + index * 2} 0 R`);
 	objects.push(`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages} >>`);
 	for (let index = 0; index < pages; index += 1) {
 		const content = `0 0 0 rg 50 ${50 + index * 50} 100 100 re f`;
 		objects.push(
-			`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 450] /Contents ${4 + index * 2} 0 R >>`,
+			`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 ${index === pages - 1 ? lastHeight : 450}] /Contents ${4 + index * 2} 0 R >>`,
 			`<< /Length ${content.length} >>\nstream\n${content}\nendstream`
 		);
 	}
@@ -156,23 +156,31 @@ interface SentJob {
 async function recordJobs(page: Page): Promise<void> {
 	await page.addInitScript(() => {
 		const sent: unknown[] = [];
-		Object.assign(globalThis, { sentJobs: sent, heldAnswers: undefined });
+		Object.assign(globalThis, { sentJobs: sent, heldAnswers: undefined, answer: undefined });
 		const connect = chrome.runtime.connect.bind(chrome.runtime);
 		const recorded = (info: { name: string }) => {
 			const port = connect(info);
 			const post = port.postMessage.bind(port);
-			port.postMessage = (message: { kind?: string; job?: unknown }) => {
-				if (message.kind === 'translate') sent.push(message.job);
+			let running: string | undefined;
+			port.postMessage = (message: { kind?: string; jobId?: string; job?: unknown }) => {
+				if (message.kind === 'translate') {
+					sent.push(message.job);
+					running = message.jobId;
+				}
 				post(message);
 			};
 			const listen = port.onMessage.addListener.bind(port.onMessage);
-			port.onMessage.addListener = (listener: (message: unknown, port: never) => void) =>
+			port.onMessage.addListener = (listener: (message: unknown, port: never) => void) => {
+				Object.assign(globalThis, {
+					answer: (update: object) => listener({ ...update, jobId: running }, port as never)
+				});
 				listen((message: unknown, from: unknown) => {
 					const held: (() => void)[] | undefined = Reflect.get(globalThis, 'heldAnswers');
 					const deliver = () => listener(message, from as never);
 					if (held) held.push(deliver);
 					else deliver();
 				});
+			};
 			return port;
 		};
 		Object.defineProperty(chrome.runtime, 'connect', { value: recorded });
@@ -493,4 +501,99 @@ test('the popup opens the files page, also while Yomi is paused', async ({
 	const opened = context.waitForEvent('page');
 	await popup.getByRole('button', { name: 'Read a file' }).click();
 	await expect((await opened).getByRole('button', { name: 'Open folder' })).toBeVisible();
+});
+
+test('turning back a spread translates its first page before the second, which is already loaded', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const archive = join(files, 'Spread.cbz');
+	const images = await writeVolume(archive, 12);
+	const page = await context.newPage();
+	await recordJobs(page);
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openFile(page, archive);
+	await page.getByRole('radio', { name: 'Double page' }).click();
+	await page.getByRole('button', { name: 'Next page' }).click();
+	await expect(page.getByText('3–4 of 12')).toBeVisible();
+	await page.reload();
+	await openFile(page, archive);
+	await expect.poll(async () => pagesOf(await sentJobs(page), images)).toEqual([3, 4, 5, 6, 7, 8]);
+	await expect(page.locator('main img[alt="Page 2"]')).toHaveCount(1);
+	await expect(page.locator('main img[alt="Page 1"]')).toHaveCount(0);
+
+	await page.keyboard.press('ArrowRight');
+	await expect
+		.poll(async () => pagesOf(await sentJobs(page), images))
+		.toEqual([3, 4, 5, 6, 7, 8, 1, 2]);
+});
+
+test('in the long strip, O shows the originals of every page in the viewport', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const archive = join(files, 'Strip.cbz');
+	await writeVolume(archive, 6);
+	const page = await context.newPage();
+	await page.setViewportSize({ width: 1000, height: 1900 });
+	await recordJobs(page);
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openTranslated(page, archive);
+	await page.getByRole('radio', { name: 'Long strip' }).click();
+
+	const drawn = page.locator('[data-yomi-frame="done"] canvas');
+	await expect(drawn).toHaveCount(2);
+	await page.keyboard.press('o');
+	await expect(drawn).toHaveCount(0);
+});
+
+test('the long strip remembers a short last page', async ({ context, extensionOrigin, files }) => {
+	const pdf = join(files, 'Short end.pdf');
+	await writeFile(pdf, squaresPdf(3, 60));
+	const page = await context.newPage();
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openFile(page, pdf);
+	await page.getByRole('radio', { name: 'Long strip' }).click();
+	await expect(page.locator('main img')).toHaveCount(3);
+	await page.locator('main').evaluate((strip) => strip.scrollTo(0, strip.scrollHeight));
+	await expect(page.getByText('3 of 3')).toBeVisible();
+	await page.reload();
+	await openFile(page, pdf);
+	await expect(page.getByText('3 of 3')).toBeVisible();
+});
+
+test('O hides a translation while the model still writes it, and it stays hidden', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const archive = join(files, 'Stream.cbz');
+	await writeVolume(archive, 1);
+	const page = await context.newPage();
+	await recordJobs(page);
+	await page.goto(`${extensionOrigin}/files.html`);
+	await page.evaluate(() => Object.assign(globalThis, { heldAnswers: [] }));
+	await openFile(page, archive);
+	await expect.poll(async () => (await sentJobs(page)).length).toBe(1);
+	const answer = (update: object) =>
+		page.evaluate((update) => Reflect.get(globalThis, 'answer')(update), update);
+	const box = { x1: 100, y1: 100, x2: 400, y2: 400 };
+	const region = { kind: 'bubble', bubble: box, texts: [box], source: 'え', translation: 'Eh?' };
+	const size = { width: 1000, height: 1400 };
+	await answer({ kind: 'bubble', bubble: { index: 0, ...size, region, patches: [] } });
+
+	const drawn = page.locator('[data-yomi-frame] canvas');
+	await expect(drawn).toHaveCount(1);
+	await page.keyboard.press('o');
+	await expect(drawn).toHaveCount(0);
+	await answer({
+		kind: 'done',
+		result: { page: { ...size, regions: [region] }, patches: [], fromCache: false }
+	});
+	await expect(page.locator('[data-yomi-frame="done"]')).toHaveCount(1);
+	await expect(drawn).toHaveCount(0);
+	await page.keyboard.press('o');
+	await expect(drawn).toHaveCount(1);
 });

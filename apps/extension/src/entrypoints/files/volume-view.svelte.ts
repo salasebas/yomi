@@ -3,8 +3,8 @@ import type { Volume } from '@/lib/volume/volume';
 
 const AHEAD_PAGES = 4;
 
-/** Page images kept on each side of the page being read. Must cover what `nearby` loads. */
-const KEPT_PAGES = 8;
+/** Page images kept on each side of the ones `nearby` loads. */
+const KEPT_PAGES = 5;
 
 /** A page's image, or why there is none; `ratio` is its width over its height once it was shown. */
 export type PageState = { readonly ratio?: number } & (
@@ -18,6 +18,9 @@ export class VolumeView {
 	/** The first page shown; in double page layout, the first page of the spread. */
 	current = $state(0);
 	pages = $state<PageState[]>([]);
+	/** The pages of the long strip in the viewport, in reading order. */
+	inViewport = $state.raw<readonly number[]>([]);
+	private kept = { first: 0, last: 0 };
 	private closed = false;
 
 	readonly volume: Volume;
@@ -35,8 +38,9 @@ export class VolumeView {
 		return this.volume.pages.length;
 	}
 
-	/** The pages on screen: one, or two side by side in double page layout. */
-	shown(layout: ReadingLayout): number[] {
+	/** The pages on screen, in reading order. */
+	shown(layout: ReadingLayout): readonly number[] {
+		if (layout === 'strip' && this.inViewport.length > 0) return this.inViewport;
 		const first = this.spreadStart(layout, this.current);
 		return layout === 'double' && first + 1 < this.count ? [first, first + 1] : [first];
 	}
@@ -50,7 +54,8 @@ export class VolumeView {
 	}
 
 	private nearby(layout: ReadingLayout): number[] {
-		return [this.spreadStart(layout, this.current) - 1, ...this.ahead(layout)];
+		const ahead = this.ahead(layout);
+		return [(ahead[0] ?? 0) - 1, ...ahead];
 	}
 
 	spreadStart(layout: ReadingLayout, index: number): number {
@@ -66,7 +71,12 @@ export class VolumeView {
 
 	/** Loads the images near the page being read, and frees those far from it. */
 	loadNearby(layout: ReadingLayout): void {
-		for (const index of this.nearby(layout)) this.load(index);
+		const nearby = this.nearby(layout);
+		this.kept = {
+			first: Math.min(...nearby) - KEPT_PAGES,
+			last: Math.max(...nearby) + KEPT_PAGES
+		};
+		for (const index of nearby) this.load(index);
 		for (const [index, page] of this.pages.entries()) {
 			if (page.kind !== 'loaded' || this.isKept(index)) continue;
 			URL.revokeObjectURL(page.url);
@@ -81,7 +91,7 @@ export class VolumeView {
 	}
 
 	private isKept(index: number): boolean {
-		return Math.abs(index - this.current) <= KEPT_PAGES;
+		return index >= this.kept.first && index <= this.kept.last;
 	}
 
 	private load(index: number): void {
