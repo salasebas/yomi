@@ -17,6 +17,30 @@ Run `bun run --filter @yomi/extension dev`. WXT reloads changes and enables deve
 
 Optional uBlock Origin Lite setup: extract the [Chromium release](https://github.com/uBlockOrigin/uBOL-home/releases) to `~/.yomi/ubol/manifest.json` and restart WXT. Replace the folder to update it. Checkouts share the files but keep separate filter settings.
 
+## Verify Gemini Nano
+
+Use the same Chrome profile for the page and the extension. Check `chrome://version` for `--disable-component-update`. Omit that flag and keep OptimizationHints enabled, as [Yomi's Chrome launcher](dev-chrome.ts) does. In Settings, download Gemini Nano and the Japanese-to-Spanish pack. Check the pack on each origin. Chrome required a separate click in the extension after the page could translate.
+
+1. Check [Prompt API availability](https://developer.chrome.com/docs/ai/prompt-api) with `samplingMode: 'most-predictable'`, text inputs in `['es', 'ja']`, and text output in `['es']`. Wait for `available` before measuring translation.
+2. After restarting Chrome, time the first check inside `prepareNano`. Observe the original availability promise past Yomi's three-second deadline. Time session creation and the prompt separately.
+3. Translate `こんにちは、元気ですか？` with the returned function. Call `prepareNano` again for the same page and text to bypass the reader cache. Record the result callback and count calls to `LanguageModel.prototype.prompt`. Compare with a direct `Translator` call from Japanese to Spanish.
+4. Repeat in the other context. For reader measurements, use **Retranslate** and count only fresh results with `provenance.actual === 'nano'`. Report Chrome fallbacks separately.
+
+### Live checks for [#125](https://github.com/salasebas/yomi/issues/125)
+
+Google Chrome 159.0.8154.113 on macOS 26.7.3 ran the same synthetic greeting in two fresh profiles. With component updates disabled, both availability calls were still pending at the end of a 49-second observation. Yomi stopped waiting after three seconds each time. With updates enabled, Chrome returned `downloadable` after 233 ms and 0.2 ms. Neither profile had the fallback pack.
+
+In a separate profile with Nano installed, the first offscreen check after restart returned `available` in 1.41 seconds. Session setup reached the separate 30-second limit before any prompt. The pack needed setup, so Yomi reported a setup error. A fresh attempt reached Nano. On a page in another run, session creation took 18.74 seconds and the prompt took 0.90 seconds.
+
+Five warm requests per context in the same profile each issued a fresh prompt. All ten reported `actual: 'nano'` and returned "Hola, ¿cómo estás?". Direct Chrome translation returned "Hola cómo estás?" in both contexts.
+
+| Context                      | Median availability, range (ms) | Median Nano elapsed time, range (ms) |
+| ---------------------------- | ------------------------------- | ------------------------------------ |
+| Extension offscreen document | 0.16 (0.13 to 0.18)             | 580 (567 to 1,071)                   |
+| Local page                   | 0.20 (0.20 to 0.30)             | 690 (625 to 845)                     |
+
+The [engine tests](../../packages/engine/src/translation/nano.test.ts) simulate delayed, stalled, rejected, and unavailable checks, a missing pack, and cancellation. The live checks did not reproduce a late success after the availability deadline.
+
 ## Try it
 
 1. Run `bun run --filter @yomi/web dev` and open the [playground](http://localhost:4321/playground).

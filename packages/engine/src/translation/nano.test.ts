@@ -206,3 +206,72 @@ test('Chrome time excludes the rejected prompt and the pack check', async () => 
 		clock.mockRestore();
 	}
 });
+
+test('a delayed availability check still lets Nano translate', async () => {
+	install(async () => '{"1":"Hola"}');
+	const check = Promise.withResolvers<Availability>();
+	spyOn(LanguageModel, 'availability').mockReturnValue(check.promise);
+	const preparing = prepareNano(page, 'es');
+	await Bun.sleep(1);
+	check.resolve('available');
+	const translate = await preparing;
+	expect(await translate(['こんにちは'], partial)).toEqual(['Hola']);
+});
+
+test('a stalled check falls back once and ignores late availability', async () => {
+	installPack();
+	install(async () => '{"1":"Hola"}');
+	const create = spyOn(LanguageModel, 'create');
+	const check = Promise.withResolvers<Availability>();
+	spyOn(LanguageModel, 'availability').mockReturnValue(check.promise);
+	const outcomes: TranslationProvenance[] = [];
+	const translate = await prepareNano(page, 'es', undefined, false, (result) =>
+		outcomes.push(result)
+	);
+	expect(await translate(['こんにちは'], partial)).toEqual(['Buenas']);
+	check.resolve('available');
+	await Bun.sleep(1);
+	expect(create).not.toHaveBeenCalled();
+	expect(outcomes).toEqual([
+		{
+			actual: 'chrome',
+			elapsedMs: expect.any(Number),
+			fallback: { reason: 'availability-timeout', elapsedMs: expect.any(Number) }
+		}
+	]);
+});
+
+test('cancelling a stalled check stops preparation before the pack check', async () => {
+	installPack();
+	install(async () => '{}');
+	const pack = spyOn(Translator, 'availability');
+	spyOn(LanguageModel, 'availability').mockReturnValue(new Promise(() => {}));
+	const controller = new AbortController();
+	const preparing = prepareNano(page, 'es', controller.signal);
+	controller.abort();
+	await expect(preparing).rejects.toMatchObject({ name: 'AbortError' });
+	expect(pack).not.toHaveBeenCalled();
+}, 1000);
+
+test.each(['unavailable', 'failed'] as const)(
+	'availability reports %s separately',
+	async (reason) => {
+		installPack();
+		install(async () => '{}');
+		const check = spyOn(LanguageModel, 'availability');
+		if (reason === 'failed') check.mockRejectedValue(new Error('private diagnostic'));
+		else check.mockResolvedValue('unavailable');
+		const outcomes: TranslationProvenance[] = [];
+		const translate = await prepareNano(page, 'es', undefined, false, (result) =>
+			outcomes.push(result)
+		);
+		await translate(['こんにちは'], partial);
+		expect(outcomes).toEqual([
+			{
+				actual: 'chrome',
+				elapsedMs: expect.any(Number),
+				fallback: { reason, elapsedMs: expect.any(Number) }
+			}
+		]);
+	}
+);
