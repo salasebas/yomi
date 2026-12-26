@@ -1,9 +1,9 @@
 import { Reader, READER_HOST } from '@yomi/reader';
 import { mount, unmount } from 'svelte';
 import { RunCommand } from '@/lib/messages';
+import { OffscreenConnection } from '@/lib/offscreen-connection';
 import { loadSettings, readerSettings, watchSettings, type Settings } from '@/lib/settings';
 import App from './App.svelte';
-import { OffscreenConnection } from './connection';
 import { connectImageMenu } from './image-menu.svelte';
 import '@/lib/styles.css';
 
@@ -22,7 +22,7 @@ export default defineContentScript({
 			anchor: 'html',
 			append: 'first',
 			onMount(container) {
-				const connection = new OffscreenConnection();
+				const connection = new OffscreenConnection(location.hostname);
 				const reader = new Reader(connection, readerSettings(settings, location.hostname));
 				const app = mount(App, { target: container, props: { reader } });
 				const stop = reader.start();

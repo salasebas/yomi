@@ -33,13 +33,16 @@ interface Composition {
 
 const RESTARTED = 'Yomi restarted. Try again.';
 
-/** Runs the tab's jobs in the offscreen document, over a port opened on the first job and reopened after a restart. */
+/** Runs a page's jobs in the offscreen document, over a port opened on the first job and reopened after a restart. */
 export class OffscreenConnection implements ReaderHost {
 	readonly fontUrl = letteringFontUrl;
 	readonly translators = TRANSLATORS.filter((kind) => kind !== 'nano');
 	private port?: Promise<Browser.runtime.Port>;
 	private readonly listeners = new Map<string, Listener>();
 	private readonly compositions = new Map<string, Composition>();
+
+	/** @param site The hostname the form for a new term offers to keep it to, or empty for none. */
+	constructor(private readonly site: string) {}
 
 	translate(jobId: string, job: TranslateJob, listener: Listener): void {
 		const request = PageRequest.safeParse({ kind: 'translate', jobId, job });
@@ -117,7 +120,7 @@ export class OffscreenConnection implements ReaderHost {
 			port.onMessage.addListener((message) => {
 				if (message === 'saved') finish(true);
 			});
-			port.postMessage({ page, site: location.hostname });
+			port.postMessage({ page, site: this.site });
 		};
 		browser.runtime.onConnect.addListener(connect);
 		void browser.runtime

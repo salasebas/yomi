@@ -78,6 +78,21 @@ function contains(placement: Rect, x: number, y: number): boolean {
 	);
 }
 
+/** The page the images being translated belong to. */
+export interface ReaderPage {
+	readonly url: string;
+	readonly title: string;
+}
+
+function documentPage(): ReaderPage {
+	return { url: location.href, title: document.title };
+}
+
+function toggleTogether(images: readonly (PageImage | PageArea)[]): void {
+	const showOriginal = images.some((image) => !image.showOriginal);
+	for (const image of images) image.showOriginal = showOriginal;
+}
+
 /** Where the user is in selecting an area of the tab. */
 type AreaSelection =
 	| { readonly kind: 'off' }
@@ -100,10 +115,7 @@ function snapshot(image: PageImage, { lettering }: ReaderSettings): ComposeReque
 type Request = (
 	| { readonly image: PageImage; readonly force: boolean }
 	| { readonly image: PageArea; readonly crop: string }
-) & {
-	readonly pageUrl: string;
-	readonly pageTitle: string;
-};
+) & { readonly page: ReaderPage };
 
 function readingDistance(request: Request) {
 	if ('crop' in request) return { request, band: -1, distance: 0 };
@@ -138,6 +150,8 @@ export class Reader {
 	private readonly known = new WeakMap<HTMLImageElement, PageImage>();
 	private readonly resizes = new ResizeObserver(() => this.scheduleMeasure());
 	private readonly visible = new Set<HTMLImageElement>();
+	/** The images from the last `translateAhead`. */
+	private ahead: readonly HTMLImageElement[] = [];
 	private readonly intersections = new IntersectionObserver(
 		(entries) => this.onIntersect(entries),
 		{
@@ -174,9 +188,14 @@ export class Reader {
 	private hovering = false;
 	private pointer?: { x: number; y: number };
 
+	/**
+	 * @param currentPage The page the images belong to, which names their series and their entry in
+	 *   the history. An app that shows something other than its own document passes its own.
+	 */
 	constructor(
 		private readonly host: ReaderHost,
-		settings: ReaderSettings
+		settings: ReaderSettings,
+		private readonly currentPage: () => ReaderPage = documentPage
 	) {
 		this.settings = $state.raw(settings);
 	}
@@ -379,9 +398,7 @@ export class Reader {
 
 	/** Shows every original while any translation shows, and every translation otherwise. */
 	private toggleOriginals(): void {
-		const translated = [...this.images, ...this.areas].filter(({ status }) => drawingOf(status));
-		const showOriginal = translated.some((image) => !image.showOriginal);
-		for (const image of translated) image.showOriginal = showOriginal;
+		toggleTogether([...this.images, ...this.areas].filter(({ status }) => drawingOf(status)));
 	}
 
 	private scheduleHover(): void {
@@ -425,9 +442,23 @@ export class Reader {
 		this.translate(image, image.status.kind === 'done');
 	}
 
-	toggleOriginal(element: HTMLImageElement): void {
-		const image = this.known.get(element);
-		if (image?.status.kind === 'done') image.showOriginal = !image.showOriginal;
+	/** Shows the originals of `elements` while any shows its translation, and their translations otherwise. */
+	toggleOriginal(...elements: HTMLImageElement[]): void {
+		toggleTogether(
+			elements.flatMap((element) => {
+				const image = this.known.get(element);
+				return image?.status.kind === 'done' ? [image] : [];
+			})
+		);
+	}
+
+	/**
+	 * Translates `elements` in this order, whether or not they are on screen, after what the user
+	 * asked for. Each call replaces the list of the one before; a job already running ends first.
+	 */
+	translateAhead(elements: readonly HTMLImageElement[]): void {
+		this.ahead = elements;
+		this.sendNext();
 	}
 
 	downloadElement(element: HTMLImageElement): void {
@@ -542,7 +573,7 @@ export class Reader {
 		if (!this.running) return;
 		if (image.status.kind === 'working') return;
 		this.markWaiting(image);
-		this.requests.push({ image, force, pageUrl: location.href, pageTitle: document.title });
+		this.requests.push({ image, force, page: this.currentPage() });
 		this.sendNext();
 	}
 
@@ -652,8 +683,7 @@ export class Reader {
 		this.requests.push({
 			image: area,
 			crop: url,
-			pageUrl: location.href,
-			pageTitle: document.title
+			page: this.currentPage()
 		});
 		this.sendNext();
 	}
@@ -690,9 +720,19 @@ export class Reader {
 		const [next] = [...this.requests, ...this.untranslatedNearView()]
 			.map(readingDistance)
 			.sort((a, b) => a.band - b.band || a.distance - b.distance);
-		if (!next) return;
-		this.requests = this.requests.filter((request) => request !== next.request);
-		void this.send(next.request);
+		const request = next?.request ?? this.untranslatedAhead();
+		if (!request) return;
+		this.requests = this.requests.filter((waiting) => waiting !== request);
+		void this.send(request);
+	}
+
+	private untranslatedAhead(): Request | undefined {
+		for (const element of this.ahead) {
+			if (!element.isConnected) continue;
+			const image = this.imageFor(element);
+			if (image.status.kind === 'idle') return { image, force: false, page: this.currentPage() };
+		}
+		return undefined;
 	}
 
 	private untranslatedNearView(): Request[] {
@@ -701,13 +741,13 @@ export class Reader {
 			if (!isMangaPage(element)) return [];
 			const image = this.imageFor(element);
 			return image.status.kind === 'idle'
-				? [{ image, force: false, pageUrl: location.href, pageTitle: document.title }]
+				? [{ image, force: false, page: this.currentPage() }]
 				: [];
 		});
 	}
 
 	private async send(request: Request): Promise<void> {
-		const { image, pageUrl, pageTitle } = request;
+		const { image, page } = request;
 		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image);
 		this.jobInHost = jobId;
 		const { targetLanguage } = this.settings;
@@ -762,8 +802,8 @@ export class Reader {
 			jobId,
 			{
 				imageUrl: url,
-				pageUrl,
-				pageTitle,
+				pageUrl: page.url,
+				pageTitle: page.title,
 				resultLifetime: this.settings.resultLifetime,
 				targetLanguage,
 				translator: this.settings.translator,

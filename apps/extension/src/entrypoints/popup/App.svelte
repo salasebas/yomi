@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CropIcon from '@lucide/svelte/icons/crop';
+	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import KeyboardIcon from '@lucide/svelte/icons/keyboard';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
@@ -284,5 +285,16 @@
 				<Switch id="yomi-auto-translate" bind:checked={() => autoTranslate, setAutoTranslate} />
 			</Field.Field>
 		{/if}
+	{/if}
+
+	{#if !showShortcuts}
+		<Button
+			variant="ghost"
+			class="w-full"
+			onclick={() => browser.tabs.create({ url: browser.runtime.getURL('/files.html') })}
+		>
+			<FolderOpenIcon />
+			Read a file
+		</Button>
 	{/if}
 </main>

@@ -67,6 +67,11 @@
 			issue: 22,
 			title: 'Lettering settings',
 			detail: 'Three fonts, capitals, a smallest size and the outline.'
+		},
+		{
+			issue: 24,
+			title: 'Open files from your device',
+			detail: 'Folders, CBZ and PDF, never uploaded.'
 		}
 	];
 
@@ -94,12 +99,7 @@
 			title: 'Fix a bubble by hand',
 			detail: 'Edit a line, add a missed bubble, remove a wrong one.'
 		},
-		{ issue: 20, title: 'Selectable Japanese', detail: 'So Yomitan and 10ten work on manga.' },
-		{
-			issue: 24,
-			title: 'Open files from your device',
-			detail: 'Folders, CBZ and PDF, never uploaded.'
-		}
+		{ issue: 20, title: 'Selectable Japanese', detail: 'So Yomitan and 10ten work on manga.' }
 	];
 
 	const columns = [

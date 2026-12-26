@@ -5,6 +5,7 @@
 	import { toastTimer } from '@yomi/svelte-ui/toast-timer';
 	import { toast } from 'svelte-sonner';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
+	import { isVolumeUrl } from '@/lib/volume/volume';
 	import PlatformSelect from './PlatformSelect.svelte';
 	import SettingRow from './SettingRow.svelte';
 	import SettingRows from './SettingRows.svelte';
@@ -49,7 +50,8 @@
 
 	function details(entry: HistoryEntry): string {
 		const images = `${entry.images} ${entry.images === 1 ? 'image' : 'images'}`;
-		return `${new URL(entry.pageUrl).host} · ${dates.format(entry.savedAt)} · ${images}`;
+		const place = isVolumeUrl(entry.pageUrl) ? 'File on this device' : new URL(entry.pageUrl).host;
+		return `${place} · ${dates.format(entry.savedAt)} · ${images}`;
 	}
 </script>
 
@@ -80,15 +82,22 @@
 		<SettingRows role="list">
 			{#each saved.history as entry (`${entry.savedAt} ${entry.pageUrl}`)}
 				<div role="listitem" class="flex items-center gap-3 text-sm">
-					<a
-						href={entry.pageUrl}
-						target="_blank"
-						rel="noreferrer"
-						class="group flex min-w-0 flex-1 flex-col gap-0.5 rounded-md outline-offset-4 focus-visible:outline-3"
-					>
-						<span class="truncate font-medium group-hover:underline">{title(entry)}</span>
-						<span class="truncate text-muted-foreground tabular-nums">{details(entry)}</span>
-					</a>
+					{#if isVolumeUrl(entry.pageUrl)}
+						<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+							<span class="truncate font-medium">{title(entry)}</span>
+							<span class="truncate text-muted-foreground tabular-nums">{details(entry)}</span>
+						</div>
+					{:else}
+						<a
+							href={entry.pageUrl}
+							target="_blank"
+							rel="noreferrer"
+							class="group flex min-w-0 flex-1 flex-col gap-0.5 rounded-md outline-offset-4 focus-visible:outline-3"
+						>
+							<span class="truncate font-medium group-hover:underline">{title(entry)}</span>
+							<span class="truncate text-muted-foreground tabular-nums">{details(entry)}</span>
+						</a>
+					{/if}
 					<Button
 						variant="ghost"
 						size="icon-sm"
