@@ -14,7 +14,9 @@ bunx astro dev --background
 printf 'http://localhost:4321/@fs%s/tests/translation-benchmark.html\n' "$PWD"
 ```
 
-The benchmark saves results and context in playground storage. It runs one cold page, five warm pages, then reopens those five. Downloads and font setup happen before timing.
+Append `?set=previews` to measure the ten manga previews in playground order. The default run uses the original five pages for comparison with published results.
+
+The benchmark saves results and context in playground storage. It runs one cold page, each selected page warm, then reopens each saved page. Downloads and font setup happen before timing.
 
 | Milliseconds               | What the timer covers                                            |
 | -------------------------- | ---------------------------------------------------------------- |

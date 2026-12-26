@@ -34,9 +34,7 @@ Run models in the offscreen document. The service worker routes messages and cap
 
 Bundle all JavaScript and WASM, including ONNX Runtime's `.wasm` and `.mjs` and every WebLLM model library. Download only weights at runtime.
 
-## Dev servers
+## Dev servers and browsers
 
-After changes, leave both apps running in this checkout and share the web URL.
-
-- In `apps/web`, run `bunx astro dev --background` on port 4321 or the next free port. Verify with `bunx astro dev status`. Stop with `bunx astro dev stop`.
-- In `apps/extension`, run `bun run dev`. WXT reloads Chrome and keeps models in `.wxt/chrome-data`.
+- Start dev servers only when the user explicitly asks.
+- Run browser checks headlessly. Open or focus a browser window only when the user explicitly asks.

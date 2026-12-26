@@ -46,7 +46,7 @@ test('Alt+Shift+O and Shift hide a translation, even while it is still arriving'
 	const size = { width: 1000, height: 1400 };
 	const translation = page.locator('[data-yomi-frame] canvas');
 
-	await page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).hover();
+	await hoverBelowStickyBars(page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }));
 	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
 	await page.keyboard.press('Alt+Shift+KeyM');
 	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
@@ -152,7 +152,7 @@ test('the button over an image keeps its size through the steps of a job', async
 		element.style.width = '399px';
 		element.style.maxWidth = 'none';
 	});
-	await image.hover();
+	await hoverBelowStickyBars(image);
 	const idle = await width('Translate');
 	await button('Translate').click();
 	await progress({ kind: 'stage', stage: 'detect' });
@@ -270,7 +270,7 @@ test('only a user action chooses from the menu on a narrow image', async ({ page
 
 test('Translate this page tries again the images that failed', async ({ page }) => {
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
-	await image.hover();
+	await hoverBelowStickyBars(image);
 	await expect(page.locator('[data-yomi-frame="idle"]')).toBeAttached();
 	await page.keyboard.press('Alt+Shift+KeyM');
 	await report(page, { kind: 'failed', error: { code: 'failed', message: 'Not set up' } });

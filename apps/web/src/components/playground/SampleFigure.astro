@@ -10,7 +10,7 @@ interface Props {
 }
 
 const { sample, group, loading = 'lazy' } = Astro.props;
-const credit = CREDITS[sample.credit];
+const credit = typeof sample.credit === 'string' ? CREDITS[sample.credit] : sample.credit;
 ---
 
 <figure

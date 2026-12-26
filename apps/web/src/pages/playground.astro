@@ -9,10 +9,13 @@ import {
 	COLOR,
 	CREDITS,
 	DEGRADED,
+	FEATURED,
 	HORIZONTAL,
 	OTHER_LANGUAGES,
+	PREVIEWS,
 	PUBLISHED,
-	SERIES
+	SERIES,
+	type Sample
 } from '../playground/samples';
 
 const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
@@ -50,12 +53,46 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 		<PlaygroundFilters client:load />
 
 		<div class="flex flex-col gap-14" data-filter-results>
+			<section class="flex flex-col gap-4" aria-labelledby="previews" data-filter-section>
+				<h2 id="previews" class="text-2xl font-semibold tracking-tight">Manga previews</h2>
+				<div class="grid grid-pages gap-x-6 gap-y-10">
+					{
+						PREVIEWS.map(({ color, source, by, ...page }, index) => {
+							const sample: Sample = {
+								...page,
+								src: `/samples/ja/${page.id}.jpg`,
+								notes: [color ? 'Full color' : 'Black and white'],
+								language: 'ja',
+								credit: { name: by, source, license: 'All rights reserved' },
+								reference: []
+							};
+							return (
+								<SampleFigure
+									{sample}
+									group={color ? 'color' : 'published'}
+									loading={index < 3 ? 'eager' : 'lazy'}
+								/>
+							);
+						})
+					}
+				</div>
+			</section>
+
+			<section class="flex flex-col gap-4" aria-labelledby="contest" data-filter-section>
+				<h2 id="contest" class="text-2xl font-semibold tracking-tight">Pepper&amp;Carrot · The Potion Contest</h2>
+				<div class="grid grid-pages gap-x-6 gap-y-10">
+					{FEATURED.map((sample) => (
+						<SampleFigure {sample} group="color" />
+					))}
+				</div>
+			</section>
+
 			<section class="flex flex-col gap-4" aria-labelledby="published" data-filter-section>
 				<h2 id="published" class="text-2xl font-semibold tracking-tight">Published pages, vertical text</h2>
 				<div class="grid grid-pages gap-x-6 gap-y-10">
 					{
-						PUBLISHED.map((sample, index) => (
-							<SampleFigure {sample} group="published" loading={index < 3 ? 'eager' : 'lazy'} />
+						PUBLISHED.map((sample) => (
+							<SampleFigure {sample} group="published" />
 						))
 					}
 				</div>

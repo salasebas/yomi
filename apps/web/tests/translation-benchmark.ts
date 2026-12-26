@@ -1,3 +1,4 @@
+import { PREVIEWS } from '../src/playground/samples';
 import {
 	chromeTranslatorAvailability,
 	createChromeTranslator,
@@ -19,13 +20,15 @@ import { JobRunner } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 
-const cases = [
+const baseline = [
 	{ sample: 'openmantra-tojime_no_siora-004', series: 'tojime' },
 	{ sample: 'openmantra-tojime_no_siora-007', series: 'tojime' },
 	{ sample: 'openmantra-balloon_dream-009', series: 'balloon' },
 	{ sample: 'variant-tencho_isoro-020-q12', series: 'tencho' },
 	{ sample: 'variant-tojime_no_siora-009-011-strip', series: 'tojime' }
 ] as const;
+const usePreviews = new URLSearchParams(location.search).get('set') === 'previews';
+const cases = usePreviews ? PREVIEWS.map(({ id }) => ({ sample: id, series: id })) : baseline;
 const stages = [
 	'queue',
 	'lookup',
@@ -215,7 +218,8 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 			});
 			const elapsedMs = milliseconds(performance.now() - started);
 			output.textContent = JSON.stringify({ ...environment, elapsedMs, rows }, null, 2);
-			if (elapsedMs >= 300_000) throw new Error('Benchmark exceeded five minutes');
+			if (elapsedMs >= 60_000 * cases.length)
+				throw new Error(`Benchmark exceeded ${cases.length} minutes`);
 		}
 	} finally {
 		if (chromeSession) (await chromeSession.catch(() => undefined))?.destroy();
@@ -247,4 +251,4 @@ chrome.addEventListener('click', () => start(() => benchmark('chrome'), 'Complet
 qwen.addEventListener('click', () => start(() => benchmark('local'), 'Complete'));
 prepare.disabled = chrome.disabled = false;
 qwen.disabled = provider !== 'webgpu';
-status.textContent = 'Ready';
+status.textContent = usePreviews ? `Ready · ${cases.length} manga previews` : 'Ready';

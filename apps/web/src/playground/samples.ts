@@ -20,9 +20,18 @@ export const SERIES = {
 	tencho_isoro: 'Tencho Isoro',
 	boureisougi: 'Boureisougi',
 	rasetugari: 'Rasetugari',
+	'one-piece': 'One Piece',
+	dandadan: 'Dandadan',
+	'golden-wind': 'JoJo’s Bizarre Adventure',
+	'death-note': 'Death Note',
+	'dragon-ball': 'Dragon Ball',
+	'witch-hat-atelier': 'Witch Hat Atelier',
+	'solo-leveling': 'Solo Leveling',
+	berserk: 'Berserk',
+	'one-punch-man': 'One Punch Man',
 	ppc: 'PPC privacy manga',
 	peppercarrot: 'Pepper&Carrot'
-} as const satisfies Record<Book | 'ppc' | 'peppercarrot', string>;
+} as const;
 
 export type Series = keyof typeof SERIES;
 
@@ -40,7 +49,9 @@ export interface Sample {
 	readonly notes: readonly string[];
 	readonly series: Series;
 	readonly language: Language;
-	readonly credit: keyof typeof CREDITS;
+	readonly credit:
+		| keyof typeof CREDITS
+		| { readonly name: string; readonly source: string; readonly license: string };
 	/** Lines a reader of the page should get, from the dataset's own annotation. */
 	readonly reference: readonly ReferenceLine[];
 }
@@ -67,6 +78,109 @@ function openMantra(book: Book, page: string): Sample {
 		reference: lines(key as ReferenceKey)
 	};
 }
+
+export const PREVIEWS = [
+	{
+		id: 'marineford-color',
+		title: 'One Piece · Marineford in color',
+		width: 1080,
+		height: 1706,
+		color: true,
+		series: 'one-piece',
+		source: 'https://booklive.jp/product/index/title_id/176155/vol_no/057',
+		by: 'Eiichiro Oda'
+	},
+	{
+		id: 'dandadan',
+		title: 'Dandadan · Chapter 1',
+		width: 548,
+		height: 798,
+		color: false,
+		series: 'dandadan',
+		source: 'https://shonenjumpplus.com/episode/3269632237310729754',
+		by: 'Yukinobu Tatsu'
+	},
+	{
+		id: 'golden-wind',
+		title: 'JoJo’s Bizarre Adventure · Golden Wind',
+		width: 1080,
+		height: 1662,
+		color: true,
+		series: 'golden-wind',
+		source: 'https://booklive.jp/product/index/title_id/224642/vol_no/001',
+		by: 'Hirohiko Araki'
+	},
+	{
+		id: 'marineford',
+		title: 'One Piece · Marineford in black and white',
+		width: 1080,
+		height: 1706,
+		color: false,
+		series: 'one-piece',
+		source: 'https://booklive.jp/product/index/title_id/185407/vol_no/057',
+		by: 'Eiichiro Oda'
+	},
+	{
+		id: 'death-note',
+		title: 'Death Note',
+		width: 1080,
+		height: 1706,
+		color: false,
+		series: 'death-note',
+		source: 'https://booklive.jp/product/index/title_id/187101/vol_no/001',
+		by: 'Tsugumi Ohba and Takeshi Obata'
+	},
+	{
+		id: 'dragon-ball',
+		title: 'Dragon Ball · Frieza',
+		width: 1080,
+		height: 1662,
+		color: true,
+		series: 'dragon-ball',
+		source: 'https://booklive.jp/product/index/title_id/204701/vol_no/001',
+		by: 'Akira Toriyama'
+	},
+	{
+		id: 'witch-hat-atelier',
+		title: 'Witch Hat Atelier',
+		width: 1080,
+		height: 1536,
+		color: false,
+		series: 'witch-hat-atelier',
+		source: 'https://booklive.jp/product/index/title_id/60005661/vol_no/001',
+		by: 'Kamome Shirahama'
+	},
+	{
+		id: 'solo-leveling',
+		title: 'Solo Leveling · Japanese edition',
+		width: 1080,
+		height: 1520,
+		color: true,
+		series: 'solo-leveling',
+		source: 'https://booklive.jp/product/index/title_id/730112/vol_no/001',
+		by: 'DUBU (REDICE STUDIO) and Chugong'
+	},
+	{
+		id: 'berserk',
+		title: 'Berserk',
+		width: 1080,
+		height: 1536,
+		color: false,
+		series: 'berserk',
+		source: 'https://booklive.jp/product/index/title_id/181526/vol_no/001',
+		by: 'Kentaro Miura'
+	},
+	{
+		id: 'one-punch-man',
+		title: 'One Punch Man',
+		width: 1080,
+		height: 1706,
+		color: false,
+		series: 'one-punch-man',
+		source: 'https://booklive.jp/product/index/title_id/377003/vol_no/001',
+		by: 'ONE and Yusuke Murata'
+	}
+] as const;
 
 export const PUBLISHED: readonly Sample[] = [
 	openMantra('tojime_no_siora', '004'),
@@ -218,6 +332,12 @@ function pepperCarrot({
 const PEPPER_CARROT_E01P02: readonly ReferenceLine[] = [
 	{ ja: 'うん…カンペキ', en: 'ha... perfect.' },
 	{ ja: 'ダメ！そんなことしちゃだめなんだから', en: "NO! Don't even think about it." }
+];
+
+export const FEATURED: readonly Sample[] = [
+	pepperCarrot({ episode: 6, page: 4, language: 'ja', notes: ['Contestants', 'Crowd lettering'] }),
+	pepperCarrot({ episode: 6, page: 5, language: 'ja', notes: ['Magic effects', 'Applause'] }),
+	pepperCarrot({ episode: 6, page: 3, language: 'ja', notes: ['Landscape', 'Signs'] })
 ];
 
 export const HORIZONTAL: readonly Sample[] = [
