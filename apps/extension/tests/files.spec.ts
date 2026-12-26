@@ -150,6 +150,40 @@ async function openFolder(
 	}, entries);
 }
 
+/** How many tabs keep a copy of the volume they have open. */
+function keptVolumes(page: Page): Promise<number> {
+	return page.evaluate(async () => {
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('yomi-open-volumes');
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		const count = await new Promise<number>((resolve) => {
+			const request = db.transaction('volumes').objectStore('volumes').count();
+			request.onsuccess = () => resolve(request.result);
+		});
+		db.close();
+		return count;
+	});
+}
+
+/** Reloads once the tab's copy of the volume is saved, which then opens by itself. */
+async function reload(page: Page): Promise<void> {
+	await expect.poll(() => keptVolumes(page)).toBe(1);
+	await page.reload();
+}
+
+async function closeVolume(page: Page): Promise<void> {
+	await page.getByRole('button', { name: 'Close volume' }).click();
+	await expect.poll(() => keptVolumes(page)).toBe(0);
+}
+
+/** The layout is a saved setting, so the strip shows some time after the click. */
+async function showStrip(page: Page): Promise<void> {
+	await page.getByRole('radio', { name: 'Long strip' }).click();
+	await expect(page.getByRole('button', { name: 'Next page' })).toHaveCount(0);
+}
+
 async function pageBytes(page: Page, number: number): Promise<number> {
 	const image = page.getByRole('img', { name: `Page ${number}`, exact: true });
 	const src = await image.getAttribute('src');
@@ -261,8 +295,7 @@ async function openTranslated(page: Page, path: string): Promise<void> {
 	// Chromium for Testing has no Translator API, so each job fails at once and the next one starts.
 	await expect.poll(async () => (await sentJobs(page)).length).toBe(5);
 	await saveTranslations(page, await sentJobs(page));
-	await page.reload();
-	await openFile(page, path);
+	await reload(page);
 	await expect(page.locator('[data-yomi-frame="done"]')).toHaveCount(1);
 }
 
@@ -308,10 +341,14 @@ test('reads a CBZ in page order, right to left, and reopens it at the last page'
 	await page.getByRole('button', { name: 'Previous page' }).click();
 	await expect(page.getByText('1–2 of 3')).toBeVisible();
 
+	await reload(page);
+	await expect(page.getByText('1–2 of 3')).toBeVisible();
+	await expect(page.getByRole('radio', { name: 'Double page' })).toBeChecked();
+
+	await closeVolume(page);
 	await page.reload();
 	await openFile(page, archive);
 	await expect(page.getByText('1–2 of 3')).toBeVisible();
-	await expect(page.getByRole('radio', { name: 'Double page' })).toBeChecked();
 	expect(errors).toEqual([]);
 });
 
@@ -408,9 +445,9 @@ test('keeps only the images near the page being read, in every layout', async ({
 	await expect(page.locator('main img[alt="Page 1"]')).toHaveCount(0);
 	expect(await loaded.count()).toBeLessThanOrEqual(17);
 
-	await page.getByRole('radio', { name: 'Long strip' }).click();
+	await showStrip(page);
 	await expect(page.getByText('30 of 40')).toBeVisible();
-	const strip = page.locator('main');
+	const strip = page.locator('html');
 	for (let number = 29; number >= 1; number -= 1) {
 		await page.locator(`[data-page="${number - 1}"]`).evaluate((slot) => slot.scrollIntoView());
 		await expect(page.getByText(`${number} of 40`)).toBeVisible();
@@ -531,8 +568,7 @@ test('turning back a spread translates its first page before the second, which i
 	await page.getByRole('radio', { name: 'Double page' }).click();
 	await page.getByRole('button', { name: 'Next page' }).click();
 	await expect(page.getByText('3–4 of 12')).toBeVisible();
-	await page.reload();
-	await openFile(page, archive);
+	await reload(page);
 	await expect.poll(async () => pagesOf(await sentJobs(page), images)).toEqual([3, 4, 5, 6, 7, 8]);
 	await expect(page.locator('main img[alt="Page 2"]')).toHaveCount(1);
 	await expect(page.locator('main img[alt="Page 1"]')).toHaveCount(0);
@@ -555,12 +591,13 @@ test('in the long strip, O shows the originals of every page in the viewport', a
 	await recordJobs(page);
 	await page.goto(`${extensionOrigin}/files.html`);
 	await openTranslated(page, archive);
-	await page.getByRole('radio', { name: 'Long strip' }).click();
+	await showStrip(page);
 
 	const drawn = page.locator('[data-yomi-frame="done"] canvas');
-	await expect(drawn).toHaveCount(2);
+	await expect(drawn).toHaveCount(5);
 	await page.keyboard.press('o');
-	await expect(drawn).toHaveCount(0);
+	await expect(drawn).toHaveCount(3);
+	await expect(drawn.first()).not.toBeInViewport();
 });
 
 test('the long strip reopens at a short last page, and translates the page above it first', async ({
@@ -578,12 +615,11 @@ test('the long strip reopens at a short last page, and translates the page above
 	const images = (await sentJobs(page)).map(({ imageUrl }) =>
 		Buffer.from(imageUrl.split(',')[1]!, 'base64')
 	);
-	await page.getByRole('radio', { name: 'Long strip' }).click();
+	await showStrip(page);
 	await expect(page.locator('main img')).toHaveCount(3);
-	await page.locator('main').evaluate((strip) => strip.scrollTo(0, strip.scrollHeight));
+	await page.locator('html').evaluate((strip) => strip.scrollTo(0, strip.scrollHeight));
 	await expect(page.getByText('3 of 3')).toBeVisible();
-	await page.reload();
-	await openFile(page, pdf);
+	await reload(page);
 	await expect.poll(async () => pagesOf(await sentJobs(page), images)).toEqual([2, 3]);
 	await expect(page.getByText('3 of 3')).toBeVisible();
 });
@@ -605,11 +641,10 @@ test('a damaged image says so and does not hold back the pages after it', async 
 	await recordJobs(page);
 	await page.goto(`${extensionOrigin}/files.html`);
 	await openFile(page, archive);
-	await page.getByRole('radio', { name: 'Long strip' }).click();
+	await showStrip(page);
 	await expect(page.getByText('Page 1 could not be read')).toBeVisible();
 
-	await page.reload();
-	await openFile(page, archive);
+	await reload(page);
 	await expect(page.getByText('Page 1 could not be read')).toBeVisible();
 	await expect.poll(async () => pagesOf(await sentJobs(page), images)).toEqual([2, 3]);
 });
@@ -675,15 +710,14 @@ test('a folder reopened in the long strip translates the first page in the viewp
 	await recordJobs(page);
 	await page.goto(`${extensionOrigin}/files.html`);
 	await openFolder(page, folder);
-	await page.getByRole('radio', { name: 'Long strip' }).click();
-	const strip = page.locator('main');
+	await showStrip(page);
+	const strip = page.locator('html');
 	await expect(async () => {
 		await strip.evaluate((element) => element.scrollTo(0, element.scrollHeight));
 		await expect(page.getByText('8 of 8')).toBeVisible({ timeout: 500 });
 	}).toPass();
 
-	await page.reload();
-	await openFolder(page, folder);
+	await reload(page);
 	await expect(page.getByText('8 of 8')).toBeVisible();
 	await expect.poll(async () => pagesOf(await sentJobs(page), images)).toEqual([7, 8]);
 });
@@ -699,8 +733,8 @@ test('the long strip reopens at a page too near the end to reach the top', async
 	await page.setViewportSize({ width: 1000, height: 2600 });
 	await page.goto(`${extensionOrigin}/files.html`);
 	await openFile(page, pdf);
-	await page.getByRole('radio', { name: 'Long strip' }).click();
-	const strip = page.locator('main');
+	await showStrip(page);
+	const strip = page.locator('html');
 	const settled = async () => {
 		await expect(page.locator('main img')).toHaveCount(3);
 		await strip.evaluate(async (element) => {
@@ -715,14 +749,137 @@ test('the long strip reopens at a page too near the end to reach the top', async
 	);
 	await expect(page.getByText('2 of 3')).toBeVisible();
 
-	await page.reload();
-	await openFile(page, pdf);
+	await reload(page);
 	await settled();
 	await expect(page.getByText('2 of 3')).toBeVisible();
 
 	await page.getByRole('radio', { name: 'Single page' }).click();
 	await expect(page.getByText('2 of 3')).toBeVisible();
-	await page.getByRole('radio', { name: 'Long strip' }).click();
+	await showStrip(page);
 	await settled();
 	await expect(page.getByText('2 of 3')).toBeVisible();
+});
+
+test('the arrow keys turn pages right after a click on a layout', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const archive = join(files, 'Keys.cbz');
+	await writeVolume(archive, 6);
+	const page = await context.newPage();
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openFile(page, archive);
+	await page.getByRole('radio', { name: 'Double page' }).click();
+	await page.getByRole('radio', { name: 'Single page' }).click();
+	await page.keyboard.press('ArrowLeft');
+	await expect(page.getByRole('button', { name: '2 of 6', exact: true })).toBeVisible();
+
+	await page.getByRole('button', { name: 'Right to left' }).click();
+	await expect(page.getByRole('button', { name: 'Left to right' })).toBeVisible();
+	await page.keyboard.press('ArrowRight');
+	await expect(page.getByRole('button', { name: '3 of 6', exact: true })).toBeVisible();
+});
+
+test('the page picker goes to a page by its picture or its number, in every layout', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const archive = join(files, 'Picker.cbz');
+	await writeVolume(archive, 20);
+	const page = await context.newPage();
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openFile(page, archive);
+
+	await page.getByRole('button', { name: '1 of 20' }).click();
+	const current = page.getByRole('button', { name: 'Go to page 1', exact: true });
+	await expect(current).toBeFocused();
+	await expect(page.locator('[data-slot="popover-content"] img').first()).toBeVisible();
+	await page.getByRole('button', { name: 'Go to page 7', exact: true }).click();
+	await expect(page.getByRole('img', { name: 'Page 7', exact: true })).toBeVisible();
+
+	await showStrip(page);
+	await page.getByRole('button', { name: '7 of 20' }).click();
+	await page.getByRole('spinbutton', { name: 'Page number' }).fill('15');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: '15 of 20' })).toBeVisible();
+	await expect(page.getByRole('img', { name: 'Page 15', exact: true })).toBeInViewport();
+});
+
+test('a page returned to after its image was freed shows its translation without a new job', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const archive = join(files, 'Return.cbz');
+	const images = await writeVolume(archive, 20);
+	const page = await context.newPage();
+	await recordJobs(page);
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openTranslated(page, archive);
+	const goTo = async (from: number, to: number) => {
+		await page.getByRole('button', { name: `${from} of 20` }).click();
+		await page.getByRole('spinbutton', { name: 'Page number' }).fill(String(to));
+		await page.keyboard.press('Enter');
+	};
+	await goTo(1, 20);
+	await expect(page.locator('main img[alt="Page 1"]')).toHaveCount(0);
+	await goTo(20, 1);
+	await expect(page.locator('[data-yomi-frame="done"] canvas')).toHaveCount(1);
+	expect(pagesOf(await sentJobs(page), images).filter((number) => number === 1)).toHaveLength(1);
+});
+
+test('translations move and change in the same frame as their pages', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const archive = join(files, 'Together.cbz');
+	await writeVolume(archive, 6);
+	const page = await context.newPage();
+	await recordJobs(page);
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openTranslated(page, archive);
+	const leftBehind = await page.evaluate(
+		() =>
+			new Promise<number>((resolve) => {
+				const old = document.querySelector('[data-yomi-frame]');
+				const { port1, port2 } = new MessageChannel();
+				port1.onmessage = () => resolve(old?.isConnected ? 1 : 0);
+				requestAnimationFrame(() => {
+					window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+					port2.postMessage(undefined);
+				});
+			})
+	);
+	expect(leftBehind).toBe(0);
+
+	await showStrip(page);
+	await expect(page.locator('[data-yomi-frame="done"] canvas').first()).toBeVisible();
+	const moved = await page.evaluate(() => {
+		const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top;
+		const canvas = '[data-yomi-frame="done"] canvas';
+		const before = top(canvas);
+		window.scrollBy(0, 100);
+		return before - top(canvas);
+	});
+	expect(moved).toBeCloseTo(100, 0);
+});
+
+test('closing a volume deletes the copy a reload would open', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const archive = join(files, 'Closed.cbz');
+	await writeVolume(archive, 3);
+	const page = await context.newPage();
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openFile(page, archive);
+	await reload(page);
+	await expect(page.getByRole('heading', { name: 'Closed' })).toBeVisible();
+	await closeVolume(page);
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Open file' })).toBeVisible();
 });

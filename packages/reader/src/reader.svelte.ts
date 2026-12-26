@@ -27,6 +27,7 @@ import {
 	pinnedCoversAt,
 	placementOf,
 	type DecodedPatch,
+	type FinishedTranslation,
 	type Rect,
 	type Drawing
 } from './page-image.svelte';
@@ -148,7 +149,8 @@ export class Reader {
 	settings: ReaderSettings;
 
 	private readonly known = new WeakMap<HTMLImageElement, PageImage>();
-	private readonly resizes = new ResizeObserver(() => this.scheduleMeasure());
+	/** Runs before the frame paints, so a page that a viewer hides takes its translation with it. */
+	private readonly resizes = new ResizeObserver(() => this.measure());
 	private readonly visible = new Set<HTMLImageElement>();
 	private ahead: readonly HTMLImageElement[] = [];
 	private readonly intersections = new IntersectionObserver(
@@ -180,6 +182,7 @@ export class Reader {
 		this.translatingPage = false;
 		if (!this.autoTranslate) this.stopAutoTranslate();
 	};
+	private readonly restoring = new Set<PageImage>();
 	private requests: Request[] = [];
 	private jobInHost?: string;
 	private running = false;
@@ -460,6 +463,19 @@ export class Reader {
 		this.sendNext();
 	}
 
+	/** Draws a translation this reader finished earlier on an element that shows the same image. */
+	async restore(element: HTMLImageElement, translation: FinishedTranslation): Promise<void> {
+		const image = this.imageFor(element);
+		if (image.status.kind !== 'idle' || this.restoring.has(image)) return;
+		this.restoring.add(image);
+		const patches = await decodePatches(translation.encodedPatches).finally(() =>
+			this.restoring.delete(image)
+		);
+		if (!this.running || image.isStale || image.status.kind !== 'idle') return;
+		this.track(image);
+		image.status = { kind: 'done', ...translation, patches };
+	}
+
 	downloadElement(element: HTMLImageElement): void {
 		const image = this.known.get(element);
 		if (image && !image.isStale) void this.download(image);
@@ -698,11 +714,14 @@ export class Reader {
 		this.sendNext();
 	}
 
+	private track(image: PageImage): void {
+		if (this.images.includes(image)) return;
+		this.images = [...this.images, image];
+		this.resizes.observe(image.element);
+	}
+
 	private markWaiting(image: PageImage | PageArea): string {
-		if (image instanceof PageImage && !this.images.includes(image)) {
-			this.images = [...this.images, image];
-			this.resizes.observe(image.element);
-		}
+		if (image instanceof PageImage) this.track(image);
 		const jobId = crypto.randomUUID();
 		image.status = { kind: 'working', jobId, progress: { kind: 'queued' }, drawing: undefined };
 		image.showOriginal = false;
@@ -729,7 +748,8 @@ export class Reader {
 		for (const element of this.ahead) {
 			if (!element.isConnected) continue;
 			const image = this.imageFor(element);
-			if (image.status.kind === 'idle') return { image, force: false, page: this.currentPage() };
+			if (image.status.kind === 'idle' && !this.restoring.has(image))
+				return { image, force: false, page: this.currentPage() };
 		}
 		return undefined;
 	}

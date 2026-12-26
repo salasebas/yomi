@@ -13,7 +13,9 @@ export class SettingsState {
 		return new SettingsState(await loadSettings());
 	}
 
+	/** Shows the change at once and then saves it. */
 	async update(changes: Partial<Settings>): Promise<void> {
+		this.current = { ...this.current, ...changes };
 		this.current = await saveSettings(changes);
 	}
 }

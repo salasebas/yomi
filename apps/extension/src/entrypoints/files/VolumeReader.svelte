@@ -17,13 +17,9 @@
 	import { untrack } from 'svelte';
 	import { OffscreenConnection } from '@/lib/offscreen-connection';
 	import { saveReadingPosition } from '@/lib/reading-positions';
-	import {
-		READING_DIRECTIONS,
-		READING_LAYOUTS,
-		volumeReaderSettings,
-		type ReadingLayout
-	} from '@/lib/settings';
+	import { READING_LAYOUTS, volumeReaderSettings, type ReadingLayout } from '@/lib/settings';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
+	import PagePicker from './PagePicker.svelte';
 	import type { VolumeView } from './volume-view.svelte';
 
 	let {
@@ -53,7 +49,6 @@
 	const toTranslate = $derived(view.toTranslate(layout));
 	const shapesKnown = $derived(view.shapesKnown);
 
-	let scroller = $state<HTMLElement>();
 	const slots = $state<HTMLElement[]>([]);
 	const images = $state<(HTMLImageElement | null)[]>([]);
 
@@ -98,8 +93,28 @@
 	}
 
 	$effect(() => {
+		for (const { element, status } of reader.images) {
+			const index = images.indexOf(element);
+			if (status.kind !== 'done' || index < 0) continue;
+			const { page, targetLanguage, encodedPatches } = status;
+			view.translations.set(index, { page, targetLanguage, encodedPatches });
+		}
+	});
+
+	// One effect, so a page with a finished translation is restored before it could be queued.
+	$effect(() => {
+		const { targetLanguage } = settings.current;
+		const finished = images.flatMap((image, index) => {
+			const translation = view.translations.get(index);
+			return image && translation?.targetLanguage === targetLanguage
+				? [{ image, translation }]
+				: [];
+		});
 		const elements = readyInOrder(toTranslate);
-		untrack(() => reader.translateAhead(elements));
+		untrack(() => {
+			for (const { image, translation } of finished) void reader.restore(image, translation);
+			reader.translateAhead(elements);
+		});
 	});
 
 	$effect(() => {
@@ -108,18 +123,44 @@
 		);
 	});
 
+	// The strip scrolls the document, like a site: the browser then moves the pages and the
+	// translations over them together, even while a model keeps this thread busy.
+	const strip = document.documentElement;
+	let header = $state<HTMLElement>();
 	/** Where the strip was put at the page it opened on; undefined once the user scrolls. */
 	let placedAt: number | undefined;
 
-	function place(root: HTMLElement) {
-		const slot = slots[view.current];
-		if (placedAt === undefined || !slot) return;
-		slot.scrollIntoView({ block: slot.offsetHeight < root.clientHeight ? 'center' : 'start' });
-		placedAt = root.scrollTop;
+	/** Until the user scrolls, the strip stays at the current page while images change its size. */
+	function holdPlace() {
+		placedAt = strip.scrollTop;
+		strip.style.overflowAnchor = 'none';
 	}
 
-	function measure(root: HTMLElement) {
-		const { top, bottom } = root.getBoundingClientRect();
+	function releasePlace() {
+		placedAt = undefined;
+		strip.style.overflowAnchor = '';
+	}
+
+	/** An image can load between a scroll and its event, so this compares positions instead. */
+	function releaseIfScrolled() {
+		if (placedAt === undefined) return;
+		const end = strip.scrollHeight - strip.clientHeight;
+		if (Math.abs(strip.scrollTop - Math.min(placedAt, end)) > 1) releasePlace();
+	}
+
+	function place(bar: HTMLElement) {
+		releaseIfScrolled();
+		const slot = slots[view.current];
+		if (placedAt === undefined || !slot) return;
+		const { top, height } = slot.getBoundingClientRect();
+		const room = innerHeight - bar.offsetHeight;
+		strip.scrollTop += top - bar.offsetHeight - Math.max(0, (room - height) / 2);
+		placedAt = strip.scrollTop;
+	}
+
+	function measure(bar: HTMLElement) {
+		const top = bar.offsetHeight;
+		const bottom = innerHeight;
 		const middle = (top + bottom) / 2;
 		const inViewport: number[] = [];
 		let centered: number | undefined;
@@ -132,49 +173,54 @@
 		view.setViewport(inViewport);
 		if (placedAt !== undefined) return;
 		// A short last page never reaches the middle of the screen.
-		const atEnd = root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 1;
+		const atEnd =
+			strip.scrollTop > 0 && strip.scrollTop + strip.clientHeight >= strip.scrollHeight - 1;
 		view.current = atEnd ? view.count - 1 : (centered ?? view.current);
 	}
 
 	$effect(() => {
-		if (layout !== 'strip' || !scroller) return;
-		const root = scroller;
-		// Until the user scrolls, the strip stays at the page it opened on while images change its size.
-		placedAt = 0;
-		root.style.overflowAnchor = 'none';
+		if (layout !== 'strip' || !header) return;
+		const bar = header;
+		holdPlace();
 		const onscroll = () => {
-			if (placedAt !== undefined) {
-				const end = root.scrollHeight - root.clientHeight;
-				if (Math.abs(root.scrollTop - Math.min(placedAt, end)) <= 1) return;
-				placedAt = undefined;
-				root.style.overflowAnchor = '';
-			}
-			measure(root);
+			releaseIfScrolled();
+			if (placedAt === undefined) measure(bar);
 		};
-		const sizes = new ResizeObserver(() => {
-			place(root);
-			measure(root);
-		});
-		sizes.observe(root);
+		const update = () => {
+			place(bar);
+			measure(bar);
+		};
+		const sizes = new ResizeObserver(update);
+		sizes.observe(bar);
 		for (const slot of slots) sizes.observe(slot);
-		root.addEventListener('scroll', onscroll, { passive: true });
+		window.addEventListener('scroll', onscroll, { passive: true });
+		window.addEventListener('resize', update);
 		return () => {
 			sizes.disconnect();
-			root.removeEventListener('scroll', onscroll);
-			root.style.overflowAnchor = '';
+			window.removeEventListener('scroll', onscroll);
+			window.removeEventListener('resize', update);
+			releasePlace();
 			view.setViewport([]);
 		};
 	});
 
 	// A page whose shape matches its placeholder does not resize, so its shape is awaited here too.
 	$effect(() => {
-		if (layout !== 'strip' || !scroller || shapesKnown === 0) return;
-		const root = scroller;
+		if (layout !== 'strip' || !header || shapesKnown === 0) return;
+		const bar = header;
 		untrack(() => {
-			place(root);
-			measure(root);
+			place(bar);
+			measure(bar);
 		});
 	});
+
+	function goTo(index: number) {
+		view.goTo(layout, index);
+		if (layout !== 'strip' || !header) return;
+		holdPlace();
+		place(header);
+		measure(header);
+	}
 
 	function rememberShape(index: number) {
 		const image = images[index];
@@ -193,13 +239,15 @@
 		if (readingLayout) void settings.update({ readingLayout });
 	}
 
-	function setDirection(value: string) {
-		const readingDirection = READING_DIRECTIONS.find((candidate) => candidate === value);
-		if (readingDirection) void settings.update({ readingDirection });
+	/** A click leaves the focus where it was, so the arrow keys keep turning pages after it. */
+	function keepFocus(event: MouseEvent) {
+		event.preventDefault();
 	}
 
 	function onkeydown(event: KeyboardEvent) {
 		if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+		if (event.target instanceof Element && event.target.closest('[data-slot="popover-content"]'))
+			return;
 		if (event.key === 'o' || event.key === 'O') {
 			event.preventDefault();
 			reader.toggleOriginal(...shownImages);
@@ -255,8 +303,11 @@
 	</Button>
 {/snippet}
 
-<div class="flex h-dvh flex-col">
-	<header class="flex flex-none flex-wrap items-center gap-2 border-b px-3 py-2">
+<div class={['flex flex-col', layout === 'strip' ? 'min-h-dvh' : 'h-dvh']}>
+	<header
+		bind:this={header}
+		class="sticky inset-bs-0 z-20 flex flex-none flex-wrap items-center gap-2 border-b bg-background px-3 py-2"
+	>
 		<Button
 			variant="ghost"
 			size="icon-sm"
@@ -274,9 +325,7 @@
 			{#if layout !== 'strip'}
 				{@render turnButton(-1)}
 			{/if}
-			<span class="px-1 text-sm text-muted-foreground tabular-nums" dir="ltr">
-				{position.map((index) => index + 1).join('–')} of {view.count}
-			</span>
+			<PagePicker {view} {position} onpick={goTo} />
 			{#if layout !== 'strip'}
 				{@render turnButton(1)}
 			{/if}
@@ -300,6 +349,7 @@
 			value={layout}
 			onValueChange={setLayout}
 			aria-label="Layout"
+			onmousedown={keepFocus}
 		>
 			<ToggleGroup.Item value="strip" aria-label="Long strip" title="Long strip">
 				<GalleryVerticalIcon />
@@ -313,21 +363,16 @@
 		</ToggleGroup.Root>
 
 		{#if layout !== 'strip'}
-			<ToggleGroup.Root
-				type="single"
+			<Button
 				variant="outline"
 				size="sm"
-				value={direction}
-				onValueChange={setDirection}
-				aria-label="Reading direction"
+				title="Change the reading direction"
+				onclick={() =>
+					void settings.update({ readingDirection: direction === 'rtl' ? 'ltr' : 'rtl' })}
 			>
-				<ToggleGroup.Item value="rtl" aria-label="Right to left" title="Right to left">
-					<ArrowLeftIcon />
-				</ToggleGroup.Item>
-				<ToggleGroup.Item value="ltr" aria-label="Left to right" title="Left to right">
-					<ArrowRightIcon />
-				</ToggleGroup.Item>
-			</ToggleGroup.Root>
+				{#if direction === 'rtl'}<ArrowLeftIcon />{:else}<ArrowRightIcon />{/if}
+				{direction === 'rtl' ? 'Right to left' : 'Left to right'}
+			</Button>
 		{/if}
 
 		<Toggle
@@ -343,10 +388,7 @@
 		</Toggle>
 	</header>
 
-	<main
-		bind:this={scroller}
-		class={['min-h-0 flex-1', layout === 'strip' ? 'overflow-y-auto' : 'overflow-clip']}
-	>
+	<main class={['min-h-0 flex-1', layout !== 'strip' && 'overflow-clip']}>
 		<div class={CONTAINER[layout]} dir={layout === 'double' ? direction : undefined}>
 			{#each view.pages as page, index (index)}
 				<div
@@ -360,6 +402,7 @@
 							src={page.url}
 							alt={`Page ${index + 1}`}
 							draggable="false"
+							decoding="sync"
 							onload={() => rememberShape(index)}
 							onerror={() => view.fail(index, 'the image is damaged')}
 							class={layout === 'strip' ? 'block h-auto w-full' : 'max-h-full max-w-full'}

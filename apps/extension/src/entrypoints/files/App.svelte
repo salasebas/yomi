@@ -12,52 +12,79 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import { loadReadingPosition } from '@/lib/reading-positions';
 	import type { SettingsState } from '@/lib/settings-state.svelte';
-	import { openFolder } from '@/lib/volume/folder';
+	import { folderImages, openFolder } from '@/lib/volume/folder';
 	import { openFile } from '@/lib/volume/open-file';
-	import { VolumeError, volumePageUrl, type Volume } from '@/lib/volume/volume';
+	import {
+		forgetOpenVolume,
+		keepOpenVolume,
+		restoreOpenVolume,
+		type VolumeSource
+	} from '@/lib/volume/open-volume';
+	import { VolumeError, volumePageUrl } from '@/lib/volume/volume';
 	import VolumeReader from './VolumeReader.svelte';
 	import { VolumeView } from './volume-view.svelte';
 
 	let { settings }: { settings: SettingsState } = $props();
 
 	let view = $state.raw<VolumeView>();
+	let restoring = $state(true);
 	let opening = $state<'file' | 'folder'>();
 	let error = $state<string>();
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let folderInput = $state<HTMLInputElement | null>(null);
 
-	async function open(kind: 'file' | 'folder', read: () => Volume | Promise<Volume>) {
-		opening = kind;
+	async function open(source: VolumeSource) {
+		opening = source.kind;
 		error = undefined;
 		try {
-			const volume = await read();
+			const volume =
+				source.kind === 'file' ? await openFile(source.file) : openFolder(source.images);
 			view = new VolumeView({
 				volume,
 				start: (await loadReadingPosition(volume.id)) ?? 0,
 				pageUrl: await volumePageUrl(volume.id)
 			});
+			return true;
 		} catch (cause) {
 			error = cause instanceof VolumeError ? cause.message : `Could not open it: ${String(cause)}`;
+			return false;
 		} finally {
 			opening = undefined;
 		}
 	}
 
+	async function pick(source: VolumeSource) {
+		if (!(await open(source))) return;
+		await keepOpenVolume(source).catch((cause: unknown) =>
+			console.error('Yomi could not keep the volume for a reload', { error: cause })
+		);
+	}
+
+	restoreOpenVolume()
+		.then((source) => source && open(source))
+		.catch((cause: unknown) =>
+			console.error('Yomi could not open the last volume again', { error: cause })
+		)
+		.finally(() => (restoring = false));
+
 	function onFile(event: Event & { currentTarget: HTMLInputElement }) {
 		const file = event.currentTarget.files?.[0];
 		event.currentTarget.value = '';
-		if (file) void open('file', () => openFile(file));
+		if (file) void pick({ kind: 'file', file });
 	}
 
 	function onFolder(event: Event & { currentTarget: HTMLInputElement }) {
 		const files = [...(event.currentTarget.files ?? [])];
 		event.currentTarget.value = '';
-		if (files.length > 0) void open('folder', () => openFolder(files));
+		if (files.length > 0) void pick({ kind: 'folder', images: folderImages(files) });
 	}
 
 	function close() {
 		view?.close();
 		view = undefined;
+		forgetOpenVolume().catch((cause: unknown) =>
+			console.error('Yomi could not delete its copy of the volume', { error: cause })
+		);
 	}
 </script>
 
@@ -90,6 +117,8 @@
 	{#key view}
 		<VolumeReader {view} {settings} onclose={close} />
 	{/key}
+{:else if restoring}
+	<main class="grid min-h-dvh place-items-center"><Spinner /></main>
 {:else}
 	<main class="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-10">
 		<header class="flex items-start justify-between gap-4">

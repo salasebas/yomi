@@ -33,7 +33,7 @@ The dashboard is the only place to change the listing text, the images and the p
 >
 > Save a translated page as a PNG or download all the translated images on the page in one ZIP file.
 >
-> Read a file opens a folder of images, a CBZ or ZIP archive, or a PDF from your computer, as a long strip or one or two pages at a time. Yomi translates the next pages before you reach them and never uploads the file.
+> Read a file opens a folder of images, a CBZ or ZIP archive, or a PDF from your computer, as a long strip or one or two pages at a time. Yomi translates the next pages before you reach them and never uploads the file. Pick a page from its picture, and reload without losing your place.
 >
 > Yomi reads Japanese only.
 >
@@ -49,7 +49,7 @@ The dashboard is the only place to change the listing text, the images and the p
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Host access to all sites | Manga is read on many sites, and their images come from CDNs on other domains. Yomi fetches the image a reader asks to translate, which a page script cannot do across origins. When a reader selects an area, Yomi uses this permission to capture the visible tab and crop the screenshot locally. |
 | `storage`                | Saves the reader's settings: target language, translator, translation notes, lettering, the sites to translate as they scroll, how the files page lays out pages, the last page read of each file, and the provider, model and key of the API key translator.                                        |
-| `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB) and saved translations from being evicted.                                                                                                                                                                                                                |
+| `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB), saved translations and the copy of an open file from being evicted.                                                                                                                                                                                      |
 | `offscreen`              | Runs the models in an offscreen document, because the service worker stops after 30 seconds idle.                                                                                                                                                                                                    |
 | `contextMenus`           | Adds Translate image, Show original and the downloads of translated images to the menu that opens when the reader right-clicks an image.                                                                                                                                                             |
 

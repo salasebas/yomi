@@ -1,5 +1,7 @@
+import type { FinishedTranslation } from '@yomi/reader';
 import type { ReadingLayout } from '@/lib/settings';
 import type { Volume } from '@/lib/volume/volume';
+import { Thumbnails } from './thumbnails.svelte';
 
 const AHEAD_PAGES = 4;
 
@@ -25,12 +27,16 @@ export class VolumeView {
 	private kept = { first: 0, last: 0 };
 	private closed = false;
 
+	/** Each page's finished translation, which outlives its image so a page returned to shows it at once. */
+	readonly translations = new Map<number, FinishedTranslation>();
+	readonly thumbnails: Thumbnails;
 	readonly volume: Volume;
 	/** The address the volume's pages are translated as, from `volumePageUrl`. */
 	readonly pageUrl: string;
 
 	constructor({ volume, start, pageUrl }: { volume: Volume; start: number; pageUrl: string }) {
 		this.volume = volume;
+		this.thumbnails = new Thumbnails(volume);
 		this.pageUrl = pageUrl;
 		this.pages = volume.pages.map(() => ({ kind: 'idle' }));
 		this.current = Math.min(Math.max(0, start), volume.pages.length - 1);
@@ -85,11 +91,14 @@ export class VolumeView {
 		return layout === 'double' ? index - (index % 2) : index;
 	}
 
+	goTo(layout: ReadingLayout, index: number): void {
+		this.current = this.spreadStart(layout, Math.min(Math.max(0, index), this.count - 1));
+	}
+
 	/** Turns `step` screens forward, or back when negative, staying inside the volume. */
 	turn(layout: ReadingLayout, step: number): void {
 		const size = layout === 'double' ? 2 : 1;
-		const target = this.spreadStart(layout, this.current) + step * size;
-		this.current = this.spreadStart(layout, Math.min(Math.max(0, target), this.count - 1));
+		this.goTo(layout, this.spreadStart(layout, this.current) + step * size);
 	}
 
 	/** Loads the images near the page being read, and frees those far from it. */
@@ -142,6 +151,7 @@ export class VolumeView {
 
 	close(): void {
 		this.closed = true;
+		this.thumbnails.close();
 		for (const page of this.pages) if (page.kind === 'loaded') URL.revokeObjectURL(page.url);
 		this.volume.close();
 	}
