@@ -12,12 +12,12 @@ import {
 	FEATURED,
 	HORIZONTAL,
 	OTHER_LANGUAGES,
+	PREVIEWS,
 	PUBLISHED,
 	SERIES,
 	type Sample
 } from '../playground/samples';
 
-const localPages = import.meta.env.DEV ? (await import('../playground/local-pages')).localPages : [];
 const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 ---
 
@@ -53,38 +53,36 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 		<PlaygroundFilters client:load />
 
 		<div class="flex flex-col gap-14" data-filter-results>
-			{
-				localPages.length > 0 && (
-					<section class="flex flex-col gap-4" aria-labelledby="private" data-filter-section>
-						<h2 id="private" class="text-2xl font-semibold tracking-tight">Private collection</h2>
-						<div class="grid grid-pages gap-x-6 gap-y-10">
-							{localPages.map(({ color, ...page }, index) => {
-								const sample: Sample = {
-									...page,
-									notes: [color ? 'Full color' : 'Black and white'],
-									series: 'local',
-									language: 'ja',
-									credit: null,
-									reference: []
-								};
-								return (
-									<SampleFigure
-										{sample}
-										group={color ? 'color' : 'published'}
-										loading={index < 3 ? 'eager' : 'lazy'}
-									/>
-								);
-							})}
-						</div>
-					</section>
-				)
-			}
+			<section class="flex flex-col gap-4" aria-labelledby="previews" data-filter-section>
+				<h2 id="previews" class="text-2xl font-semibold tracking-tight">Manga previews</h2>
+				<div class="grid grid-pages gap-x-6 gap-y-10">
+					{
+						PREVIEWS.map(({ color, source, by, ...page }, index) => {
+							const sample: Sample = {
+								...page,
+								src: `/samples/ja/${page.id}.jpg`,
+								notes: [color ? 'Full color' : 'Black and white'],
+								language: 'ja',
+								credit: { name: by, source, license: 'All rights reserved' },
+								reference: []
+							};
+							return (
+								<SampleFigure
+									{sample}
+									group={color ? 'color' : 'published'}
+									loading={index < 3 ? 'eager' : 'lazy'}
+								/>
+							);
+						})
+					}
+				</div>
+			</section>
 
 			<section class="flex flex-col gap-4" aria-labelledby="contest" data-filter-section>
 				<h2 id="contest" class="text-2xl font-semibold tracking-tight">Pepper&amp;Carrot · The Potion Contest</h2>
 				<div class="grid grid-pages gap-x-6 gap-y-10">
 					{FEATURED.map((sample) => (
-						<SampleFigure {sample} group="color" loading={localPages.length ? 'lazy' : 'eager'} />
+						<SampleFigure {sample} group="color" />
 					))}
 				</div>
 			</section>

@@ -14,15 +14,7 @@ bunx astro dev --background
 printf 'http://localhost:4321/@fs%s/tests/translation-benchmark.html\n' "$PWD"
 ```
 
-Append `?set=local` to measure the private collection in playground order. The default run uses the original five pages for comparison with published results.
-
-For local development, put Japanese JPEGs in `apps/web/private-pages/` and list them in `index.json` in that directory. Each ID matches a filename without the extension. For example, for `harbor.jpg` use the following entry.
-
-```json
-[{ "id": "harbor", "title": "Harbor", "width": 1080, "height": 1706, "color": true }]
-```
-
-Git ignores this directory. Astro serves the files during development, so keep the dev server on localhost. Production builds omit the collection.
+Append `?set=previews` to measure the ten manga previews in playground order. The default run uses the original five pages for comparison with published results.
 
 The benchmark saves results and context in playground storage. It runs one cold page, each selected page warm, then reopens each saved page. Downloads and font setup happen before timing.
 

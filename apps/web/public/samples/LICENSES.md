@@ -2,6 +2,21 @@
 
 Playground samples have their own licenses. The repository GPL does not cover them.
 
+## Manga previews
+
+These JPEGs are cropped screenshots of Japanese previews. The rights belong to the respective creators and publishers. The repository license does not grant rights to reuse these pages.
+
+- [`ja/marineford-color.jpg`](https://booklive.jp/product/index/title_id/176155/vol_no/057) — One Piece · Marineford in color by Eiichiro Oda.
+- [`ja/dandadan.jpg`](https://shonenjumpplus.com/episode/3269632237310729754) — Dandadan · Chapter 1 by Yukinobu Tatsu.
+- [`ja/golden-wind.jpg`](https://booklive.jp/product/index/title_id/224642/vol_no/001) — JoJo’s Bizarre Adventure · Golden Wind by Hirohiko Araki.
+- [`ja/marineford.jpg`](https://booklive.jp/product/index/title_id/185407/vol_no/057) — One Piece · Marineford in black and white by Eiichiro Oda.
+- [`ja/death-note.jpg`](https://booklive.jp/product/index/title_id/187101/vol_no/001) — Death Note by Tsugumi Ohba and Takeshi Obata.
+- [`ja/dragon-ball.jpg`](https://booklive.jp/product/index/title_id/204701/vol_no/001) — Dragon Ball · Frieza by Akira Toriyama.
+- [`ja/witch-hat-atelier.jpg`](https://booklive.jp/product/index/title_id/60005661/vol_no/001) — Witch Hat Atelier by Kamome Shirahama.
+- [`ja/solo-leveling.jpg`](https://booklive.jp/product/index/title_id/730112/vol_no/001) — Solo Leveling · Japanese edition by DUBU (REDICE STUDIO) and Chugong.
+- [`ja/berserk.jpg`](https://booklive.jp/product/index/title_id/181526/vol_no/001) — Berserk by Kentaro Miura.
+- [`ja/one-punch-man.jpg`](https://booklive.jp/product/index/title_id/377003/vol_no/001) — One Punch Man by ONE and Yusuke Murata.
+
 ## OpenMantra
 
 `ja/openmantra-*.jpg` and `ja/variant-*.jpg` come from the [OpenMantra dataset](https://github.com/mantra-inc/open-mantra-dataset) by Mantra Inc. and the original authors, under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).

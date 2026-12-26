@@ -1,4 +1,4 @@
-import { localPages } from '../src/playground/local-pages';
+import { PREVIEWS } from '../src/playground/samples';
 import {
 	chromeTranslatorAvailability,
 	createChromeTranslator,
@@ -27,10 +27,8 @@ const baseline = [
 	{ sample: 'variant-tencho_isoro-020-q12', series: 'tencho' },
 	{ sample: 'variant-tojime_no_siora-009-011-strip', series: 'tojime' }
 ] as const;
-const useLocal = new URLSearchParams(location.search).get('set') === 'local';
-const cases = useLocal
-	? localPages.map(({ id, src }) => ({ sample: id, series: id, src }))
-	: baseline.map((page) => ({ ...page, src: `/samples/ja/${page.sample}.jpg` }));
+const usePreviews = new URLSearchParams(location.search).get('set') === 'previews';
+const cases = usePreviews ? PREVIEWS.map(({ id }) => ({ sample: id, series: id })) : baseline;
 const stages = [
 	'queue',
 	'lookup',
@@ -134,7 +132,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 			status.textContent = `Running ${index + 1} of ${passes.length} (${cached ? 'saved' : modelState}): ${sample}`;
 			for (const stage of stages) performance.clearMeasures(`yomi:${stage}`);
 			bubbleMs.length = 0;
-			const imageUrl = new URL(fixture.src, location.href);
+			const imageUrl = new URL(`/samples/ja/${sample}.jpg`, location.href);
 			imageUrl.searchParams.set('benchmark', runId);
 			const context = index === 0 ? `cold-${series}` : series;
 			const pageUrl = new URL(`/benchmark/${runId}/${context}/1`, location.href);
@@ -247,10 +245,6 @@ prepare.addEventListener('click', () =>
 );
 chrome.addEventListener('click', () => start(() => benchmark('chrome'), 'Complete'));
 qwen.addEventListener('click', () => start(() => benchmark('local'), 'Complete'));
-if (cases.length) {
-	prepare.disabled = chrome.disabled = false;
-	qwen.disabled = provider !== 'webgpu';
-	status.textContent = useLocal ? `Ready · ${cases.length} private pages` : 'Ready';
-} else {
-	status.textContent = 'No private pages found. Add private-pages/index.json or remove ?set=local.';
-}
+prepare.disabled = chrome.disabled = false;
+qwen.disabled = provider !== 'webgpu';
+status.textContent = usePreviews ? `Ready · ${cases.length} manga previews` : 'Ready';
