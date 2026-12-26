@@ -20,9 +20,10 @@ export const SERIES = {
 	tencho_isoro: 'Tencho Isoro',
 	boureisougi: 'Boureisougi',
 	rasetugari: 'Rasetugari',
+	local: 'Private collection',
 	ppc: 'PPC privacy manga',
 	peppercarrot: 'Pepper&Carrot'
-} as const satisfies Record<Book | 'ppc' | 'peppercarrot', string>;
+} as const satisfies Record<Book | 'local' | 'ppc' | 'peppercarrot', string>;
 
 export type Series = keyof typeof SERIES;
 
@@ -40,7 +41,7 @@ export interface Sample {
 	readonly notes: readonly string[];
 	readonly series: Series;
 	readonly language: Language;
-	readonly credit: keyof typeof CREDITS;
+	readonly credit: keyof typeof CREDITS | null;
 	/** Lines a reader of the page should get, from the dataset's own annotation. */
 	readonly reference: readonly ReferenceLine[];
 }
@@ -218,6 +219,12 @@ function pepperCarrot({
 const PEPPER_CARROT_E01P02: readonly ReferenceLine[] = [
 	{ ja: 'うん…カンペキ', en: 'ha... perfect.' },
 	{ ja: 'ダメ！そんなことしちゃだめなんだから', en: "NO! Don't even think about it." }
+];
+
+export const FEATURED: readonly Sample[] = [
+	pepperCarrot({ episode: 6, page: 4, language: 'ja', notes: ['Contestants', 'Crowd lettering'] }),
+	pepperCarrot({ episode: 6, page: 5, language: 'ja', notes: ['Magic effects', 'Applause'] }),
+	pepperCarrot({ episode: 6, page: 3, language: 'ja', notes: ['Landscape', 'Signs'] })
 ];
 
 export const HORIZONTAL: readonly Sample[] = [

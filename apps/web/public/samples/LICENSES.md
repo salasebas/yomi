@@ -26,7 +26,7 @@ OpenMantra also supplies the annotations in `apps/web/src/playground/openmantra-
 
 ## Pepper&Carrot
 
-`ja/peppercarrot-*.jpg` and `other/peppercarrot-*.jpg` come from [Pepper&Carrot](https://www.peppercarrot.com/) episodes 1 to 4, by David Revoy and the Pepper&Carrot translators, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The `-1200`, `-ko` and `-zh` files are the site's 1200 px `low-res` pages and `-2481` is its `hi-res` page, all unchanged. The Chinese pages are the site's Simplified Chinese (`cn`) edition.
+`ja/peppercarrot-*.jpg` and `other/peppercarrot-*.jpg` come from [Pepper&Carrot](https://www.peppercarrot.com/) episodes 1 to 4 and [episode 6](https://www.peppercarrot.com/ja/webcomic/ep06_The-Potion-Contest.html), by David Revoy and the Pepper&Carrot translators, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The `-1200`, `-ko` and `-zh` files are the site's 1200 px `low-res` pages and `-2481` is its `hi-res` page, all unchanged. The Chinese pages are the site's Simplified Chinese (`cn`) edition.
 
 ## Icon
 

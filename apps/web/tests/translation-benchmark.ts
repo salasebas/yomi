@@ -1,3 +1,4 @@
+import { localPages } from '../src/playground/local-pages';
 import {
 	chromeTranslatorAvailability,
 	createChromeTranslator,
@@ -19,13 +20,17 @@ import { JobRunner } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 
-const cases = [
+const baseline = [
 	{ sample: 'openmantra-tojime_no_siora-004', series: 'tojime' },
 	{ sample: 'openmantra-tojime_no_siora-007', series: 'tojime' },
 	{ sample: 'openmantra-balloon_dream-009', series: 'balloon' },
 	{ sample: 'variant-tencho_isoro-020-q12', series: 'tencho' },
 	{ sample: 'variant-tojime_no_siora-009-011-strip', series: 'tojime' }
 ] as const;
+const useLocal = new URLSearchParams(location.search).get('set') === 'local';
+const cases = useLocal
+	? localPages.map(({ id, src }) => ({ sample: id, series: id, src }))
+	: baseline.map((page) => ({ ...page, src: `/samples/ja/${page.sample}.jpg` }));
 const stages = [
 	'queue',
 	'lookup',
@@ -129,7 +134,7 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 			status.textContent = `Running ${index + 1} of ${passes.length} (${cached ? 'saved' : modelState}): ${sample}`;
 			for (const stage of stages) performance.clearMeasures(`yomi:${stage}`);
 			bubbleMs.length = 0;
-			const imageUrl = new URL(`/samples/ja/${sample}.jpg`, location.href);
+			const imageUrl = new URL(fixture.src, location.href);
 			imageUrl.searchParams.set('benchmark', runId);
 			const context = index === 0 ? `cold-${series}` : series;
 			const pageUrl = new URL(`/benchmark/${runId}/${context}/1`, location.href);
@@ -211,7 +216,8 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 			});
 			const elapsedMs = milliseconds(performance.now() - started);
 			output.textContent = JSON.stringify({ ...environment, elapsedMs, rows }, null, 2);
-			if (elapsedMs >= 300_000) throw new Error('Benchmark exceeded five minutes');
+			if (elapsedMs >= 60_000 * cases.length)
+				throw new Error(`Benchmark exceeded ${cases.length} minutes`);
 		}
 	} finally {
 		if (chromeSession) (await chromeSession.catch(() => undefined))?.destroy();
@@ -241,6 +247,10 @@ prepare.addEventListener('click', () =>
 );
 chrome.addEventListener('click', () => start(() => benchmark('chrome'), 'Complete'));
 qwen.addEventListener('click', () => start(() => benchmark('local'), 'Complete'));
-prepare.disabled = chrome.disabled = false;
-qwen.disabled = provider !== 'webgpu';
-status.textContent = 'Ready';
+if (cases.length) {
+	prepare.disabled = chrome.disabled = false;
+	qwen.disabled = provider !== 'webgpu';
+	status.textContent = useLocal ? `Ready · ${cases.length} private pages` : 'Ready';
+} else {
+	status.textContent = 'No private pages found. Add private-pages/index.json or remove ?set=local.';
+}

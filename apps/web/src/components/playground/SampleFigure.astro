@@ -10,7 +10,7 @@ interface Props {
 }
 
 const { sample, group, loading = 'lazy' } = Astro.props;
-const credit = CREDITS[sample.credit];
+const credit = sample.credit && CREDITS[sample.credit];
 ---
 
 <figure
@@ -33,7 +33,13 @@ const credit = CREDITS[sample.credit];
 			{sample.notes.map((note) => <Badge variant="outline">{note}</Badge>)}
 		</span>
 		<span class="text-xs text-muted-foreground">
-			<a class="underline underline-offset-4" href={credit.source}>{credit.name}</a>, {credit.license}
+			{
+				credit ? (
+					<>
+						<a class="underline underline-offset-4" href={credit.source}>{credit.name}</a>, {credit.license}
+					</>
+				) : 'Local preview'
+			}
 		</span>
 	</figcaption>
 	{

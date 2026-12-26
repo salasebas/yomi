@@ -9,12 +9,15 @@ import {
 	COLOR,
 	CREDITS,
 	DEGRADED,
+	FEATURED,
 	HORIZONTAL,
 	OTHER_LANGUAGES,
 	PUBLISHED,
-	SERIES
+	SERIES,
+	type Sample
 } from '../playground/samples';
 
+const localPages = import.meta.env.DEV ? (await import('../playground/local-pages')).localPages : [];
 const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 ---
 
@@ -50,12 +53,48 @@ const page = (name: string) => `/samples/ja/openmantra-${name}.jpg`;
 		<PlaygroundFilters client:load />
 
 		<div class="flex flex-col gap-14" data-filter-results>
+			{
+				localPages.length > 0 && (
+					<section class="flex flex-col gap-4" aria-labelledby="private" data-filter-section>
+						<h2 id="private" class="text-2xl font-semibold tracking-tight">Private collection</h2>
+						<div class="grid grid-pages gap-x-6 gap-y-10">
+							{localPages.map(({ color, ...page }, index) => {
+								const sample: Sample = {
+									...page,
+									notes: [color ? 'Full color' : 'Black and white'],
+									series: 'local',
+									language: 'ja',
+									credit: null,
+									reference: []
+								};
+								return (
+									<SampleFigure
+										{sample}
+										group={color ? 'color' : 'published'}
+										loading={index < 3 ? 'eager' : 'lazy'}
+									/>
+								);
+							})}
+						</div>
+					</section>
+				)
+			}
+
+			<section class="flex flex-col gap-4" aria-labelledby="contest" data-filter-section>
+				<h2 id="contest" class="text-2xl font-semibold tracking-tight">Pepper&amp;Carrot · The Potion Contest</h2>
+				<div class="grid grid-pages gap-x-6 gap-y-10">
+					{FEATURED.map((sample) => (
+						<SampleFigure {sample} group="color" loading={localPages.length ? 'lazy' : 'eager'} />
+					))}
+				</div>
+			</section>
+
 			<section class="flex flex-col gap-4" aria-labelledby="published" data-filter-section>
 				<h2 id="published" class="text-2xl font-semibold tracking-tight">Published pages, vertical text</h2>
 				<div class="grid grid-pages gap-x-6 gap-y-10">
 					{
-						PUBLISHED.map((sample, index) => (
-							<SampleFigure {sample} group="published" loading={index < 3 ? 'eager' : 'lazy'} />
+						PUBLISHED.map((sample) => (
+							<SampleFigure {sample} group="published" />
 						))
 					}
 				</div>
