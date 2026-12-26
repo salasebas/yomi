@@ -44,7 +44,7 @@ import Layout from '../layouts/Layout.astro';
 			<h2 class="text-xl font-semibold tracking-tight">What Yomi keeps</h2>
 			<p>
 				Your settings, translation notes, glossary, API key, models, translations and the last page you read of each file you open stay in your browser. Each saved translation includes the text,
-				its position, the image address or fingerprint, the page address and title or the file's name, and the time. Yomi does not save the images of websites. It keeps a copy of a file or folder you open, so that reloading the page opens it again, and deletes it when you close it. If you close the tab instead, or storage stays unavailable while you replace and close a file, Yomi removes the old copy the next time the files page can access storage.
+				its position, the image address or fingerprint, the page address and title or the file's name, and the time. Yomi does not save the images of websites. It keeps a copy of a file or folder you open, so that reloading the page opens it again, and deletes it when you close it. If storage fails while you replace and close a file, Yomi removes the old copy when you reload that tab after storage recovers. If you close the tab, Yomi removes its copy the next time you open the files page with storage available.
 				It can remember recent dialogue, names, a summary and the last chapter address for each series.
 				Incognito tabs save no translations or series context. Site settings apply across windows.
 			</p>
