@@ -100,7 +100,7 @@ function translatorError(error: unknown, provider: ApiProvider): ApiTranslatorEr
  */
 export class ApiTranslator implements PageTranslator {
 	private readonly model: LanguageModel;
-	private readonly provider: ApiProvider;
+	readonly provider: ApiProvider;
 
 	/** `connection` must be complete: `missingApiSetting` returns `undefined` for it. */
 	constructor(

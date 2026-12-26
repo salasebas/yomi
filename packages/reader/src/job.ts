@@ -6,6 +6,7 @@ import {
 	type DownloadProgress,
 	type PageRegion,
 	type PipelineStage,
+	type TranslationProvenance,
 	type TranslatedPage
 } from '@yomi/engine';
 import { z } from 'zod';
@@ -121,6 +122,8 @@ export interface JobResult {
 	readonly page: TranslatedPage;
 	readonly patches: readonly EncodedPatch[];
 	readonly fromCache: boolean;
+	readonly selected: TranslatorKind;
+	readonly provenance: TranslationProvenance | null;
 }
 
 /** What a job reports while it runs. A region can come again in a later `bubble` when the translator retries. */

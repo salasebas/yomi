@@ -1,3 +1,4 @@
+import type { NanoFallback, TranslationProvenance } from './provenance';
 import type { PageTranslate } from '../pipeline';
 import { locateSeries, nanoSeriesKey, withSeriesContext } from './series';
 import type { ProgressListener } from '../storage/model-store';
@@ -41,13 +42,20 @@ function options(target: TargetLanguage): LanguageModelCreateCoreOptions {
 export async function nanoAvailability(
 	target: TargetLanguage
 ): Promise<ChromeTranslatorAvailability> {
+	const status = await checkNano(target);
+	return status === 'availability-timeout' ? 'unavailable' : status;
+}
+
+async function checkNano(
+	target: TargetLanguage
+): Promise<ChromeTranslatorAvailability | 'availability-timeout'> {
 	if (typeof LanguageModel === 'undefined') return 'unsupported';
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		return await Promise.race([
 			LanguageModel.availability(options(target)),
-			new Promise<'unavailable'>((resolve) => {
-				timer = setTimeout(() => resolve('unavailable'), 3000);
+			new Promise<'availability-timeout'>((resolve) => {
+				timer = setTimeout(() => resolve('availability-timeout'), 3000);
 			})
 		]);
 	} catch {
@@ -89,10 +97,15 @@ export async function prepareNano(
 	pageUrl: string,
 	target: TargetLanguage,
 	signal?: AbortSignal,
-	incognito = false
+	incognito = false,
+	onResult?: (result: TranslationProvenance) => void
 ): Promise<PageTranslate> {
 	signal?.throwIfAborted();
-	const ready = (await nanoAvailability(target)) === 'available';
+	const checking = performance.now();
+	const status = await checkNano(target);
+	const ready = status === 'available';
+	const checkMs = performance.now() - checking;
+	signal?.throwIfAborted();
 	if (!ready) await requirePack(target);
 	signal?.throwIfAborted();
 	const page = locateSeries(pageUrl);
@@ -103,22 +116,47 @@ export async function prepareNano(
 		{
 			async translatePage(request) {
 				signal?.throwIfAborted();
-				if (ready) {
-					try {
-						return await promptPage(request, signal);
-					} catch {
-						signal?.throwIfAborted();
-						await requirePack(target);
-					}
-				}
+				const attempt: NanoAttempt = ready
+					? await tryNano(request, signal)
+					: {
+							reason: status === 'availability-timeout' ? status : 'unavailable',
+							elapsedMs: checkMs
+						};
 				signal?.throwIfAborted();
+				if ('answer' in attempt) {
+					onResult?.({ actual: 'nano', elapsedMs: attempt.elapsedMs });
+					return attempt.answer;
+				}
+				if (ready) await requirePack(target);
+				signal?.throwIfAborted();
+				const start = performance.now();
 				const translations = await translateWithChrome(request.texts, target);
 				signal?.throwIfAborted();
+				onResult?.({ actual: 'chrome', elapsedMs: performance.now() - start, fallback: attempt });
 				return { translations };
 			}
 		},
 		incognito
 	);
+}
+
+type NanoAttempt = NanoFallback | { answer: PageAnswer; elapsedMs: number };
+
+async function tryNano(request: PageRequest, cancel?: AbortSignal): Promise<NanoAttempt> {
+	const start = performance.now();
+	const timeout = AbortSignal.timeout(30_000);
+	try {
+		const answer = await promptPage(request, cancel ? AbortSignal.any([cancel, timeout]) : timeout);
+		return { answer, elapsedMs: performance.now() - start };
+	} catch (error) {
+		cancel?.throwIfAborted();
+		const elapsedMs = performance.now() - start;
+		if (timeout.aborted || (error instanceof DOMException && error.name === 'TimeoutError'))
+			return { reason: 'timeout', elapsedMs };
+		if (error instanceof TranslationFormatError || error instanceof SyntaxError)
+			return { reason: 'rejected', elapsedMs };
+		return { reason: 'failed', elapsedMs };
+	}
 }
 
 async function wrongLanguage(
@@ -148,7 +186,7 @@ async function wrongLanguage(
 
 async function promptPage(
 	{ target, texts, context }: PageRequest,
-	cancel?: AbortSignal
+	signal: AbortSignal
 ): Promise<PageAnswer> {
 	const instructions = prompts[target];
 	const history = recentDialogue(context);
@@ -159,8 +197,7 @@ async function promptPage(
 		'\n' +
 		page;
 	const keys = texts.map((_, index) => String(index + 1));
-	const timeout = AbortSignal.timeout(30_000);
-	const signal = cancel ? AbortSignal.any([cancel, timeout]) : timeout;
+
 	const session = await LanguageModel.create({
 		...options(target),
 		initialPrompts: [{ role: 'system', content: instructions.system }],

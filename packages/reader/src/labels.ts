@@ -1,3 +1,5 @@
+import { API_PROVIDER_NAMES, type NanoFallback } from '@yomi/engine';
+import { TRANSLATOR_NAMES, type JobResult } from './job';
 import { percent } from './format';
 import type { JobErrorCode, JobProgress } from './job';
 
@@ -45,4 +47,34 @@ export function isFixedInSettings(code: JobErrorCode): boolean {
 		code === 'webgpu-required' ||
 		code === 'api-translator-setup'
 	);
+}
+
+const fallbackReasons: Record<NanoFallback['reason'], string> = {
+	'availability-timeout': 'Gemini Nano’s availability check timed out',
+	unavailable: 'Gemini Nano was unavailable',
+	timeout: 'Gemini Nano timed out',
+	rejected: 'Yomi rejected Gemini Nano’s answer',
+	failed: 'Gemini Nano failed'
+};
+
+export function translationLabel({
+	fromCache,
+	selected,
+	provenance
+}: Pick<JobResult, 'fromCache' | 'selected' | 'provenance'>): string {
+	const source = fromCache ? 'Saved' : 'Fresh';
+	const selection = 'Selected: ' + TRANSLATOR_NAMES[selected];
+	if (!provenance) return source + ' translation · Unknown translator · ' + selection;
+	if (provenance.actual === 'none') return source + ' · No text to translate · ' + selection;
+	const name =
+		provenance.actual === 'api'
+			? API_PROVIDER_NAMES[provenance.provider] + ' API'
+			: TRANSLATOR_NAMES[provenance.actual];
+	const parts = [source + ' · ' + name + ' (' + Math.round(provenance.elapsedMs) + ' ms)'];
+	if (provenance.actual === 'chrome' && provenance.fallback) {
+		const { reason, elapsedMs } = provenance.fallback;
+		parts.push(fallbackReasons[reason] + ' (' + Math.round(elapsedMs) + ' ms)');
+	}
+	if (fromCache || selected !== provenance.actual) parts.push(selection);
+	return parts.join(' · ');
 }

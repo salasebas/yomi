@@ -203,8 +203,16 @@ const speech: PageRegion = {
 };
 const soundEffect: PageRegion = { kind: 'free', texts: [box], source: 'ドン', translation: 'Boom' };
 test('a page saved with all regions answers a bubbles-only job without its free text', async () => {
-	await putCachedPage(page({ regions: [speech, soundEffect] }));
-	expect((await getCachedPage(page({}).imageKey, 'en', true))?.regions).toEqual([speech]);
+	const provenance = {
+		actual: 'chrome',
+		elapsedMs: 50,
+		fallback: { reason: 'rejected', elapsedMs: 800 }
+	} as const;
+	await putCachedPage(page({ regions: [speech, soundEffect], provenance }));
+	expect(await getCachedPage(page({}).imageKey, 'en', true)).toMatchObject({
+		regions: [speech],
+		provenance
+	});
 	expect((await getCachedPage(page({}).imageKey, 'en', false))?.regions).toEqual([
 		speech,
 		soundEffect

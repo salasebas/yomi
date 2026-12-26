@@ -30,6 +30,7 @@ import {
 	type ModelLibrary,
 	type PageTranslate,
 	type PageTranslator,
+	type TranslationProvenance,
 	type Patch
 } from '@yomi/engine';
 import { bytesToBase64 } from './base64';
@@ -200,11 +201,25 @@ export class JobRunner {
 					models: this.models,
 					onEvent: reportProgress
 				});
-				return { page, patches: await Promise.all(patches.map(encodePatch)), fromCache: true };
+				return {
+					page,
+					patches: await Promise.all(patches.map(encodePatch)),
+					fromCache: true,
+					selected: job.translator,
+					provenance: cached.provenance ?? null
+				};
 			});
 		}
 		const preparing = performance.now();
-		const translate = await this.prepareTranslator(job, reportProgress, { signal, incognito });
+		let provenance: TranslationProvenance = { actual: 'none' };
+		const translate = await this.prepareTranslator(
+			job,
+			reportProgress,
+			{ signal, incognito },
+			(result) => {
+				provenance = result;
+			}
+		);
 		performance.measure('yomi:prepare', { start: preparing });
 		return withImage(job.imageUrl, async (image) => {
 			const encode = cachedPatchEncoder();
@@ -234,6 +249,7 @@ export class JobRunner {
 				const saving = performance.now();
 				await putCachedPage({
 					...page,
+					provenance,
 					imageKey: key,
 					bubblesOnly: job.bubblesOnly,
 					target: job.targetLanguage,
@@ -245,7 +261,7 @@ export class JobRunner {
 			}
 			const encoded = await Promise.all(patches.map(encode));
 			await bubblesSent;
-			return { page, patches: encoded, fromCache: false };
+			return { page, patches: encoded, fromCache: false, selected: job.translator, provenance };
 		});
 	}
 
@@ -253,27 +269,44 @@ export class JobRunner {
 	private async prepareTranslator(
 		job: TranslateJob,
 		report: ReportProgress,
-		{ signal, incognito }: RunOptions
+		{ signal, incognito }: RunOptions,
+		onResult: (result: TranslationProvenance) => void
 	): Promise<PageTranslate> {
+		const timed =
+			(
+				source:
+					| { actual: 'chrome' | 'local' }
+					| { actual: 'api'; provider: ApiConnection['provider'] },
+				translate: PageTranslate
+			): PageTranslate =>
+			async (texts, partial) => {
+				const start = performance.now();
+				const lines = await translate(texts, partial);
+				onResult({ ...source, elapsedMs: performance.now() - start });
+				return lines;
+			};
 		switch (job.translator) {
 			case 'chrome':
-				return this.prepareChromeTranslator(job);
+				return timed({ actual: 'chrome' }, await this.prepareChromeTranslator(job));
 			case 'nano':
-				return prepareNano(job.pageUrl, job.targetLanguage, signal, incognito);
+				return prepareNano(job.pageUrl, job.targetLanguage, signal, incognito, onResult);
 			case 'local':
-				return withSeriesContext(
-					locateSeries(job.pageUrl),
-					job.targetLanguage,
-					await this.prepareLocalTranslator(job, report),
-					incognito
+				return timed(
+					{ actual: 'local' },
+					withSeriesContext(
+						locateSeries(job.pageUrl),
+						job.targetLanguage,
+						await this.prepareLocalTranslator(job, report),
+						incognito
+					)
 				);
-			case 'api':
-				return withSeriesContext(
-					locateSeries(job.pageUrl),
-					job.targetLanguage,
-					await this.prepareApiTranslator(signal),
-					incognito
+			case 'api': {
+				const api = await this.prepareApiTranslator(signal);
+				return timed(
+					{ actual: 'api', provider: api.provider },
+					withSeriesContext(locateSeries(job.pageUrl), job.targetLanguage, api, incognito)
 				);
+			}
 			default: {
 				const _exhaustive: never = job.translator;
 				return _exhaustive;
@@ -341,7 +374,7 @@ export class JobRunner {
 		};
 	}
 
-	private async prepareApiTranslator(signal?: AbortSignal): Promise<PageTranslator> {
+	private async prepareApiTranslator(signal?: AbortSignal): Promise<ApiTranslator> {
 		const readConnection = this.options.apiConnection;
 		if (!readConnection)
 			throw new JobFailure('api-translator-setup', 'Your API key works only in the extension.');

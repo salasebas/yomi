@@ -172,9 +172,11 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 				for (const patch of patches) patch.bitmap.close();
 			}
 			const end = performance.now();
-			const pageHash = await fingerprint(result.page);
+			if (!result.provenance || result.provenance.actual === 'none')
+				throw new Error(`Missing translator for ${sample}`);
+			const pageHash = await fingerprint([result.page, result.provenance]);
 			if (cached && freshPages.get(sample) !== pageHash)
-				throw new Error(`Saved text or positions changed for ${sample}`);
+				throw new Error(`Saved text, positions or translator details changed for ${sample}`);
 			if (!cached) freshPages.set(sample, pageHash);
 			const stageMs = Object.fromEntries(
 				stages.flatMap((stage) => {
@@ -194,6 +196,8 @@ async function benchmark(translator: TranslatorKind): Promise<void> {
 				sample,
 				modelState,
 				fromCache: result.fromCache,
+				selected: result.selected,
+				provenance: result.provenance,
 				drawMs: milliseconds(end - drawStart),
 				throughDrawMs: milliseconds(end - start),
 				bubbles: result.page.regions.length,

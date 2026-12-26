@@ -1,3 +1,4 @@
+export type { TranslationProvenance, NanoFallback } from './translation/provenance';
 export type { Box, Size } from './geometry';
 export type { DetectionKind, TextRegion } from './detection/regions';
 export type { Patch } from './inpainting/remove';
