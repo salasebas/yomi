@@ -50,7 +50,7 @@
 	const direction = $derived(settings.current.readingDirection);
 	const shown = $derived(view.shown(layout));
 	const position = $derived(layout === 'strip' ? [view.current] : shown);
-	const ahead = $derived(view.ahead(layout));
+	const toTranslate = $derived(view.toTranslate(layout));
 
 	let scroller = $state<HTMLElement>();
 	const slots = $state<HTMLElement[]>([]);
@@ -97,7 +97,7 @@
 	}
 
 	$effect(() => {
-		const elements = readyInOrder(ahead);
+		const elements = readyInOrder(toTranslate);
 		untrack(() => reader.translateAhead(elements));
 	});
 
@@ -108,18 +108,32 @@
 	});
 
 	$effect(() => {
-		if (layout === 'strip') untrack(() => slots[view.current]?.scrollIntoView({ block: 'start' }));
-	});
-
-	$effect(() => {
 		if (layout !== 'strip' || !scroller) return;
 		const root = scroller;
 		const inViewport = new Set<number>();
 		let centered: number | undefined;
+		// Until the user scrolls, the strip stays at the page it opened on while images change its size.
+		let placedAt: number | undefined = 0;
+		root.style.overflowAnchor = 'none';
+		const place = () => {
+			const slot = slots[untrack(() => view.current)];
+			if (placedAt === undefined || !slot) return;
+			slot.scrollIntoView({ block: slot.offsetHeight < root.clientHeight ? 'center' : 'start' });
+			placedAt = root.scrollTop;
+		};
+		const onscroll = () => {
+			if (placedAt !== undefined) {
+				const end = root.scrollHeight - root.clientHeight;
+				if (Math.abs(root.scrollTop - Math.min(placedAt, end)) <= 1) return;
+				placedAt = undefined;
+				root.style.overflowAnchor = '';
+			}
+			follow();
+		};
 		const pageOf = ({ target }: IntersectionObserverEntry) =>
 			Number(target instanceof HTMLElement ? target.dataset.page : undefined);
 		const follow = () => {
-			view.inViewport = [...inViewport].sort((a, b) => a - b);
+			if (placedAt !== undefined) return;
 			// A short last page never reaches the middle of the screen.
 			const atEnd =
 				root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 1;
@@ -132,9 +146,11 @@
 					if (entry.isIntersecting) inViewport.add(pageOf(entry));
 					else inViewport.delete(pageOf(entry));
 				}
+				view.inViewport = [...inViewport].sort((a, b) => a - b);
 				follow();
 			},
-			{ root }
+			// A page that only touches the edge of the screen also counts as intersecting.
+			{ root, rootMargin: '-1px 0px' }
 		);
 		const middle = new IntersectionObserver(
 			(entries) => {
@@ -143,15 +159,20 @@
 			},
 			{ root, rootMargin: '-50% 0px -50% 0px' }
 		);
+		const sizes = new ResizeObserver(place);
+		sizes.observe(root);
 		for (const slot of slots) {
+			sizes.observe(slot);
 			viewport.observe(slot);
 			middle.observe(slot);
 		}
-		root.addEventListener('scroll', follow, { passive: true });
+		root.addEventListener('scroll', onscroll, { passive: true });
 		return () => {
+			sizes.disconnect();
 			viewport.disconnect();
 			middle.disconnect();
-			root.removeEventListener('scroll', follow);
+			root.removeEventListener('scroll', onscroll);
+			root.style.overflowAnchor = '';
 			view.inViewport = [];
 		};
 	});
@@ -161,9 +182,10 @@
 		if (image) view.setRatio(index, image.naturalWidth / image.naturalHeight);
 	}
 
-	function keepShape(ratio: number | undefined) {
+	/** Holds the page's place until its image is decoded, whose own shape then takes over. */
+	function keepShape(ratio = 5 / 7) {
 		return (node: HTMLElement) => {
-			node.style.aspectRatio = ratio === undefined ? '' : String(ratio);
+			node.style.aspectRatio = `auto ${ratio}`;
 		};
 	}
 
@@ -341,6 +363,7 @@
 							draggable="false"
 							onload={() => rememberShape(index)}
 							class={layout === 'strip' ? 'block h-auto w-full' : 'max-h-full max-w-full'}
+							{@attach keepShape(page.ratio)}
 						/>
 					{:else if page.kind === 'failed'}
 						<div
@@ -353,10 +376,7 @@
 						</div>
 					{:else}
 						<Skeleton
-							class={[
-								'aspect-5/7 rounded-none',
-								layout === 'strip' ? 'w-full' : 'h-full max-w-full'
-							]}
+							class={['rounded-none', layout === 'strip' ? 'w-full' : 'h-full max-w-full']}
 							{@attach keepShape(page.ratio)}
 						/>
 					{/if}

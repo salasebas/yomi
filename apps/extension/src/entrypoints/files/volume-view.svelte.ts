@@ -45,8 +45,13 @@ export class VolumeView {
 		return layout === 'double' && first + 1 < this.count ? [first, first + 1] : [first];
 	}
 
-	/** The pages shown and the next few, in reading order: the pages to translate now. */
-	ahead(layout: ReadingLayout): number[] {
+	/** The pages to translate now, in reading order; none until the long strip knows its viewport. */
+	toTranslate(layout: ReadingLayout): readonly number[] {
+		return layout === 'strip' && this.inViewport.length === 0 ? [] : this.ahead(layout);
+	}
+
+	/** The pages shown and the next few, in reading order. */
+	private ahead(layout: ReadingLayout): number[] {
 		const shown = this.shown(layout);
 		const last = shown.at(-1) ?? 0;
 		const next = Array.from({ length: AHEAD_PAGES }, (_, offset) => last + 1 + offset);

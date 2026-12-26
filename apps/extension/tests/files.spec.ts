@@ -127,18 +127,45 @@ async function openFile(page: Page, path: string): Promise<void> {
 	await (await chooser).setFiles(path);
 }
 
+/**
+ * Playwright's directory upload closes the page in Chromium, so the input gets the files a picked
+ * folder would give it, whose paths a script cannot otherwise set.
+ */
+async function openFolder(
+	page: Page,
+	entries: readonly { readonly path: string; readonly base64: string }[]
+): Promise<void> {
+	await page.locator('input[webkitdirectory]').evaluate((input: HTMLInputElement, entries) => {
+		const files = entries.map(({ path, base64 }) => {
+			const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+			const file = new File([bytes], path.split('/').at(-1)!, {
+				lastModified: 0
+			});
+			return Object.defineProperty(file, 'webkitRelativePath', {
+				value: path
+			});
+		});
+		Object.defineProperty(input, 'files', { value: files });
+		input.dispatchEvent(new Event('change', { bubbles: true }));
+	}, entries);
+}
+
 async function pageBytes(page: Page, number: number): Promise<number> {
 	const image = page.getByRole('img', { name: `Page ${number}`, exact: true });
 	const src = await image.getAttribute('src');
 	return page.evaluate(async (url) => (await (await fetch(url!)).arrayBuffer()).byteLength, src);
 }
 
-async function writeVolume(path: string, pages: number): Promise<Buffer[]> {
+async function uniquePages(count: number): Promise<Buffer[]> {
 	const originals = await Promise.all(SAMPLES.map((name) => readFile(join(samples, name))));
 	// Bytes after the end of a JPEG change its hash and size, not its picture, so every page is unique.
-	const images = Array.from({ length: pages }, (_, index) =>
+	return Array.from({ length: count }, (_, index) =>
 		Buffer.concat([originals[index % originals.length]!, Buffer.alloc(index + 1)])
 	);
+}
+
+async function writeVolume(path: string, pages: number): Promise<Buffer[]> {
+	const images = await uniquePages(pages);
 	await writeFile(
 		path,
 		storedZip(images.map((data, index) => ({ name: `${index + 1}.jpg`, data })))
@@ -156,7 +183,11 @@ interface SentJob {
 async function recordJobs(page: Page): Promise<void> {
 	await page.addInitScript(() => {
 		const sent: unknown[] = [];
-		Object.assign(globalThis, { sentJobs: sent, heldAnswers: undefined, answer: undefined });
+		Object.assign(globalThis, {
+			sentJobs: sent,
+			heldAnswers: undefined,
+			answer: undefined
+		});
 		const connect = chrome.runtime.connect.bind(chrome.runtime);
 		const recorded = (info: { name: string }) => {
 			const port = connect(info);
@@ -329,29 +360,12 @@ test('reads the images of a folder in the order of their paths', async ({
 	const images = await Promise.all(SAMPLES.map((name) => readFile(join(samples, name))));
 	const page = await context.newPage();
 	await page.goto(`${extensionOrigin}/files.html`);
-	// Playwright's directory upload closes the page in Chromium, so the input gets the files a picked
-	// folder would give it, whose paths a script cannot otherwise set.
-	await page.locator('input[webkitdirectory]').evaluate(
-		(input: HTMLInputElement, entries) => {
-			const transfer = new DataTransfer();
-			for (const { path, base64 } of entries) {
-				const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-				transfer.items.add(new File([bytes], path.split('/').at(-1)!));
-			}
-			const files = [...transfer.files];
-			for (const [index, file] of files.entries()) {
-				Object.defineProperty(file, 'webkitRelativePath', { value: entries[index]!.path });
-			}
-			Object.defineProperty(input, 'files', { value: files });
-			input.dispatchEvent(new Event('change', { bubbles: true }));
-		},
-		[
-			{ path: 'Siora v02/ch 10/1.jpg', base64: images[2]!.toString('base64') },
-			{ path: 'Siora v02/ch 2/10.jpg', base64: images[1]!.toString('base64') },
-			{ path: 'Siora v02/ch 2/9.jpg', base64: images[0]!.toString('base64') },
-			{ path: 'Siora v02/notes.txt', base64: '' }
-		]
-	);
+	await openFolder(page, [
+		{ path: 'Siora v02/ch 10/1.jpg', base64: images[2]!.toString('base64') },
+		{ path: 'Siora v02/ch 2/10.jpg', base64: images[1]!.toString('base64') },
+		{ path: 'Siora v02/ch 2/9.jpg', base64: images[0]!.toString('base64') },
+		{ path: 'Siora v02/notes.txt', base64: '' }
+	]);
 
 	await expect(page.getByRole('heading', { name: 'Siora v02' })).toBeVisible();
 	await expect(page.getByText('1 of 3')).toBeVisible();
@@ -580,9 +594,18 @@ test('O hides a translation while the model still writes it, and it stays hidden
 	const answer = (update: object) =>
 		page.evaluate((update) => Reflect.get(globalThis, 'answer')(update), update);
 	const box = { x1: 100, y1: 100, x2: 400, y2: 400 };
-	const region = { kind: 'bubble', bubble: box, texts: [box], source: 'え', translation: 'Eh?' };
+	const region = {
+		kind: 'bubble',
+		bubble: box,
+		texts: [box],
+		source: 'え',
+		translation: 'Eh?'
+	};
 	const size = { width: 1000, height: 1400 };
-	await answer({ kind: 'bubble', bubble: { index: 0, ...size, region, patches: [] } });
+	await answer({
+		kind: 'bubble',
+		bubble: { index: 0, ...size, region, patches: [] }
+	});
 
 	const drawn = page.locator('[data-yomi-frame] canvas');
 	await expect(drawn).toHaveCount(1);
@@ -590,10 +613,80 @@ test('O hides a translation while the model still writes it, and it stays hidden
 	await expect(drawn).toHaveCount(0);
 	await answer({
 		kind: 'done',
-		result: { page: { ...size, regions: [region] }, patches: [], fromCache: false }
+		result: {
+			page: { ...size, regions: [region] },
+			patches: [],
+			fromCache: false
+		}
 	});
 	await expect(page.locator('[data-yomi-frame="done"]')).toHaveCount(1);
 	await expect(drawn).toHaveCount(0);
 	await page.keyboard.press('o');
 	await expect(drawn).toHaveCount(1);
+});
+
+test('a folder reopened in the long strip translates the first page in the viewport first', async ({
+	context,
+	extensionOrigin
+}) => {
+	const images = await uniquePages(8);
+	const folder = images.map((data, index) => ({
+		path: `Siora v05/${index + 1}.jpg`,
+		base64: data.toString('base64')
+	}));
+	const page = await context.newPage();
+	await page.setViewportSize({ width: 1000, height: 1900 });
+	await recordJobs(page);
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openFolder(page, folder);
+	await page.getByRole('radio', { name: 'Long strip' }).click();
+	const strip = page.locator('main');
+	await expect(async () => {
+		await strip.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+		await expect(page.getByText('8 of 8')).toBeVisible({ timeout: 500 });
+	}).toPass();
+
+	await page.reload();
+	await openFolder(page, folder);
+	await expect(page.getByText('8 of 8')).toBeVisible();
+	await expect.poll(async () => pagesOf(await sentJobs(page), images)).toEqual([7, 8]);
+});
+
+test('the long strip reopens at a page too near the end to reach the top', async ({
+	context,
+	extensionOrigin,
+	files
+}) => {
+	const pdf = join(files, 'Tall screen.pdf');
+	await writeFile(pdf, squaresPdf(3));
+	const page = await context.newPage();
+	await page.setViewportSize({ width: 1000, height: 2600 });
+	await page.goto(`${extensionOrigin}/files.html`);
+	await openFile(page, pdf);
+	await page.getByRole('radio', { name: 'Long strip' }).click();
+	const strip = page.locator('main');
+	const settled = async () => {
+		await expect(page.locator('main img')).toHaveCount(3);
+		await strip.evaluate(async (element) => {
+			await Promise.all([...element.querySelectorAll('img')].map((image) => image.decode()));
+			for (let frame = 0; frame < 5; frame += 1) await new Promise(requestAnimationFrame);
+		});
+	};
+	await settled();
+	await expect(page.getByText('1 of 3')).toBeVisible();
+	await strip.evaluate((element) =>
+		element.scrollTo(0, (element.scrollHeight - element.clientHeight) / 2)
+	);
+	await expect(page.getByText('2 of 3')).toBeVisible();
+
+	await page.reload();
+	await openFile(page, pdf);
+	await settled();
+	await expect(page.getByText('2 of 3')).toBeVisible();
+
+	await page.getByRole('radio', { name: 'Single page' }).click();
+	await expect(page.getByText('2 of 3')).toBeVisible();
+	await page.getByRole('radio', { name: 'Long strip' }).click();
+	await settled();
+	await expect(page.getByText('2 of 3')).toBeVisible();
 });
