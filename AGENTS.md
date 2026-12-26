@@ -36,7 +36,7 @@ Bundle all JavaScript and WASM, including ONNX Runtime's `.wasm` and `.mjs` and 
 
 ## Dev servers
 
-After changes, leave both apps running in this checkout and share the web URL.
+After changes, leave the web server running and share its URL. Run browser checks headlessly. Open or focus a browser window only when the user explicitly asks.
 
 - In `apps/web`, run `bunx astro dev --background` on port 4321 or the next free port. Verify with `bunx astro dev status`. Stop with `bunx astro dev stop`.
-- In `apps/extension`, run `bun run dev`. WXT reloads Chrome and keeps models in `.wxt/chrome-data`.
+- Run `bun run dev` in `apps/extension` only when the user asks to launch Chrome with the extension.
