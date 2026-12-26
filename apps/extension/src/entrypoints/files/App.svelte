@@ -55,11 +55,16 @@
 		}
 	}
 
+	let hasCopy = Promise.resolve(true);
 	async function pick(source: VolumeSource) {
 		clearTabPage();
 		if (!(await open(source))) return;
-		await keepOpenVolume(source).catch((cause: unknown) =>
-			console.error('Yomi could not keep the volume for a reload', { error: cause })
+		hasCopy = keepOpenVolume(source).then(
+			() => true,
+			() => {
+				toast.error('Could not save a local copy. Reloading will close this volume.');
+				return false;
+			}
 		);
 	}
 
@@ -87,7 +92,7 @@
 		if (closing) return;
 		closing = true;
 		try {
-			await forgetOpenVolume();
+			if (await hasCopy) await forgetOpenVolume();
 			clearTabPage();
 			view?.close();
 			view = undefined;

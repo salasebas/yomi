@@ -1098,12 +1098,25 @@ test('clearing saved translations empties History and closes the question', asyn
 		});
 	});
 	const lifetime = settings.getByRole('combobox', { name: 'Auto-delete translations' });
-	if (await lifetime.evaluate((element) => element instanceof HTMLSelectElement))
-		await lifetime.selectOption('day');
-	else {
-		await lifetime.click();
-		await settings.getByRole('option', { name: 'After one day' }).click();
-	}
+	const selectLifetime = async (value: 'day' | 'forever', saved = true) => {
+		if (await lifetime.evaluate((element) => element instanceof HTMLSelectElement))
+			await lifetime.selectOption(value);
+		else {
+			await lifetime.click();
+			await settings
+				.getByRole('option', { name: value === 'day' ? 'After one day' : 'Never' })
+				.click();
+		}
+		if (saved)
+			await expect
+				.poll(() =>
+					settings.evaluate(
+						async () => (await chrome.storage.local.get('settings')).settings?.resultLifetime
+					)
+				)
+				.toBe(value);
+	};
+	await selectLifetime('day', false);
 	await expect(
 		settings.getByText('Could not save the auto-delete setting. Try again.')
 	).toBeVisible();
@@ -1122,6 +1135,15 @@ test('clearing saved translations empties History and closes the question', asyn
 			});
 		})
 	).toBe(1);
+	const now = Date.now();
+	await settings.clock.setFixedTime(now - 2 * 86400000);
+	await selectLifetime('day');
+	await settings.reload();
+	await expect(settings.getByText('Chapter 1')).toBeVisible();
+	await settings.clock.setFixedTime(now);
+	await selectLifetime('forever');
+	await settings.reload();
+	await expect(settings.getByText('Chapter 1')).toBeVisible();
 
 	const nav = settings.getByRole('navigation', { name: 'Settings' });
 	await nav.getByRole('link', { name: 'Storage' }).click();
