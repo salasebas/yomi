@@ -2,11 +2,22 @@ import { loadSettings, saveSettings, watchSettings, type Settings } from './sett
 
 /** Settings for an extension page, kept in sync with changes from other pages and tabs. */
 export class SettingsState {
+	private confirmed: Settings;
+	private readonly pending: Partial<Pick<Settings, 'readingLayout' | 'readingDirection'>>[] = [];
+	private saved = Promise.resolve();
 	current: Settings;
 
 	private constructor(initial: Settings) {
+		this.confirmed = initial;
 		this.current = $state(initial);
-		watchSettings((settings) => (this.current = settings));
+		watchSettings((settings) => {
+			this.confirmed = settings;
+			this.refresh();
+		});
+	}
+
+	private refresh() {
+		this.current = Object.assign({}, this.confirmed, ...this.pending);
 	}
 
 	static async load(): Promise<SettingsState> {
@@ -14,6 +25,21 @@ export class SettingsState {
 	}
 
 	async update(changes: Partial<Settings>): Promise<void> {
-		this.current = await saveSettings(changes);
+		const { readingLayout, readingDirection } = changes;
+		this.pending.push({
+			...(readingLayout && { readingLayout }),
+			...(readingDirection && { readingDirection })
+		});
+		this.refresh();
+		const write = this.saved.then(async () => {
+			try {
+				this.confirmed = await saveSettings(changes);
+			} finally {
+				this.pending.shift();
+				this.refresh();
+			}
+		});
+		this.saved = write.catch(() => {});
+		await write;
 	}
 }

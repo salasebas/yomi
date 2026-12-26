@@ -23,7 +23,9 @@
 	const savedDetails = $derived.by(() => {
 		if (saved.pages === undefined) return 'Counting…';
 		const pages = pagesLabel(saved.pages);
-		return saved.bytes === undefined ? pages : `${formatBytes(saved.bytes)} · ${pages}`;
+		return saved.bytes === undefined
+			? pages
+			: `${pages} · ${formatBytes(saved.bytes)} total including open files and glossary`;
 	});
 </script>
 

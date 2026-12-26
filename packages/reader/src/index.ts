@@ -12,5 +12,5 @@ export type { ModelDownloads } from './downloads';
 export { formatBytes, percent } from './format';
 export type { ReaderHost, ReaderSettings, TabCapture } from './host';
 export { ModelStatus } from './model-status.svelte';
-export { READER_HOST } from './page-image.svelte';
+export { drawingOf, READER_HOST, type FinishedTranslation } from './page-image.svelte';
 export { Reader } from './reader.svelte';

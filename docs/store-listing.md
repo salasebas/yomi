@@ -33,27 +33,29 @@ The dashboard is the only place to change the listing text, the images and the p
 >
 > Save a translated page as a PNG or download all the translated images on the page in one ZIP file.
 >
+> Read a file opens a folder of images, a CBZ or ZIP archive, or a PDF from your computer, as a long strip or one or two pages at a time. Yomi translates the next pages before you reach them and never uploads the file. Pick a page from its picture, and reload without losing your place.
+>
 > Yomi reads Japanese only.
 >
 > The manga in the screenshots is original art made with AI for Yomi.
 
 ## Privacy practices
 
-**Single purpose:** Translate the text in manga images on web pages, on the user's device.
+**Single purpose:** Translate the text in manga images on web pages and in files the user opens, on the user's device.
 
 **Permission justifications:**
 
 | Permission               | Why Yomi needs it                                                                                                                                                                                                                                                                                    |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Host access to all sites | Manga is read on many sites, and their images come from CDNs on other domains. Yomi fetches the image a reader asks to translate, which a page script cannot do across origins. When a reader selects an area, Yomi uses this permission to capture the visible tab and crop the screenshot locally. |
-| `storage`                | Saves the reader's settings: target language, translator, translation notes, lettering, the sites to translate as they scroll, and the provider, model and key of the API key translator.                                                                                                            |
-| `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB) and saved translations from being evicted.                                                                                                                                                                                                                |
+| `storage`                | Saves the reader's settings: target language, translator, translation notes, lettering, the sites to translate as they scroll, how the files page lays out pages, the last page read of each file, and the provider, model and key of the API key translator.                                        |
+| `unlimitedStorage`       | Keeps the downloaded models (up to 2.5 GB), saved translations and the copy of an open file from being evicted.                                                                                                                                                                                      |
 | `offscreen`              | Runs the models in an offscreen document, because the service worker stops after 30 seconds idle.                                                                                                                                                                                                    |
 | `contextMenus`           | Adds Translate image, Show original and the downloads of translated images to the menu that opens when the reader right-clicks an image.                                                                                                                                                             |
 
 **Remote code:** No. Every script and WASM file is in the package, including ONNX Runtime and the WebLLM model library. Only model weights download at runtime, and each is checked against a pinned SHA-256.
 
-**Data usage:** Check **Web history** and **Website content**. History stores the page title, address and time for each saved image translation on this device. Selected areas do not appear in History. When the user sets up their own API key, the extension sends the page’s text and series context to the configured provider. No data reaches Yomi's developer. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
+**Data usage:** Check **Web history** and **Website content**. History stores the page title, address and time for each saved image translation on this device, or the file's name when the image comes from a file. Selected areas do not appear in History. When the user sets up their own API key, the extension sends the page’s text and series context to the configured provider. No data reaches Yomi's developer. Certify that data is not sold, not used for unrelated purposes, and not used for credit decisions.
 
 **Privacy policy URL:** https://yomi.sebastiansala.dev/privacy, built from `apps/web/src/pages/privacy.astro`. GitHub Actions deploys the website to Cloudflare Workers from the release tag after the Chrome ZIP is available on GitHub.
 

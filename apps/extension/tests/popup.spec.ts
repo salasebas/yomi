@@ -1071,14 +1071,16 @@ test('clearing saved translations empties History and closes the question', asyn
 			request.onsuccess = () => resolve(request.result);
 			request.onerror = () => reject(request.error);
 		});
-		const transaction = database.transaction('pages', 'readwrite');
+		const transaction = database.transaction(['pages', 'series'], 'readwrite');
+		const savedAt = Date.now() - 2 * 86400000;
+		transaction.objectStore('series').put({ series: 'example', savedAt });
 		transaction.objectStore('pages').put({
 			imageKey: 'image',
 			target: 'en',
 			bubblesOnly: false,
 			pageUrl: 'https://manga.example/chapter-1',
 			pageTitle: 'Chapter 1',
-			savedAt: Date.now()
+			savedAt
 		});
 		await new Promise<void>((resolve, reject) => {
 			transaction.oncomplete = () => resolve();
@@ -1086,6 +1088,60 @@ test('clearing saved translations empties History and closes the question', asyn
 		});
 		database.close();
 	});
+	await settings.reload();
+	await expect(settings.getByText('Chapter 1')).toBeVisible();
+	await settings.evaluate(() => {
+		Object.defineProperty(chrome.storage.local, 'set', {
+			value: async () => {
+				throw new Error('Rejected lifetime');
+			}
+		});
+	});
+	const lifetime = settings.getByRole('combobox', { name: 'Auto-delete translations' });
+	const selectLifetime = async (value: 'day' | 'forever', saved = true) => {
+		if (await lifetime.evaluate((element) => element instanceof HTMLSelectElement))
+			await lifetime.selectOption(value);
+		else {
+			await lifetime.click();
+			await settings
+				.getByRole('option', { name: value === 'day' ? 'After one day' : 'Never' })
+				.click();
+		}
+		if (saved)
+			await expect
+				.poll(() =>
+					settings.evaluate(
+						async () => (await chrome.storage.local.get('settings')).settings?.resultLifetime
+					)
+				)
+				.toBe(value);
+	};
+	await selectLifetime('day', false);
+	await expect(
+		settings.getByText('Could not save the auto-delete setting. Try again.')
+	).toBeVisible();
+	await settings.reload();
+	await expect(settings.getByText('Chapter 1')).toBeVisible();
+	expect(
+		await settings.evaluate(async () => {
+			const db = await new Promise<IDBDatabase>((resolve) => {
+				const request = indexedDB.open('yomi');
+				request.onsuccess = () => resolve(request.result);
+			});
+			const count = db.transaction('series').objectStore('series').count();
+			db.close();
+			return new Promise<number>((resolve) => {
+				count.onsuccess = () => resolve(count.result);
+			});
+		})
+	).toBe(1);
+	const now = Date.now();
+	await settings.clock.setFixedTime(now - 2 * 86400000);
+	await selectLifetime('day');
+	await settings.reload();
+	await expect(settings.getByText('Chapter 1')).toBeVisible();
+	await settings.clock.setFixedTime(now);
+	await selectLifetime('forever');
 	await settings.reload();
 	await expect(settings.getByText('Chapter 1')).toBeVisible();
 
@@ -1225,4 +1281,21 @@ test('the host page receives no input events from the glossary window', async ({
 	await expect(settings.getByText('相川 → Haruka', { exact: true })).toBeVisible();
 	await expect(page.locator('body')).not.toHaveAttribute('data-input-seen');
 	await expect(reader.locator('[data-yomi-frame="done"]')).toHaveCount(0);
+});
+
+test('a failed pause leaves the popup enabled', async ({ context, extensionOrigin }) => {
+	const popup = await context.newPage();
+	await popup.addInitScript(() => {
+		Object.defineProperty(chrome.storage.local, 'set', {
+			value: async () => {
+				throw new Error('Storage unavailable');
+			}
+		});
+	});
+	await popup.goto(extensionOrigin + '/popup.html');
+	const enabled = popup.getByRole('switch', { name: 'Enable Yomi' });
+	await enabled.click();
+	await expect(popup.getByText('Could not save. Try again.')).toBeVisible();
+	await expect(enabled).toBeChecked();
+	await expect(popup.getByText('Paused on every site')).toHaveCount(0);
 });

@@ -36,28 +36,35 @@ async function ensureOffscreenDocument(): Promise<void> {
 	await creating;
 }
 
+/** Where a content script answers the menu; the extension's own pages have none. */
+const MENU_PAGES = ['http://*/*', 'https://*/*', 'file:///*'];
+
 function createImageMenu(): void {
 	browser.contextMenus.create({
 		id: 'translate' satisfies ImageMenuItem,
 		title: 'Translate image',
-		contexts: ['image']
+		contexts: ['image'],
+		documentUrlPatterns: MENU_PAGES
 	});
 	browser.contextMenus.create({
 		id: 'toggle-original' satisfies ImageMenuItem,
 		title: 'Show original',
 		contexts: ['image'],
+		documentUrlPatterns: MENU_PAGES,
 		visible: false
 	});
 	browser.contextMenus.create({
 		id: 'download' satisfies ImageMenuItem,
 		title: 'Download translated image',
 		contexts: ['image'],
+		documentUrlPatterns: MENU_PAGES,
 		visible: false
 	});
 	browser.contextMenus.create({
 		id: 'download-all' satisfies ImageMenuItem,
 		title: 'Download all translated images',
 		contexts: ['image'],
+		documentUrlPatterns: MENU_PAGES,
 		visible: false
 	});
 }

@@ -13,6 +13,14 @@ import { z } from 'zod';
 
 const DEFAULT_LOCAL_MODEL = LOCAL_MODELS[0]?.id ?? '';
 
+/** How the files page lays out a volume: one long column, or one or two pages at a time. */
+export const READING_LAYOUTS = ['strip', 'single', 'double'] as const;
+export type ReadingLayout = (typeof READING_LAYOUTS)[number];
+
+/** The way the files page turns pages: right to left for manga, left to right for comics. */
+export const READING_DIRECTIONS = ['rtl', 'ltr'] as const;
+export type ReadingDirection = (typeof READING_DIRECTIONS)[number];
+
 export const Settings = z.object({
 	enabled: z.boolean().catch(true),
 	targetLanguage: z
@@ -32,6 +40,8 @@ export const Settings = z.object({
 	downloadButton: z.boolean().catch(true),
 	bubblesOnly: z.boolean().catch(false),
 	lettering: LetteringPreferences.catch(() => LetteringPreferences.parse({})),
+	readingLayout: z.enum(READING_LAYOUTS).catch('single'),
+	readingDirection: z.enum(READING_DIRECTIONS).catch('rtl'),
 	onboarded: z.boolean().catch(false)
 });
 
@@ -65,13 +75,18 @@ export function isAutoTranslated(settings: Settings, hostname: string): boolean 
 
 /** What the reader on `hostname` works with. */
 export function readerSettings(settings: Settings, hostname: string): ReaderSettings {
+	return { ...volumeReaderSettings(settings), autoTranslate: isAutoTranslated(settings, hostname) };
+}
+
+/** What the reader of the files page works with. That page chooses what to translate, so nothing translates on scroll. */
+export function volumeReaderSettings(settings: Settings): ReaderSettings {
 	return {
 		targetLanguage: settings.targetLanguage,
 		translator: settings.translator,
 		localModel: settings.localModel,
 		notes: settings.notes,
 		resultLifetime: settings.resultLifetime,
-		autoTranslate: isAutoTranslated(settings, hostname),
+		autoTranslate: false,
 		hoverButtons: settings.hoverButtons,
 		termButton: settings.termButton,
 		downloadButton: settings.downloadButton,

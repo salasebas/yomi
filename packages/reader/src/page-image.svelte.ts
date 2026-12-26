@@ -37,6 +37,15 @@ export interface Drawing {
 	readonly targetLanguage: TargetLanguage;
 }
 
+/** A whole translation without its decoded pixels, which take many times more memory. */
+export interface FinishedTranslation {
+	readonly bubblesOnly: boolean;
+	readonly page: TranslatedPage;
+	readonly targetLanguage: TargetLanguage;
+	/** The patches as the job sent them, to draw the image again at full resolution. */
+	readonly encodedPatches: readonly EncodedPatch[];
+}
+
 export type ImageStatus =
 	| { readonly kind: 'idle' }
 	| {
@@ -46,15 +55,15 @@ export type ImageStatus =
 			/** The bubbles translated so far, until the whole page is; `undefined` before the first. */
 			readonly drawing: Drawing | undefined;
 	  }
-	| ({
-			readonly kind: 'done';
-			/** The patches as the job sent them, to draw the image again at full resolution. */
-			readonly encodedPatches: readonly EncodedPatch[];
-	  } & Drawing)
+	| ({ readonly kind: 'done' } & Drawing & FinishedTranslation)
 	| { readonly kind: 'failed'; readonly error: JobError };
 
 /** The translation to draw: whole once the job ends, the bubbles so far while it works. */
-export function drawingOf(status: ImageStatus): Drawing | undefined {
+export function drawingOf(
+	status:
+		| ImageStatus
+		| ({ readonly kind: 'done' } & Drawing & Omit<FinishedTranslation, 'bubblesOnly'>)
+): Drawing | undefined {
 	if (status.kind === 'done') return status;
 	return status.kind === 'working' ? status.drawing : undefined;
 }

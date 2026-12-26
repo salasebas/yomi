@@ -34,15 +34,23 @@ Open `http://localhost:4321/playground`, hover over a page and press Translate. 
 
 For the canvas and background image cases, open the popup and choose **Select area**, or press `Alt+Shift+Y`, then drag over the page. `Alt+Shift+L` translates the last area again. Change the shortcuts at `chrome://extensions/shortcuts`.
 
-The popup's **Enable Yomi** switch pauses translation across all tabs. Turn it off to use the Playground's built-in reader, then turn it on to resume the extension.
+The popup's **Read a file** opens a page that reads a folder of images, a ZIP or CBZ archive, or a PDF from your device and translates it ahead of you.
 
-## Test the popup
+The popup's **Enable Yomi** switch pauses translation on every site; the files page still translates. Turn it off to use the Playground's built-in reader, then turn it on to resume the extension.
+
+## Test the popup and the files page
 
 Start the web dev server on port 4321 and build the extension. From `apps/extension`, run these commands to check the global switch, the shared colors, the buttons over images, the popup's settings and setup steps, the sections of Settings, the **Translate this page** button and the shortcuts with an isolated browser profile. Playwright cannot press an extension's shortcut, so the test fires that event in the service worker.
 
 ```sh
 bun run playwright install chromium
 bun run playwright test tests/popup.spec.ts --output=.output/test-results
+```
+
+`tests/files.spec.ts` opens a CBZ, a folder and PDFs on the files page and needs only the build:
+
+```sh
+bun run playwright test tests/files.spec.ts --output=.output/test-results
 ```
 
 ## Capture the store images
@@ -113,7 +121,10 @@ If the job fails, fix the cause and choose **Re-run failed jobs** on the workflo
 | `src/entrypoints/offscreen/`    | The offscreen document: fetches images, runs every model one image at a time, and draws downloads.                                                                    |
 | `src/entrypoints/popup/`        | Toolbar popup: global pause, language, translator, translation of the open page or its site, setup steps, Select area and the shortcuts.                              |
 | `src/entrypoints/options/`      | Settings, in a sidebar: onboarding, translators, the glossary and translation notes, buttons and sites, lettering, shortcuts, history, models and saved translations. |
+| `src/entrypoints/files/`        | The files page: opens a volume from the device and reads it with the shared reader.                                                                                   |
 | `src/lib/`                      | Settings, messages between contexts, what each translator still needs, and components the popup and settings share.                                                   |
+| `src/lib/volume/`               | Opening a folder, a ZIP or CBZ archive, or a PDF as a volume of pages.                                                                                                |
 | `modules/model-libraries.ts`    | Build step that downloads, verifies and bundles each WebLLM model library.                                                                                            |
+| `modules/pdfjs.ts`              | Build step that copies PDF.js's worker, image decoders and character maps into the extension.                                                                         |
 
 Each pipeline stage records a User Timing measure (`yomi:detect`, `yomi:read`, `yomi:translate`, `yomi:clean`). To see them, open `chrome://extensions`, choose "Inspect views: offscreen.html" under Yomi, and record in the Performance panel.

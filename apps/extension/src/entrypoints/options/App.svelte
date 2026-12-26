@@ -18,8 +18,9 @@
 	let { settings, downloads }: { settings: SettingsState; downloads: ModelDownloads } = $props();
 
 	const saved = new SavedTranslations();
+	const lifetime = $derived(settings.current.resultLifetime);
 	$effect(() => {
-		void saved.forgetExpired(settings.current.resultLifetime);
+		void saved.forgetExpired(lifetime);
 	});
 
 	const setups = new TranslatorSetups(
