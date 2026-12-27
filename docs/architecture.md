@@ -41,6 +41,16 @@ Settings opens on install. Its six sections cover translation, page controls, le
 
 </details>
 
+### When translations overlap
+
+The last image or area you ask to translate wins for each overlapping bubble or block of free text. Select an area to correct a page. Request the image again to use its translation instead. Translating an older area again gives it priority. **Translate as you scroll** and **Translate this page** fill gaps without displacing a manual choice.
+
+The reader matches regions when their source text boxes overlap or their bubbles share more than half of the smaller box. Each region takes over once it has nonempty text and its cleanup patches are ready. The reader draws the whole region or skips it, even when the selection crosses a neighboring bubble. A late response cannot displace a newer result.
+
+Canceling a selection changes nothing. A failed job loses its partial results. Closing an area reveals the next translation underneath, or the original if none remains.
+
+**Original** and Shift show the source for the target's regions, even when another translation won there. Choose **Translation** or release Shift to restore the same request order.
+
 ## Pipeline
 
 | Step      | Work                                                                                                            |

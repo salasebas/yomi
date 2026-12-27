@@ -12,6 +12,7 @@ import {
 	type TranslatorKind
 } from './job';
 import type { FontUrl } from './lettering';
+import { visibleDrawings } from './overlap';
 import { PageArea } from './page-area.svelte';
 import {
 	archiveEntryName,
@@ -168,6 +169,7 @@ export class Reader {
 		this.translatingPage = false;
 		if (!this.autoTranslate) this.stopAutoTranslate();
 	};
+	private lastRequest = 0;
 	private requests: Request[] = [];
 	private jobInHost?: string;
 	private running = false;
@@ -225,12 +227,9 @@ export class Reader {
 		return hovered && !this.images.includes(hovered) ? [...this.images, hovered] : this.images;
 	}
 
-	/** Where areas selected on top of `target` draw their own translation, so `target` leaves it to them. */
-	areasOver(target: PageImage | PageArea): Rect[] {
-		const above =
-			target instanceof PageArea ? this.areas.slice(this.areas.indexOf(target) + 1) : this.areas;
-		return above.filter(({ status }) => drawingOf(status)).map(({ placement }) => placement.frame);
-	}
+	readonly drawings = $derived(
+		visibleDrawings(this.images, this.areas, this.peeking ? this.hovered : undefined)
+	);
 
 	private get autoTranslate(): boolean {
 		return this.settings.autoTranslate || this.translatingPage;
@@ -344,20 +343,11 @@ export class Reader {
 
 	/** Shows the image's translation, translating it first when it has none. */
 	private showTranslation(image: PageImage): void {
-		switch (image.status.kind) {
-			case 'done':
-				image.showOriginal = false;
-				return;
-			case 'working':
-				return;
-			case 'idle':
-			case 'failed':
-				this.translate(image);
-				return;
-			default: {
-				const _exhaustive: never = image.status;
-				return _exhaustive;
-			}
+		if (image.status.kind === 'done' || image.status.kind === 'working') {
+			image.requestOrder = ++this.lastRequest;
+			image.showOriginal = false;
+		} else {
+			this.translate(image);
 		}
 	}
 
@@ -422,8 +412,8 @@ export class Reader {
 	/** Translates `element`, or translates it again when it already has a translation. */
 	translateElement(element: HTMLImageElement): void {
 		const image = this.imageFor(element);
-		if (image.status.kind === 'working') return;
-		this.translate(image, image.status.kind === 'done');
+		if (image.status.kind === 'done') this.translate(image, true);
+		else this.showTranslation(image);
 	}
 
 	toggleOriginal(element: HTMLImageElement): void {
@@ -542,7 +532,7 @@ export class Reader {
 	translate(image: PageImage, force = false): void {
 		if (!this.running) return;
 		if (image.status.kind === 'working') return;
-		this.markWaiting(image);
+		this.markWaiting(image, ++this.lastRequest);
 		this.requests.push({ image, force, pageUrl: location.href, pageTitle: document.title });
 		this.sendNext();
 	}
@@ -566,7 +556,7 @@ export class Reader {
 		this.selection = { kind: 'off' };
 		const area = new PageArea(rect);
 		this.areas = [...this.areas, area];
-		void this.translateArea(area, capture);
+		void this.translateArea(area, capture, ++this.lastRequest);
 	}
 
 	/** Ends a selection, or hides why it could not start. */
@@ -592,13 +582,14 @@ export class Reader {
 			return;
 		}
 		this.selection = { kind: 'off' };
+		const order = ++this.lastRequest;
 		const capture = await this.openCapture();
 		if (!capture) return;
-		if (!this.running || !this.areas.includes(area)) {
+		if (!this.running || !this.areas.includes(area) || area.requestOrder > order) {
 			capture.stop();
 			return;
 		}
-		await this.translateArea(area, capture);
+		await this.translateArea(area, capture, order);
 	}
 
 	closeArea(area: PageArea): void {
@@ -620,7 +611,7 @@ export class Reader {
 	}
 
 	/** Captures the part of `area` inside the viewport and translates it, replacing its last job. */
-	private async translateArea(area: PageArea, capture: TabCapture): Promise<void> {
+	private async translateArea(area: PageArea, capture: TabCapture, order: number): Promise<void> {
 		const rect = visibleBox(area);
 		if (!rect) {
 			capture.stop();
@@ -628,7 +619,7 @@ export class Reader {
 			return;
 		}
 		this.cancelAreaJob(area);
-		const jobId = this.markWaiting(area);
+		const jobId = this.markWaiting(area, order);
 		area.pin(rect);
 		let url: string;
 		this.capturing = true;
@@ -670,7 +661,8 @@ export class Reader {
 		this.sendNext();
 	}
 
-	private markWaiting(image: PageImage | PageArea): string {
+	private markWaiting(image: PageImage | PageArea, order: number): string {
+		image.requestOrder = order;
 		if (image instanceof PageImage && !this.images.includes(image)) {
 			this.images = [...this.images, image];
 			this.resizes.observe(image.element);
@@ -709,7 +701,7 @@ export class Reader {
 
 	private async send(request: Request): Promise<void> {
 		const { image, pageUrl, pageTitle } = request;
-		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image);
+		const jobId = image.status.kind === 'working' ? image.status.jobId : this.markWaiting(image, 0);
 		this.jobInHost = jobId;
 		const { targetLanguage } = this.settings;
 		let progress: JobProgress = { kind: 'queued' };

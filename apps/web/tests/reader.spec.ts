@@ -169,9 +169,7 @@ test('the button over an image keeps its size through the steps of a job', async
 	expect(await width('Translating')).toBe(reading);
 });
 
-test('an area selected over a translated image replaces that part of its translation', async ({
-	page
-}) => {
+async function overlapPage(page: Page) {
 	await page.evaluate(() => {
 		const share = async () => {
 			const canvas = document.createElement('canvas');
@@ -181,51 +179,284 @@ test('an area selected over a translated image replaces that part of its transla
 			setInterval(() => canvas.getContext('2d')?.fillRect(0, 0, innerWidth, innerHeight), 50);
 			return stream;
 		};
-		Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: share });
+		navigator.mediaDevices.getDisplayMedia = share;
 	});
 	const image = page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true });
 	await hoverBelowStickyBars(image);
 	const box = await image.boundingBox();
 	if (!box) throw new Error('The image has no box');
-	const area = { x: box.x + 20, y: box.y + 20, width: box.width - 40, height: 320 };
-	const lower = { x: area.x + 5, y: area.y + 80, width: area.width - 10, height: 200 };
-	const seen = () => page.screenshot({ clip: lower, animations: 'disabled' });
-
-	await page.mouse.move(5, 400);
-	const original = await seen();
-	await image.hover({ position: { x: 100, y: 200 } });
-	await page.keyboard.press('Alt+Shift+KeyM');
-	await expect(page.locator('[data-yomi-frame="working"]')).toBeAttached();
-	const done = (width: number, height: number, translation: string) => {
-		const texts = [{ x1: 60, y1: 160, x2: width - 60, y2: 400 }];
-		const region = { kind: 'free' as const, texts, source: '猫', translation };
-		return report(page, {
+	const areas = page.locator('[data-yomi-area]');
+	const full = page.locator('[data-yomi-frame]:not([data-yomi-area])');
+	const select = async (left = 20) => {
+		await page.keyboard.press('Alt+Shift+KeyY');
+		await expect(page.getByRole('application', { name: 'Area to translate' })).toBeVisible();
+		await page.mouse.move(box.x + left, box.y + 20);
+		await page.mouse.down();
+		await page.mouse.move(box.x + left + 200, box.y + 260);
+		await page.mouse.up();
+		await expect(areas.last()).toHaveAttribute('data-yomi-frame', 'working');
+	};
+	const translateImage = async () => {
+		await image.hover({ position: { x: 10, y: 200 } });
+		await expect(full).toBeAttached();
+		await page.keyboard.press('Alt+Shift+KeyM');
+	};
+	const region = (translation: string, y: number) => ({
+		kind: 'bubble' as const,
+		bubble: { x1: 30, y1: y - 75, x2: 190, y2: y + 75 },
+		source: '猫',
+		translation,
+		texts: [{ x1: 60, y1: y - 30, x2: 160, y2: y + 30 }]
+	});
+	const png = await page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		canvas.width = 100;
+		canvas.height = 60;
+		const context = canvas.getContext('2d');
+		if (!context) throw new Error('Missing canvas context');
+		context.fillStyle = 'white';
+		context.fillRect(0, 0, 100, 60);
+		return canvas.toDataURL().split(',')[1];
+	});
+	const done = (width: number, height: number, regions: ReturnType<typeof region>[]) =>
+		report(page, {
 			kind: 'done',
-			result: { ...freshChrome, page: { width, height, regions: [region] }, patches: [] }
+			result: {
+				...freshChrome,
+				page: { width, height, regions },
+				patches: regions.flatMap((region) => region.texts.map((box) => ({ box, png })))
+			}
+		});
+	const finishArea = (text: string) => done(200, 240, [region(text, 100)]);
+	const finishImage = (text = 'Image') =>
+		done(box.width, box.height, [region(text, 120), region('Neighbor', 260)]);
+	const firstBubble = () =>
+		page.screenshot({
+			clip: { x: box.x + 25, y: box.y + 75, width: 180, height: 90 },
+			animations: 'disabled'
+		});
+	const seen = async (part: 'both' | 'neighbor' = 'both') => {
+		await page.mouse.move(5, 400);
+		return page.screenshot({
+			clip: {
+				x: box.x + 25,
+				y: box.y + (part === 'neighbor' ? 220 : 75),
+				width: 180,
+				height: part === 'neighbor' ? 80 : 225
+			},
+			animations: 'disabled'
 		});
 	};
-	await done(1000, 1400, 'A cat sleeps');
-	await expect(page.locator('[data-yomi-frame="done"] canvas')).toHaveCount(1);
-	await page.mouse.move(5, 400);
-	await expect.poll(async () => (await seen()).equals(original)).toBe(false);
+	return {
+		areas,
+		full,
+		select,
+		translateImage,
+		finishArea,
+		finishImage,
+		seen,
+		firstBubble,
+		region,
+		box
+	};
+}
 
-	await page.keyboard.press('Alt+Shift+KeyY');
-	await expect(page.getByRole('application', { name: 'Area to translate' })).toBeVisible();
-	await page.mouse.move(area.x, area.y);
-	await page.mouse.down();
-	await page.mouse.move(area.x + area.width, area.y + area.height);
-	await page.mouse.up();
-	const frame = page.locator('[data-yomi-area]');
-	await expect(frame).toHaveAttribute('data-yomi-frame', 'working');
-	await done(area.width, area.height, '');
-	await expect(frame).toHaveAttribute('data-yomi-frame', 'done');
-	await page.mouse.move(5, 400);
-	await expect.poll(async () => (await seen()).equals(original)).toBe(true);
-
-	await page.mouse.move(area.x + 100, area.y + 200);
-	await frame.getByRole('button', { name: 'Close translation' }).click();
-	await page.mouse.move(5, 400);
+test('an area takes over only its translated text and closing it restores the image', async ({
+	page
+}) => {
+	const { areas, full, select, translateImage, finishArea, finishImage, seen, box } =
+		await overlapPage(page);
+	const original = await seen();
+	await translateImage();
+	await expect(full).toHaveAttribute('data-yomi-frame', 'working');
+	await finishImage();
+	await expect(full.locator('li')).toHaveText(['Image', 'Neighbor']);
 	await expect.poll(async () => (await seen()).equals(original)).toBe(false);
+	const translated = await seen();
+	const neighbor = await seen('neighbor');
+	await select();
+	await expect.poll(async () => (await seen()).equals(translated)).toBe(true);
+	await report(page, {
+		kind: 'bubble',
+		bubble: {
+			index: 0,
+			width: 400,
+			height: 480,
+			region: {
+				kind: 'free',
+				texts: [{ x1: 120, y1: 140, x2: 320, y2: 260 }],
+				source: '猫',
+				translation: 'Area'
+			},
+			patches: []
+		}
+	});
+	await expect(areas.locator('li')).toHaveText(['Area']);
+	await expect(full.locator('li')).toHaveText(['Neighbor']);
+	await finishArea('Area');
+	await expect(areas).toHaveAttribute('data-yomi-frame', 'done');
+	await expect.poll(async () => (await seen()).equals(translated)).toBe(false);
+	expect((await seen('neighbor')).equals(neighbor)).toBe(true);
+	await page.mouse.move(box.x + 80, box.y + 150);
+	await areas.getByRole('button', { name: 'Original', exact: true }).click();
+	await expect(areas.locator('canvas')).toHaveCount(0);
+	await expect(full.locator('li')).toHaveText(['Neighbor']);
+	await areas.getByRole('button', { name: 'Close translation' }).click();
+	await expect.poll(async () => (await seen()).equals(translated)).toBe(true);
+});
+
+test('requesting the image after an area replaces the area once the image is ready', async ({
+	page
+}) => {
+	const { areas, full, select, translateImage, finishArea, finishImage, seen, firstBubble, box } =
+		await overlapPage(page);
+	const original = await firstBubble();
+	await select();
+	await finishArea('Area');
+	await expect(areas.locator('li')).toHaveText(['Area']);
+	await translateImage();
+	await expect(full).toHaveAttribute('data-yomi-frame', 'working');
+	await expect(areas.locator('li')).toHaveText(['Area']);
+	await finishImage();
+	await expect(full.locator('li')).toHaveText(['Image', 'Neighbor']);
+	await expect(areas.locator('canvas')).toHaveCount(0);
+	const both = await seen();
+	await page.mouse.move(box.x + 100, box.y + 120);
+	await expect(areas.getByRole('button', { name: 'Original', exact: true })).toBeVisible();
+	await page.keyboard.down('Shift');
+	await expect.poll(async () => (await firstBubble()).equals(original)).toBe(true);
+	await page.keyboard.up('Shift');
+	await expect.poll(async () => (await firstBubble()).equals(original)).toBe(false);
+	await areas.getByRole('button', { name: 'Original', exact: true }).click();
+	await expect.poll(async () => (await firstBubble()).equals(original)).toBe(true);
+	await areas.getByRole('button', { name: 'Translation', exact: true }).click();
+	await expect.poll(async () => (await seen()).equals(both)).toBe(true);
+	await page.keyboard.press('Alt+Shift+KeyL');
+	await expect(areas).toHaveAttribute('data-yomi-frame', 'working');
+	await finishArea('');
+	await expect(areas).toHaveAttribute('data-yomi-frame', 'done');
+	await expect.poll(async () => (await seen()).equals(both)).toBe(true);
+	await page.mouse.move(box.x + 100, box.y + 120);
+	await areas.getByRole('button', { name: 'Original', exact: true }).click();
+	await expect.poll(async () => (await firstBubble()).equals(original)).toBe(true);
+	await expect(full.locator('li')).toHaveText(['Neighbor']);
+});
+
+test('closing an area never exposes a cleanup patch for an empty image translation', async ({
+	page
+}) => {
+	const { areas, full, select, translateImage, finishArea, finishImage, firstBubble, box } =
+		await overlapPage(page);
+	const original = await firstBubble();
+	await select();
+	await finishArea('Area');
+	await expect(areas.locator('li')).toHaveText(['Area']);
+	await translateImage();
+	await expect(full).toHaveAttribute('data-yomi-frame', 'working');
+	await finishImage('');
+	await expect(full.locator('li')).toHaveText(['Neighbor']);
+	await expect.poll(async () => (await firstBubble()).equals(original)).toBe(false);
+	await page.keyboard.down('Shift');
+	await expect.poll(async () => (await firstBubble()).equals(original)).toBe(true);
+	await page.keyboard.up('Shift');
+	await expect(areas.locator('li')).toHaveText(['Area']);
+	await page.mouse.move(box.x + 100, box.y + 120);
+	await areas.getByRole('button', { name: 'Close translation' }).click();
+	await expect.poll(async () => (await firstBubble()).equals(original)).toBe(true);
+});
+
+test('Shift on the image preserves Original in a second overlapping area', async ({ page }) => {
+	const { areas, full, select, translateImage, finishArea, finishImage, box } =
+		await overlapPage(page);
+	await select(120);
+	await finishArea('First');
+	await expect(areas.locator('li')).toHaveText(['First']);
+	await select(70);
+	await finishArea('Second');
+	await expect(areas.locator('li')).toHaveText(['Second']);
+	await page.mouse.move(box.x + 100, box.y + 120);
+	await areas.last().getByRole('button', { name: 'Original', exact: true }).click();
+	await expect(areas.locator('li')).toHaveCount(0);
+	await translateImage();
+	await expect(full).toHaveAttribute('data-yomi-frame', 'working');
+	await finishImage('');
+	await expect(full.locator('li')).toHaveText(['Neighbor']);
+	await expect(areas.locator('li')).toHaveCount(0);
+	await page.keyboard.down('Shift');
+	await expect(full.locator('li')).toHaveCount(0);
+	await expect(areas.locator('li')).toHaveCount(0);
+	await page.keyboard.up('Shift');
+	await expect(full.locator('li')).toHaveText(['Neighbor']);
+	await expect(areas.locator('li')).toHaveCount(0);
+});
+
+test('a delayed recapture keeps the order of the request, even if the image finishes first', async ({
+	page
+}) => {
+	const { areas, full, select, translateImage, finishArea, finishImage } = await overlapPage(page);
+	await select();
+	await finishArea('Area');
+	await expect(areas.locator('li')).toHaveText(['Area']);
+	await page.evaluate(() => {
+		const capture = navigator.mediaDevices.getDisplayMedia;
+		navigator.mediaDevices.getDisplayMedia = async () => {
+			await new Promise((resolve) =>
+				window.addEventListener('test:allow-capture', resolve, { once: true })
+			);
+			return capture();
+		};
+	});
+	await page.keyboard.press('Alt+Shift+KeyL');
+	await translateImage();
+	await expect(full).toHaveAttribute('data-yomi-frame', 'working');
+	await finishImage();
+	await expect(full.locator('li')).toHaveText(['Image', 'Neighbor']);
+	await page.evaluate(() => window.dispatchEvent(new Event('test:allow-capture')));
+	await expect(areas).toHaveAttribute('data-yomi-frame', 'working');
+	await finishArea('Late');
+	await expect(areas).toHaveAttribute('data-yomi-frame', 'done');
+	await expect(areas.locator('canvas')).toHaveCount(0);
+	await expect(full.locator('li')).toHaveText(['Image', 'Neighbor']);
+});
+
+test('retranslating the older of two areas wins until that request fails', async ({ page }) => {
+	const { areas, select, finishArea, box, region } = await overlapPage(page);
+	await select();
+	await finishArea('First');
+	await expect(areas.locator('li')).toHaveText(['First']);
+	await select(70);
+	await finishArea('Second');
+	await expect(areas.locator('li')).toHaveText(['Second']);
+	await page.mouse.move(box.x + 30, box.y + 120);
+	await areas.first().getByRole('button', { name: 'Retranslate' }).click();
+	await expect(areas.first()).toHaveAttribute('data-yomi-frame', 'working');
+	await expect(areas.locator('li')).toHaveText(['Second']);
+	await report(page, {
+		kind: 'bubble',
+		bubble: { index: 0, width: 200, height: 240, region: region('Retry', 100), patches: [] }
+	});
+	await expect(areas.locator('li')).toHaveText(['Retry']);
+	await report(page, { kind: 'failed', error: { code: 'failed', message: 'Unavailable' } });
+	await expect(areas.locator('li')).toHaveText(['Second']);
+});
+
+test('scroll translation fills gaps without replacing a manual area', async ({ page }) => {
+	const { areas, full, select, finishArea, finishImage, translateImage } = await overlapPage(page);
+	await select();
+	await finishArea('Area');
+	await expect(areas.locator('li')).toHaveText(['Area']);
+	await page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }).evaluate((target) => {
+		for (const image of document.images) if (image !== target) image.hidden = true;
+	});
+	await page.getByRole('switch', { name: 'Translate as I scroll' }).click();
+	await hoverBelowStickyBars(page.getByRole('img', { name: 'Tojime no Siora, p. 4', exact: true }));
+	await expect(full).toHaveAttribute('data-yomi-frame', 'working');
+	await finishImage();
+	await expect(full.locator('li')).toHaveText(['Neighbor']);
+	await expect(areas.locator('li')).toHaveText(['Area']);
+	await translateImage();
+	await expect(full.locator('li')).toHaveText(['Image', 'Neighbor']);
+	await expect(areas.locator('canvas')).toHaveCount(0);
 });
 
 test('only a user action chooses from the menu on a narrow image', async ({ page }) => {

@@ -30,6 +30,7 @@ function moveBy({ content, frame, visible }: Placement, x: number, y: number): P
 export class PageArea {
 	placement: Placement;
 	status = $state.raw<ImageStatus>({ kind: 'idle' });
+	requestOrder = $state(0);
 	showOriginal = $state(false);
 
 	/** What the area was selected on. The area moves, scrolls and is clipped with it. */

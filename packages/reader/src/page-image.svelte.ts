@@ -316,6 +316,7 @@ export class PageImage {
 	});
 	status = $state.raw<ImageStatus>({ kind: 'idle' });
 	download = $state.raw<DownloadStatus>({ kind: 'idle' });
+	requestOrder = $state(0);
 	showOriginal = $state(false);
 
 	/** The width the image's pixels were last drawn at. A viewer that shows one page at a time gives the others none. */

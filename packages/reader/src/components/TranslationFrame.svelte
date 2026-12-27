@@ -16,7 +16,7 @@
 	import { scale } from 'svelte/transition';
 	import { isFixedInSettings, progressLabel, workingLabel } from '../labels';
 	import { PageArea } from '../page-area.svelte';
-	import { drawingOf, type PageImage, type Placement, type Rect } from '../page-image.svelte';
+	import type { PageImage, Placement, Rect } from '../page-image.svelte';
 	import type { Reader } from '../reader.svelte';
 	import MoreActions, { type Action } from './MoreActions.svelte';
 	import Overlay from './Overlay.svelte';
@@ -38,7 +38,6 @@
 	);
 
 	const image = $derived(target instanceof PageArea ? undefined : target);
-	const peeked = $derived(hovered && reader.peeking);
 	const showsToolbar = $derived(
 		menuOpen ||
 			(offersTerms && addingTerm) ||
@@ -48,7 +47,7 @@
 			(image && image.download.kind !== 'idle')
 	);
 
-	const drawing = $derived(drawingOf(target.status));
+	const drawing = $derived(reader.drawings.get(target));
 
 	const content = $derived(target.placement.content);
 	const frame = $derived(target.placement.frame);
@@ -103,20 +102,6 @@
 		};
 	}
 
-	/** Leaves out the parts of this translation that areas on top of it translate themselves. */
-	function leaveOut(areas: readonly Rect[]) {
-		return (node: HTMLElement) => {
-			const layer = 'linear-gradient(#000 0 0)';
-			const holes = areas.map(
-				(area) =>
-					`${layer} ${area.left - frame.left}px ${area.top - frame.top}px / ${area.width}px ${area.height}px no-repeat`
-			);
-			node.style.mask = holes.length > 0 ? [layer, ...holes].join(', ') : '';
-			node.style.maskComposite =
-				holes.length > 0 ? ['subtract', ...holes.map(() => 'add')].join(', ') : '';
-		};
-	}
-
 	/** Everything drawn over the image goes under a bar pinned over the page, as the image does. */
 	function hideUnderBars({ frame, visible }: Placement) {
 		const above = visible.top - frame.top;
@@ -135,8 +120,8 @@
 	{@attach place(frame)}
 	{@attach hideUnderBars(target.placement)}
 >
-	{#if drawing && !target.showOriginal && !peeked}
-		<div class="absolute inset-0 overflow-hidden" {@attach leaveOut(reader.areasOver(target))}>
+	{#if drawing}
+		<div class="absolute inset-0 overflow-hidden">
 			<div
 				class="absolute inset-s-0 inset-bs-0"
 				{@attach place({
