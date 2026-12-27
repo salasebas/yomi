@@ -42,4 +42,4 @@ Only the [API translator](architecture.md#the-translators) sends dialogue and se
 
 Translation and cleanup run together. If translation takes 5 seconds and cleanup takes 2, you wait about 5 seconds for both. A saved translation still needs cleanup.
 
-[MacBook Pro results](benchmark.md) · [Time each step](../apps/web/tests/README.md#measure-translation-latency) · [Measure the queue](../apps/web/tests/README.md#measure-page-scheduling)
+[MacBook Pro results](benchmark.md) · [Time each step in the extension](../apps/extension/README.md#measure-translation-latency) · [Measure the queue](../apps/web/tests/README.md#measure-page-scheduling)

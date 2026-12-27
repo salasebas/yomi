@@ -2,9 +2,55 @@
 
 **MacBook Pro · Apple M5 Pro · 18 CPU cores · 48 GB unified memory**
 
+## Extension
+
+With the models loaded, Chrome showed the full page fastest on all 15 images. [Cleanup](https://github.com/salasebas/yomi/issues/112) took longest on eight pages, [OCR](https://github.com/salasebas/yomi/issues/111) on six, and [detection](https://github.com/salasebas/yomi/issues/110) on one. Translation took longest for [Gemini Nano](https://github.com/salasebas/yomi/issues/114) and [Qwen3 4B](https://github.com/salasebas/yomi/issues/108).
+
+The [extension benchmark](../apps/extension/README.md#measure-translation-latency) ran six rounds in Chrome 159 on December 26, 2026. It measured fixed Japanese text and complete image jobs separately, clearing series history before each call. Cold runs restarted Chrome with the models on disk. Warm runs reused the session.
+
+Tojime 004, Japanese to Spanish. Times are median seconds from the click to the canvas draw. The range covers warm page times. [Resource measurements](https://github.com/salasebas/yomi/issues/101) cover Chrome processes on warm runs, one job at a time.
+
+| Mode        | Cold page | Warm first bubble | Warm page |  Warm range | CPU (s) | Peak RSS (GiB) |
+| ----------- | --------: | ----------------: | --------: | ----------: | ------: | -------------: |
+| Chrome      |      1.25 |              0.71 |      0.71 |   0.70–0.78 |    1.83 |           2.40 |
+| Gemini Nano |     16.66 |              4.63 |      4.63 |   4.45–5.96 |    3.52 |           2.59 |
+| Qwen3 4B    |     13.96 |              1.91 |     10.81 | 10.18–13.54 |    5.48 |           3.44 |
+| Saved       |         — |              0.20 |      0.20 |   0.19–0.21 |    0.15 |           2.70 |
+
+Of 666 calls, 654 completed. Chrome answered 19 requests after Nano failed validation. Qwen3 hit the output limit twice on 12 calls, nine on Death Note and three on Dragon Ball.
+
+All 90 saved pages matched the original text, positions, and patches. OCR differed from the seven annotated pages by 25 edits across 1,257 characters. In Balloon Dream 009, all three translators changed the meaning of a question about who would use the camera.
+
+<details>
+<summary>Warm results by page</summary>
+
+Median seconds for direct answers. Counts show when fewer than six attempts succeeded. Chrome and Nano display all text at once.
+
+| Page                       | Regions | Chrome |          Nano |   Qwen3 first |     Qwen3 full | Saved |
+| -------------------------- | ------: | -----: | ------------: | ------------: | -------------: | ----: |
+| Tojime 004                 |      17 |   0.71 |          4.63 |          1.91 |          10.81 |  0.20 |
+| Tojime 007                 |      17 |   0.75 |          5.56 |          1.96 |          11.52 |  0.21 |
+| Balloon Dream 009          |      17 |   0.87 |          5.02 |          2.30 |          12.46 |  0.22 |
+| Tencho Isoro 020, JPEG     |      13 |   0.60 |          4.35 |          1.60 |           8.98 |  0.19 |
+| Tojime strip 009–011       |      27 |   1.97 |          9.50 |          3.61 |          19.61 |  0.93 |
+| One Piece, color           |       4 |   0.48 |          1.67 |          1.06 |           4.04 |  0.25 |
+| Dandadan                   |      12 |   0.55 |          4.06 |          1.54 |          13.80 |  0.17 |
+| Golden Wind                |      17 |   1.06 |    — (0 of 6) |          2.50 |          16.46 |  0.49 |
+| One Piece, black and white |       6 |   0.55 |          2.04 |          1.32 |           5.58 |  0.29 |
+| Death Note                 |       8 |   0.66 |          3.80 | 1.78 (2 of 6) | 60.71 (2 of 6) |  0.32 |
+| Dragon Ball                |       6 |   0.63 |          3.05 | 1.35 (5 of 6) |  6.95 (5 of 6) |  0.33 |
+| Witch Hat Atelier          |       2 |   0.34 |          1.19 |          1.21 |           3.65 |  0.13 |
+| Solo Leveling              |       4 |   0.53 |          3.01 |          1.76 |           6.17 |  0.24 |
+| Boureisougi 017            |      13 |   0.60 |          4.44 |          1.59 |           9.94 |  0.17 |
+| Rasetugari 039             |      12 |   0.67 | 4.26 (4 of 6) |          1.63 |          11.33 |  0.28 |
+
+</details>
+
+## Playground
+
 Qwen3 4B translated Japanese into Spanish on the device. On Tojime 004, the first bubble reached the reader in **3.17 s**. The full page took **15.62 s** with the model loaded and **0.30 s** from storage.
 
-## Time to read
+### Time to read
 
 ![Time to first bubble and final draw for five warm pages](benchmark.svg)
 
@@ -25,7 +71,7 @@ A fresh session took 20.81 s for Tojime 004 (range 20.29–24.80 s). Model files
 
 </details>
 
-## Where the time went
+### Where the time went
 
 Tojime 004, median milliseconds. A dash means the step did not run.
 
@@ -59,7 +105,7 @@ The sampler read macOS `ps` counters for the isolated browser and its direct chi
 
 </details>
 
-## Reproduce
+### Reproduce
 
 [Run the benchmark](../apps/web/tests/README.md#measure-translation-latency) with WebGPU and one WASM thread. Reload between rounds. This run used headless Chrome for Testing 159.0.8154.59 on December 26, 2026. Chrome for Testing could not install the language pack. We downloaded the pinned image and Qwen weights directly with Yomi’s model loader and used **Measure Qwen3 4B**. Each round started with fresh sessions, then processed five warm and five saved pages.
 

@@ -25,6 +25,21 @@ Optional uBlock Origin Lite setup: extract the [Chromium release](https://github
 
 Turn off **Enable Yomi** to test the playground reader. This pauses the extension in every tab.
 
+## Measure translation latency
+
+To compare all three on-device translators, use stable Chrome on a Mac with WebGPU. Run these commands in `apps/extension`. The [benchmark](../../docs/benchmark.md#extension) needs no API key or dev server.
+
+```sh
+PAGES=1 ROUNDS=1 bun run bench:translation
+bun run bench:translation
+```
+
+The first command checks one page. The second runs six rounds on 15 pages. The dedicated profile in `node_modules/.cache/benchmark-profile` keeps downloaded models but resets settings, translations, and history.
+
+Playwright replaces `.output/benchmark/` on each run. Its test subdirectory contains `environment.json` for model availability, `runs.csv` for calls, and `summary.csv` for medians and ranges. Keep these files local.
+
+If a translation fails, the benchmark finishes the rounds and exits with an error. It reopens only pages saved during successful warm runs. To test the report without models, run `bun run playwright test tests/benchmark/results.spec.ts --output=.output/benchmark-checks`.
+
 ## Test the popup
 
 Build the extension and start the site on port 4321. From `apps/extension`, run the isolated popup and settings tests. Playwright triggers shortcuts through the service worker.

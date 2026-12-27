@@ -1,4 +1,5 @@
 import { PREVIEWS } from '../src/playground/samples';
+import { baseline, stages } from './translation-fixtures';
 import {
 	chromeTranslatorAvailability,
 	createChromeTranslator,
@@ -20,26 +21,8 @@ import { JobRunner } from '@yomi/reader/run-job';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 
-const baseline = [
-	{ sample: 'openmantra-tojime_no_siora-004', series: 'tojime' },
-	{ sample: 'openmantra-tojime_no_siora-007', series: 'tojime' },
-	{ sample: 'openmantra-balloon_dream-009', series: 'balloon' },
-	{ sample: 'variant-tencho_isoro-020-q12', series: 'tencho' },
-	{ sample: 'variant-tojime_no_siora-009-011-strip', series: 'tojime' }
-] as const;
 const usePreviews = new URLSearchParams(location.search).get('set') === 'previews';
 const cases = usePreviews ? PREVIEWS.map(({ id }) => ({ sample: id, series: id })) : baseline;
-const stages = [
-	'queue',
-	'lookup',
-	'prepare',
-	'image',
-	'detect',
-	'read',
-	'translate',
-	'clean',
-	'save'
-] as const;
 const targetLanguage = 'es';
 
 function requireValue<T>(value: T | null | undefined, name: string): T {
