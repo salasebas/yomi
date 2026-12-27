@@ -46,6 +46,71 @@ Median seconds for direct answers. Counts show when fewer than six attempts succ
 
 </details>
 
+## Dialogue meaning and tone
+
+All three translators kept the helium condition in both languages. All three lost the sister's insistence on paying tuition. Chrome turned it into a failure to hear her. Qwen3 reported what she said or what someone heard. Nano said she refused to pay in both Spanish answers and in English with OCR.
+
+On the 32 cases all three answered directly, both reviewers found material errors in 16 for Chrome, 17 for Qwen3 4B, and 21 for Gemini Nano. This single run on selected passages cannot establish an overall winner.
+
+GPT-6.3 Astra and Claude Opus 5.6 independently reviewed shuffled, anonymous answers against the Japanese and the art. No human scored them. Chrome 159.0.8154.113 ran 48 fresh translation calls on December 26, 2026. The three translators received only text from three pages and one crop, in two input conditions, for English and Spanish.
+
+Each reviewer scored 108 groups. Both found a material error in 58. They disagreed on whether the error was material in 8, including whether addressing the sister as "you" invented a listener. In 26 more they agreed on whether the error was material but chose different labels. They gave identical labels to 74 groups.
+
+The first two rows show how often both reviewers found a material error. The remaining rows show counts by category, with Astra first and Opus second. A group can contain several distinct errors.
+
+| Measure                  |  Chrome | Qwen3 4B | Gemini Nano | Chrome after Nano rejection |
+| ------------------------ | ------: | -------: | ----------: | --------------------------: |
+| Fixed transcript         | 8 of 18 | 10 of 18 |     9 of 16 |                      0 of 2 |
+| OCR                      | 8 of 18 | 11 of 18 |    12 of 16 |                      0 of 2 |
+| Reversals                |   8 / 8 |    6 / 6 |      10 / 9 |                       0 / 0 |
+| Invented participants    |   0 / 8 |    2 / 1 |       0 / 1 |                       0 / 0 |
+| Missing text             |   0 / 0 |    5 / 4 |       4 / 4 |                       0 / 0 |
+| Broken bubble boundaries |   0 / 0 |    0 / 0 |       4 / 5 |                       0 / 0 |
+| Other distortions        |  8 / 10 |  17 / 13 |       8 / 7 |                       0 / 0 |
+| Tone                     |   0 / 0 |    0 / 0 |       0 / 0 |                       0 / 0 |
+| Awkward wording only     | 12 / 10 |    5 / 5 |       1 / 1 |                       4 / 4 |
+
+The four fallbacks cover the Spanish balloon request on the page and in the crop, with each input. Both reviewers accepted "infla mucho" as awkward but understandable in context.
+
+### Regressions with OCR input
+
+Compare the same group, language, and direct translator. Count a regression when both reviewers flag a material error with OCR but did not both flag one with fixed text. These differences can reflect reading order or model variation even when OCR gets the words right.
+
+- Chrome had no new failures. It still translated winding the film as wrapping it.
+- Qwen3 dropped the sister's parental role in English. In Spanish it invented a request for her to take that role. It recovered the English request to Aikawa, whom it had made the beneficiary.
+- Nano dropped the film advance and moved the savings into another bubble in English. In Spanish it changed who needed to take the photo.
+
+### What changed before translation
+
+OCR found all 42 annotated regions across the three pages. Three differed from the transcript. Balloon Dream 008 had ポ instead of ボ, 009 lost one dot, and Boureisougi 017 had one って. The fixed transcript repeats it, unlike the art. The crop matched line 12 exactly.
+
+Compared with the transcript, 4 pairs of regions changed order on 008, 3 on 009, and 7 on 017. Count a pair when its two regions appear in reverse order. On 009 the detector also picked up lettering by the camera. The camera question moved to OCR line 11. On 017 the lines about the parents and sister interrupted the tuition discussion.
+
+### Repeat the blind review
+
+Run these commands in `apps/extension` with stable Chrome and WebGPU. The test prepares both language pairs and all three models in the [latency benchmark's dedicated profile](../apps/extension/README.md#measure-translation-latency).
+
+```sh
+bun run wxt build --mode benchmark
+bun run playwright test tests/benchmark/quality.spec.ts --output=.output/quality
+```
+
+The [test](../apps/extension/tests/benchmark/quality.spec.ts) translates the fixed Japanese transcript and the OCR of each image independently. It clears history before each call and bypasses the page cache. Only on-device translators run. Keep the output local unless you choose to share these [OpenMantra samples](../apps/web/public/samples/LICENSES.md#openmantra) for review.
+
+Give each reviewer only `review.json`, `crop.jpg`, and the three original pages named in the file. Check the Japanese against the art first. Record recognition errors and missing, extra, or reordered regions separately. Match OCR by content before scoring. Exclude errors already present in the input.
+
+Score each group once per answer. Numbers start at one in the fixed transcript.
+
+| Page                                                                                | Groups                     | What to check                                                                    |
+| ----------------------------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------- |
+| [Balloon Dream 008](../apps/web/public/samples/ja/openmantra-balloon_dream-008.jpg) | 12, also alone in the crop | Aikawa's name, the honorific, and a request to inflate balloons                  |
+| [Balloon Dream 009](../apps/web/public/samples/ja/openmantra-balloon_dream-009.jpg) | 6, 10, 13–14               | Negation, who operates the camera, and the argument across bubbles               |
+| [Boureisougi 017](../apps/web/public/samples/ja/openmantra-boureisougi-017.jpg)     | 3–5, 8, 9–10, 11–13        | Who picked whom up, whose savings, who insists on paying, and who cared for whom |
+
+Accept any phrasing that preserves the meaning and tone. A polite equivalent can replace an honorific. Reserve awkward wording for otherwise correct groups. Mark a material error for reversed roles, polarity or intent, an invented participant, missing content, a wrong bubble, another factual distortion, or a change in register such as a request becoming an order. Allow grammatical reordering. Give each defect its most specific label. Count each category at most once per group.
+
+Collect both reviews before opening `key.json`. Match by `id` and credit `actual`. Keep Chrome answers to Nano requests separate from direct calls so a fallback cannot give Chrome two votes.
+
 ## Playground
 
 Qwen3 4B translated Japanese into Spanish on the device. On Tojime 004, the first bubble reached the reader in **3.17 s**. The full page took **15.62 s** with the model loaded and **0.30 s** from storage.
