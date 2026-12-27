@@ -46,6 +46,31 @@ Median seconds for direct answers. Counts show when fewer than six attempts succ
 
 </details>
 
+## Dialogue meaning and tone
+
+GPT-6.3 Astra and Claude Opus 5.6 independently checked anonymous English and Spanish translations against the Japanese and artwork. Both flagged the groups counted below. One run **without series history** cannot rank translators reliably. Model variation can also affect OCR comparisons.
+
+| Translator  | Groups with errors (lower is better) | New errors with OCR instead of fixed text                |
+| ----------- | -----------------------------------: | -------------------------------------------------------- |
+| Chrome      |                             16 of 32 | None                                                     |
+| Qwen3 4B    |                             17 of 32 | Sister's parental role in both languages                 |
+| Gemini Nano |                             21 of 32 | Film advance, misplaced savings, and who takes the photo |
+
+Chrome answered four rejected Nano requests. The table excludes those cases for everyone. Across all 108 groups, both reviewers flagged 58. They disagreed on severity in 8 and only on labels in 26.
+
+OCR found all 42 annotated regions, with three text differences, one extra inscription, and 14 reversed pairs. [Review details](https://github.com/salasebas/yomi/pull/129) include error counts by category and a separate check with series history.
+
+Run the [48-call benchmark](../apps/extension/tests/benchmark/quality.spec.ts) in `apps/extension` with stable Chrome and WebGPU.
+
+```sh
+bun run wxt build --mode benchmark
+bun run playwright test tests/benchmark/quality.spec.ts --output=.output/quality
+```
+
+Give reviewers only `review.json`, `crop.jpg`, and the named [OpenMantra pages](../apps/web/public/samples/LICENSES.md#openmantra). Score Balloon Dream 008 line 12 alone and in context, 009 lines 6, 10, 13–14, and Boureisougi 017 lines 3–5, 8, 9–10, 11–13.
+
+Match by content. Exclude OCR and order errors. Accept equivalent phrasing. Label each error once. Count reversals, invented participants, omissions, wrong bubbles, other distortions, and tone changes at most once per category per group. Score awkward wording separately. Reveal `key.json` last and credit `actual`.
+
 ## Playground
 
 Qwen3 4B translated Japanese into Spanish on the device. On Tojime 004, the first bubble reached the reader in **3.17 s**. The full page took **15.62 s** with the model loaded and **0.30 s** from storage.

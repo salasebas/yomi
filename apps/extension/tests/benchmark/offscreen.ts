@@ -51,6 +51,7 @@ const Command = z.discriminatedUnion('kind', [
 	z.object({
 		kind: z.literal('text'),
 		translator: z.enum(['chrome', 'nano', 'local']),
+		target: z.enum(['en', 'es']).optional(),
 		texts: z.array(z.string().min(1)).min(1)
 	}),
 	z.object({ kind: z.literal('image') })
@@ -204,7 +205,7 @@ export class BenchmarkRunner extends JobRunner {
 		};
 	}
 
-	private async text({ translator, texts }: Extract<Command, { kind: 'text' }>) {
+	private async text({ translator, texts, target }: Extract<Command, { kind: 'text' }>) {
 		let provenance: TranslationProvenance | undefined;
 		let firstMs: number | undefined;
 		const start = performance.now();
@@ -213,7 +214,7 @@ export class BenchmarkRunner extends JobRunner {
 				this.prepareTranslator(
 					{
 						translator,
-						targetLanguage,
+						targetLanguage: target ?? targetLanguage,
 						localModel,
 						notes: NO_NOTES,
 						pageUrl: 'https://reader.test/manga/1'
@@ -234,6 +235,7 @@ export class BenchmarkRunner extends JobRunner {
 			return {
 				...this.stats(),
 				...quality(texts, translations),
+				translations,
 				provenance,
 				firstMs: firstMs ?? totalMs,
 				totalMs,
