@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.0.3](https://github.com/salasebas/yomi/compare/v0.0.2...v0.0.3) (2026-12-27)
+
+
+### Features
+
+* **bench:** compare dialogue meaning and tone with blind reviews ([#129](https://github.com/salasebas/yomi/issues/129)) ([49eedc5](https://github.com/salasebas/yomi/commit/49eedc523ea0270a6b996a206364ccee4000c337))
+* **bench:** measure CPU, WASM heaps and WebGPU buffers during translation ([#131](https://github.com/salasebas/yomi/issues/131)) ([7530a05](https://github.com/salasebas/yomi/commit/7530a051d2d4f32e2c12052849dfc4b3a29c9ebd))
+* **bench:** measure reader wait times for all three on-device translators ([#128](https://github.com/salasebas/yomi/issues/128)) ([05424fd](https://github.com/salasebas/yomi/commit/05424fd1b1d2a7ccd777ecc8d9d5ce655769b685))
+* **bench:** measure translation through the final draw and document the results ([#105](https://github.com/salasebas/yomi/issues/105)) ([dee3138](https://github.com/salasebas/yomi/commit/dee313878e31c4943e7bc9168e435df9183f949b))
+* **reader:** show which translator answered and why Nano fell back ([#124](https://github.com/salasebas/yomi/issues/124)) ([69c2498](https://github.com/salasebas/yomi/commit/69c249844db749f0eff427607ce1f5a5f6e1aad6))
+* **web:** add illustrated manga previews to the playground and benchmark ([#126](https://github.com/salasebas/yomi/issues/126)) ([72e0151](https://github.com/salasebas/yomi/commit/72e0151508d41dc2524cadf42a882b0f1cb3c79c))
+
+
+### Bug Fixes
+
+* **engine:** keep speech bubble lettering proportional across crops ([#130](https://github.com/salasebas/yomi/issues/130)) ([20e0f5f](https://github.com/salasebas/yomi/commit/20e0f5fa10d129198a6343c7d678291ae1843f97))
+* **engine:** stop waiting for Nano on cancellation and distinguish failed checks ([#127](https://github.com/salasebas/yomi/issues/127)) ([e817acb](https://github.com/salasebas/yomi/commit/e817acb564c829d3fb89e659933ed5afac8c3f82))
+* **extension:** keep showing the Gemini Nano download after a reload ([#98](https://github.com/salasebas/yomi/issues/98)) ([e602f42](https://github.com/salasebas/yomi/commit/e602f424ca7a15d4716dbaae96bd208752f8866a))
+* **reader:** show saved translations as each region is cleaned ([#132](https://github.com/salasebas/yomi/issues/132)) ([6485b9b](https://github.com/salasebas/yomi/commit/6485b9b89ee0fc4005ef549e0d1edbfb38286f19))
+* **reader:** show the latest requested translation per bubble ([#133](https://github.com/salasebas/yomi/issues/133)) ([b170c1d](https://github.com/salasebas/yomi/commit/b170c1d5d1e801e6af6102b9d1cd36f9e7a3bd46))
+* stop area translations from overlapping text and page bars, and simplify the image buttons ([#100](https://github.com/salasebas/yomi/issues/100)) ([00dcc3a](https://github.com/salasebas/yomi/commit/00dcc3aef23223bf9fa53b559abe09275468d580))
+
+
+### Performance Improvements
+
+* **reader:** show the first Chrome bubble while cleaning the strip ([#134](https://github.com/salasebas/yomi/issues/134)) ([468bf41](https://github.com/salasebas/yomi/commit/468bf41fc760f0cdd45d954eecf511bf46d8abe8))
+
 ## [0.0.2](https://github.com/salasebas/yomi/compare/v0.0.1...v0.0.2) (2026-12-23)
 
 
