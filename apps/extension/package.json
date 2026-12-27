@@ -12,6 +12,7 @@
 		"zip": "wxt zip",
 		"zip:firefox": "wxt zip -b firefox",
 		"check": "svelte-check --tsconfig ./tsconfig.json",
+		"bench:translation": "wxt build --mode benchmark && playwright test tests/benchmark/translation.spec.ts --output=.output/benchmark",
 		"store-assets": "playwright test tests/store-assets.spec.ts --output=.output/test-results",
 		"postinstall": "wxt prepare"
 	},

@@ -27,6 +27,7 @@ import {
 	withoutPage,
 	type ApiConnection,
 	type LocalModel,
+	type LocalModelReply,
 	type ModelLibrary,
 	type PageTranslate,
 	type PageTranslator,
@@ -86,6 +87,8 @@ export interface JobRunnerOptions {
 	 * Where a WebLLM model library is served. Without it, a job that asks for a local model fails.
 	 */
 	readonly modelLibraryUrl?: (library: ModelLibrary) => string;
+	/** One notification per local model answer, including a rejected first attempt. */
+	readonly onLocalReply?: (reply: LocalModelReply) => void;
 	/**
 	 * Reads where the API translator sends text and with which key. Without it, a job that asks for
 	 * the API translator fails.
@@ -141,7 +144,12 @@ async function withImage<T>(url: string, use: (image: ImageBitmap) => Promise<T>
 	}
 }
 
-async function pageTerms(job: TranslateJob, texts: readonly string[]) {
+type TranslatorSettings = Pick<
+	TranslateJob,
+	'translator' | 'targetLanguage' | 'pageUrl' | 'localModel' | 'notes'
+>;
+
+async function pageTerms(job: TranslatorSettings, texts: readonly string[]) {
 	return termsForPage({
 		terms: await listGlossaryTerms(),
 		texts,
@@ -266,8 +274,8 @@ export class JobRunner {
 	}
 
 	/** Checks that the chosen translator can run before any model works on the image. */
-	private async prepareTranslator(
-		job: TranslateJob,
+	protected async prepareTranslator(
+		job: TranslatorSettings,
 		report: ReportProgress,
 		{ signal, incognito }: RunOptions,
 		onResult: (result: TranslationProvenance) => void
@@ -314,7 +322,7 @@ export class JobRunner {
 		}
 	}
 
-	private async prepareChromeTranslator(job: TranslateJob): Promise<PageTranslate> {
+	private async prepareChromeTranslator(job: TranslatorSettings): Promise<PageTranslate> {
 		const chrome = this.options.chromeTranslator;
 		const availability = await (chrome?.availability ?? chromeTranslatorAvailability)(
 			job.targetLanguage
@@ -341,7 +349,7 @@ export class JobRunner {
 	}
 
 	private async prepareLocalTranslator(
-		job: TranslateJob,
+		job: TranslatorSettings,
 		report: ReportProgress
 	): Promise<PageTranslator> {
 		const model = findLocalModel(job.localModel);
@@ -398,6 +406,7 @@ export class JobRunner {
 			const previous = this.local?.translator;
 			void previous?.then((translator) => translator.unload()).catch(() => undefined);
 			const translator = LocalTranslator.load(model, libraryUrl, {
+				onReply: this.options.onLocalReply,
 				onProgress: (progress) => report({ kind: 'download', progress })
 			});
 			this.local = { modelId: model.id, translator };

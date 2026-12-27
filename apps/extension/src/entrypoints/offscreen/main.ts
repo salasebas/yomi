@@ -37,7 +37,10 @@ deleteUnlistedModelFiles(modelLibraryUrl).catch((error: unknown) =>
 	console.error('Yomi could not delete unlisted model files', { error })
 );
 
-const runner = new JobRunner({ modelLibraryUrl, apiConnection: readApiConnection });
+const runner =
+	import.meta.env.MODE === 'benchmark'
+		? new (await import('../../../tests/benchmark/offscreen')).BenchmarkRunner({ modelLibraryUrl })
+		: new JobRunner({ modelLibraryUrl, apiConnection: readApiConnection });
 
 const letteringFonts = { fontUrl: letteringFontUrl, fonts: document.fonts };
 

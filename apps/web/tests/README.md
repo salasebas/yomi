@@ -1,8 +1,10 @@
 # Playground checks
 
-Run commands from `apps/web`. See the [MacBook Pro results](../../../docs/benchmark.md) for a sample report.
+Run commands from `apps/web`. See the [playground results](../../../docs/benchmark.md#playground) for a sample report.
 
 ## Measure translation latency
+
+Use the [extension benchmark](../../extension/README.md#measure-translation-latency) to include Gemini Nano.
 
 1. Run the commands below. Open the printed URL in a separate desktop Chrome profile with WebGPU.
 2. Click **Prepare models**. Wait for the Japanese-to-Spanish pack and models to download.
