@@ -358,12 +358,17 @@ export class JobRunner {
 			);
 		}
 		const translate = chrome?.translate ?? translateWithChrome;
-		return async (texts) =>
-			translateWithTerms({
+		return async (texts, onTranslation) => {
+			const translations = await translateWithTerms({
 				texts,
 				terms: await pageTerms(job, texts),
 				translate: (protectedTexts) => translate(protectedTexts, job.targetLanguage)
 			});
+			const first = translations[0];
+			if (first && texts.length > 1 && translations.length === texts.length)
+				onTranslation(0, first);
+			return translations;
+		};
 	}
 
 	private async prepareLocalTranslator(

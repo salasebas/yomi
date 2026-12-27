@@ -29,17 +29,17 @@ flowchart TD
 
 ## How each translator handles 12 texts
 
-| Translator   | Typical requests              | What appears     |
-| ------------ | ----------------------------- | ---------------- |
-| Chrome       | 12 local calls, one at a time | Whole page       |
-| Gemini Nano  | 1 local prompt                | Whole page       |
-| Qwen3        | 1 prompt on your GPU          | Bubble by bubble |
-| Your API key | 1 prompt to your provider     | Bubble by bubble |
+| Translator   | Typical requests              | What appears                |
+| ------------ | ----------------------------- | --------------------------- |
+| Chrome       | 12 local calls, one at a time | First region, then the page |
+| Gemini Nano  | 1 local prompt                | Whole page                  |
+| Qwen3        | 1 prompt on your GPU          | Bubble by bubble            |
+| Your API key | 1 prompt to your provider     | Bubble by bubble            |
 
 Only the [API translator](architecture.md#the-translators) sends dialogue and series context to your provider. The image stays on your device.
 
 ## What makes you wait?
 
-Translation and cleanup run together. If translation takes 5 seconds and cleanup takes 2, you wait about 5 seconds for both. A saved translation still needs cleanup.
+Translation and cleanup run together. If translation takes 5 seconds and cleanup takes 2, you wait about 5 seconds for both. On a long strip, Yomi cleans the first region before processing distant parts of the image. A saved translation still needs cleanup.
 
 [MacBook Pro results](benchmark.md) · [Time each step in the extension](../apps/extension/README.md#measure-translation-latency) · [Measure the queue](../apps/web/tests/README.md#measure-page-scheduling)
