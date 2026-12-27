@@ -77,11 +77,15 @@ For other backgrounds, add a 32-pixel crop margin. Limit the crop by area and sc
 
 The preview and reader share the overlay. Each page keeps the font for its translation language. Apps load font bytes locally to avoid site restrictions.
 
+Each bubble starts at the estimated size of the original Japanese characters. Yomi adds the areas of the detected text boxes, divides by the character count, and takes the square root. The count skips spaces and treats each group of three dots from OCR as one ellipsis. Cropping the margins leaves this estimate unchanged.
+
+Outside bubbles, the minimum stays at least 1/110 of the image width.
+
 | Setting  | Values                                                                          |
 | -------- | ------------------------------------------------------------------------------- |
 | Font     | Comic Neue Bold by default, Bangers for capitals, or Atkinson Hyperlegible Bold |
 | Capitals | Off by default                                                                  |
-| Minimum  | 6 to 24 screen pixels, default 6. Keep at least 1/110 of the image width.       |
+| Minimum  | 6 to 24 screen pixels, default 6.                                               |
 | Outline  | None, thin, medium, or thick at 0%, 12%, 22%, or 34% of font size               |
 
 ## Where each part runs

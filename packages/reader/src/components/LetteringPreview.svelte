@@ -25,7 +25,7 @@
 			{
 				kind: 'bubble',
 				bubble: { x1: 70, y1: 40, x2: 263, y2: 281 },
-				texts: [{ x1: 100, y1: 90, x2: 233, y2: 232 }],
+				texts: [{ x1: 154, y1: 76, x2: 178, y2: 244 }],
 				source: '電車はまだかな',
 				translation: SAMPLES[language].bubble
 			},

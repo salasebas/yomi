@@ -1,5 +1,7 @@
 import type { TextRegion } from '../detection/regions';
+import type { PageRegion } from '../pipeline';
 import {
+	area,
 	boxHeight,
 	boxWidth,
 	expand,
@@ -37,9 +39,19 @@ export function textArea(region: TextRegion): Box {
 	return intersection(union(scaleAround(region.bubble, BUBBLE_INTERIOR), texts), region.bubble);
 }
 
-/** The font sizes a page's translations are set in, in image pixels. `floor` raises the smallest. */
-export function fontRange(page: Size, floor: number): { min: number; max: number } {
-	return { min: Math.max(6, page.width / 110, floor), max: Math.max(12, page.width / 30) };
+export function fontRange(
+	region: PageRegion,
+	page: Size,
+	floor: number
+): { min: number; max: number } {
+	if (region.kind === 'free') {
+		return { min: Math.max(6, page.width / 110, floor), max: Math.max(12, page.width / 30) };
+	}
+	const source = region.source.replace(/\s/g, '').replace(/\.{3}/g, '…');
+	const characters = [...source].length;
+	const textBoxArea = region.texts.reduce((sum, box) => sum + area(box), 0);
+	const sourceSize = Math.sqrt(textBoxArea / Math.max(1, characters));
+	return { min: Math.max(6, floor), max: sourceSize };
 }
 
 /** Splits a word that is wider than a line between characters, ending each piece with `hyphen`. */
