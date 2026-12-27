@@ -40,6 +40,6 @@ Only the [API translator](architecture.md#the-translators) sends dialogue and se
 
 ## What makes you wait?
 
-Translation and cleanup run together. If translation takes 5 seconds and cleanup takes 2, you wait about 5 seconds for both. On a long strip, Yomi cleans the first region before processing distant parts of the image. A saved translation still needs cleanup.
+Translation and cleanup run together. Yomi cleans long strips one region at a time. Saved pages still need cleanup.
 
 [MacBook Pro results](benchmark.md) · [Time each step in the extension](../apps/extension/README.md#measure-translation-latency) · [Measure the queue](../apps/web/tests/README.md#measure-page-scheduling)

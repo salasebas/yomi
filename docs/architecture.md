@@ -162,7 +162,7 @@ The decoder keeps its attention state between steps. `packages/engine/scripts/ex
 
 The script checks the cached logits against the full decoder before it quantizes the graphs, and two runs produce identical files. The decoders in `onnx-community/manga-ocr-base-ONNX` have no cache: each step reprocesses the whole prefix and recomputes the cross-attention keys and values over the encoder's 197 positions. optimum cannot export a BERT decoder with a cache, because its BERT export configuration has no past keys and values. [optimum ONNX export with past keys and values](https://huggingface.co/docs/optimum-onnx/en/onnx/usage_guides/export_a_model#exporting-a-model-using-past-keysvalues-in-the-decoder)
 
-comic-text-detector has three heads on one YOLOv5 backbone: text blocks, a text mask and text lines. `packages/engine/scripts/export-text-segmenter.py` keeps the nodes the mask needs from `mayocream/comic-text-detector-onnx`, with the weights unchanged, and Yomi downloads the result from [`salasebas/comic-text-detector-seg-onnx`](https://huggingface.co/salasebas/comic-text-detector-seg-onnx). It reads a 1,024 × 1,024 image. An image longer than 1.5 times its width, such as a strip, is split into overlapping squares, so its letters keep enough pixels. Yomi processes each tile the first time a region needs it. Where tiles overlap, Yomi combines their masks before removing the letters. [comic-text-detector](https://github.com/dmMaze/comic-text-detector)
+comic-text-detector has three heads on one YOLOv5 backbone: text blocks, a text mask and text lines. `packages/engine/scripts/export-text-segmenter.py` keeps the nodes the mask needs from `mayocream/comic-text-detector-onnx`, with the weights unchanged, and Yomi downloads the result from [`salasebas/comic-text-detector-seg-onnx`](https://huggingface.co/salasebas/comic-text-detector-seg-onnx). It reads a 1,024 × 1,024 image. An image longer than 1.5 times its width, such as a strip, is split into overlapping squares, so its letters keep enough pixels. Yomi masks tiles on demand and combines overlapping masks. [comic-text-detector](https://github.com/dmMaze/comic-text-detector)
 
 </details>
 
@@ -204,7 +204,7 @@ The user picks one translator:
 | Local model      | WebLLM on WebGPU                                                       | The user downloads a model from the options page (several GB). Not offered without WebGPU.                                                                                                           |
 | Your API key     | The provider the user configured                                       | Gemini, or an OpenAI-compatible endpoint: OpenAI, OpenRouter, or Ollama and LM Studio on the user's computer. Extension only. The playground offers Chrome’s translator and the local WebLLM model.  |
 
-Chrome translates each region separately. Once glossary retries finish, the reader can [show the first region](chrome-dialogue.md) while cleanup continues. Nano validates a whole page and falls back to Chrome when needed. Qwen and API providers can stream regions. Yomi waits for each region's clean background before drawing.
+With Chrome, Yomi previews the first region after glossary retries. Nano validates the page and falls back to Chrome if needed. Qwen and API providers can stream regions. Yomi draws each region once its background is clean.
 
 <details>
 <summary>Setup, provider requests, and validation</summary>
