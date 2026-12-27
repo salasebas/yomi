@@ -31,6 +31,8 @@ import {
 	type ModelLibrary,
 	type PageTranslate,
 	type PageTranslator,
+	type Size,
+	type TranslatedBubble,
 	type TranslationProvenance,
 	type Patch
 } from '@yomi/engine';
@@ -121,15 +123,31 @@ async function encodePatch(patch: Patch): Promise<EncodedPatch> {
 	return { box: patch.box, png: bytesToBase64(new Uint8Array(await blob.arrayBuffer())) };
 }
 
-function cachedPatchEncoder(): (patch: Patch) => Promise<EncodedPatch> {
+function pageEncoder({ width, height }: Size, report: Report) {
 	const encodings = new Map<Patch, Promise<EncodedPatch>>();
-	return (patch) => {
+	const encode = (patch: Patch) => {
 		let encoding = encodings.get(patch);
 		if (!encoding) {
 			encoding = encodePatch(patch);
 			encodings.set(patch, encoding);
 		}
 		return encoding;
+	};
+	let bubblesSent = Promise.resolve();
+	return {
+		onBubble({ index, region, patches }: TranslatedBubble) {
+			bubblesSent = bubblesSent.then(async () =>
+				report({
+					kind: 'bubble',
+					bubble: { index, width, height, region, patches: await Promise.all(patches.map(encode)) }
+				})
+			);
+		},
+		async finish(patches: readonly Patch[]) {
+			const encoded = await Promise.all(patches.map(encode));
+			await bubblesSent;
+			return encoded;
+		}
 	};
 }
 
@@ -202,16 +220,26 @@ export class JobRunner {
 		if (cached) {
 			const page = { width: cached.width, height: cached.height, regions: cached.regions };
 			return withImage(job.imageUrl, async (image) => {
-				reportProgress({ kind: 'stage', stage: 'repaint' });
+				const encoder = pageEncoder(page, report);
+				const restoring: JobProgress = { kind: 'stage', stage: 'repaint' };
+				reportProgress(restoring);
 				const patches = await cleanPage({
 					image,
 					regions: page.regions,
 					models: this.models,
-					onEvent: reportProgress
+					onEvent: (event) => {
+						const complete =
+							event.kind === 'download' && event.progress.loaded === event.progress.total;
+						reportProgress(complete ? restoring : event);
+					},
+					onRegion: (index, patches) => {
+						const region = page.regions[index];
+						if (region) encoder.onBubble({ index, region, patches });
+					}
 				});
 				return {
 					page,
-					patches: await Promise.all(patches.map(encodePatch)),
+					patches: await encoder.finish(patches),
 					fromCache: true,
 					selected: job.translator,
 					provenance: cached.provenance ?? null
@@ -230,28 +258,14 @@ export class JobRunner {
 		);
 		performance.measure('yomi:prepare', { start: preparing });
 		return withImage(job.imageUrl, async (image) => {
-			const encode = cachedPatchEncoder();
-			let bubblesSent = Promise.resolve();
+			const encoder = pageEncoder(image, report);
 			const { page, patches } = await translateImage({
 				image,
 				models: this.models,
 				translate,
 				onEvent: reportProgress,
 				bubblesOnly: job.bubblesOnly,
-				onBubble: ({ index, region, patches }) => {
-					bubblesSent = bubblesSent.then(async () =>
-						report({
-							kind: 'bubble',
-							bubble: {
-								index,
-								width: image.width,
-								height: image.height,
-								region,
-								patches: await Promise.all(patches.map(encode))
-							}
-						})
-					);
-				}
+				onBubble: encoder.onBubble
 			});
 			if (!incognito && key !== undefined) {
 				const saving = performance.now();
@@ -267,9 +281,13 @@ export class JobRunner {
 				});
 				performance.measure('yomi:save', { start: saving });
 			}
-			const encoded = await Promise.all(patches.map(encode));
-			await bubblesSent;
-			return { page, patches: encoded, fromCache: false, selected: job.translator, provenance };
+			return {
+				page,
+				patches: await encoder.finish(patches),
+				fromCache: false,
+				selected: job.translator,
+				provenance
+			};
 		});
 	}
 
