@@ -21,10 +21,12 @@ Of 666 calls, 654 completed. Chrome answered 19 requests after Nano failed valid
 
 All 90 saved pages matched the original text, positions, and patches. OCR differed from the seven annotated pages by 25 edits across 1,257 characters. In Balloon Dream 009, all three translators changed the meaning of a question about who would use the camera.
 
+In a [Chrome WebGPU test](https://github.com/salasebas/yomi/blob/468bf41fc760f0cdd45d954eecf511bf46d8abe8/docs/chrome-dialogue.md), the first Spanish bubble on the Tojime strip appeared in 1.28 s instead of 1.97 s. The page still took 2 s. Changes to line breaks, punctuation, and glossary markers sometimes distorted meaning.
+
 <details>
 <summary>Warm results by page</summary>
 
-Median seconds for direct answers. Counts show when fewer than six attempts succeeded. This run predates the [first Chrome bubble](chrome-dialogue.md). Chrome and Nano displayed all text at once.
+Median seconds for direct answers. Counts show when fewer than six attempts succeeded. Chrome and Nano displayed the whole page at once in this run.
 
 | Page                       | Regions | Chrome |          Nano |   Qwen3 first |     Qwen3 full | Saved |
 | -------------------------- | ------: | -----: | ------------: | ------------: | -------------: | ----: |
