@@ -195,12 +195,13 @@ export async function cleanPage(input: {
 		if (regions.every((region) => region.texts.length === 0)) return [];
 		const pixels = readPixels(image, { x1: 0, y1: 0, x2: image.width, y2: image.height });
 		const inpainter = () => models.getInpainter(onEvent);
-		const text = await (await models.getTextSegmenter(onEvent)).segment(image);
+		const segmenter = await models.getTextSegmenter(onEvent);
+		const maskFor = segmenter.maskFor(image);
 		const patches: Patch[] = [];
 		for (const [index, region] of regions.entries()) {
 			const cleaned: Patch[] = [];
 			for (const box of region.texts)
-				cleaned.push(await removeLetters(pixels, box, text, inpainter));
+				cleaned.push(await removeLetters(pixels, box, maskFor, inpainter));
 			onRegion?.(index, cleaned);
 			patches.push(...cleaned);
 		}

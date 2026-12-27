@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { segmentTiles } from './text-segmenter';
+import { pageMask, segmentTiles } from './text-segmenter';
 
 describe('segmentTiles', () => {
 	test('keeps a manga page whole', () => {
@@ -21,4 +21,20 @@ describe('segmentTiles', () => {
 			expect(tile.y1).toBeLessThan(tiles[index]?.y2 ?? 0);
 		}
 	});
+});
+
+test('a strip needs only the tiles covering the current strokes, including both sides of a seam', async () => {
+	const starts: number[] = [];
+	const maskFor = pageMask({ width: 10, height: 18 }, async (tile) => {
+		starts.push(tile.y1);
+		const data = new Uint8Array(100);
+		data[tile.y1 === 0 ? 81 : 2] = 1;
+		return { box: tile, data };
+	});
+	await maskFor({ x1: 0, y1: 0, x2: 10, y2: 8 });
+	expect(starts).toEqual([0]);
+	const seam = await maskFor({ x1: 0, y1: 8, x2: 10, y2: 9 });
+	expect(seam.data.subarray(80, 84)).toEqual(Uint8Array.of(0, 1, 1, 0));
+	await maskFor({ x1: 0, y1: 9, x2: 10, y2: 18 });
+	expect(starts).toEqual([0, 8]);
 });

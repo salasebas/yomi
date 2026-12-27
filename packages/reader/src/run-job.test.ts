@@ -79,3 +79,47 @@ test('a saved region arrives with its patch while the next region waits for a do
 	);
 	expect(png).toHaveBeenCalledTimes(2);
 });
+
+test('Chrome previews only the first region after restoring terms and retrying lost markers', async () => {
+	class Runner extends JobRunner {
+		prepare() {
+			return this.prepareTranslator(
+				{
+					pageUrl: 'https://reader.test/chapter',
+					translator: 'chrome',
+					targetLanguage: 'en',
+					localModel: '',
+					notes: engine.NO_NOTES
+				},
+				() => {},
+				{ incognito: false },
+				() => {}
+			);
+		}
+	}
+	spyOn(engine, 'listGlossaryTerms').mockResolvedValue([
+		engine.GlossaryTerm.parse({ source: '相川', target: 'Aikawa' })
+	]);
+	const preview = mock();
+	const runner = new Runner({
+		chromeTranslator: {
+			availability: async () => 'available',
+			translate: async (texts) => {
+				expect(preview).not.toHaveBeenCalled();
+				if (texts.length === 1) {
+					expect(texts).toEqual(['相川さん?']);
+					return ['Aikawa-san?'];
+				}
+				expect(texts).toEqual(['{1}さん?', 'はい', '{1}さん!']);
+				return ['Who?', 'Yes', '{1}!'];
+			}
+		}
+	});
+	const translate = await runner.prepare();
+	expect(await translate(['相川さん?', 'はい', '相川さん!'], preview)).toEqual([
+		'Aikawa-san?',
+		'Yes',
+		'Aikawa!'
+	]);
+	expect(preview.mock.calls).toEqual([[0, 'Aikawa-san?']]);
+});

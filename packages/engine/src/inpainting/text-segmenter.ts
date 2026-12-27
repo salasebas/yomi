@@ -1,4 +1,4 @@
-import { boxHeight, boxWidth, type Box, type Size } from '../geometry';
+import { area, boxHeight, boxWidth, intersection, type Box, type Size } from '../geometry';
 import type { ExecutionProvider } from '../gpu';
 import { readRegion, type PixelSource } from '../image';
 import { TEXT_SEGMENTER } from '../models';
@@ -44,20 +44,12 @@ export class TextSegmenter {
 	}
 
 	/** The text pixels of `image`, as a mask over the whole image. */
-	async segment(image: PixelSource): Promise<Mask> {
-		const page = { x1: 0, y1: 0, x2: image.width, y2: image.height };
-		const data = new Uint8Array(image.width * image.height);
-		for (const tile of segmentTiles(image)) {
-			const text = await this.segmentTile(image, tile);
-			const width = boxWidth(tile);
-			text.data.forEach((isText, index) => {
-				if (!isText) return;
-				const x = (index % width) + tile.x1;
-				const y = Math.floor(index / width) + tile.y1;
-				data[y * image.width + x] = 1;
-			});
-		}
-		return { box: page, data };
+	segment(image: PixelSource): Promise<Mask> {
+		return this.maskFor(image)({ x1: 0, y1: 0, x2: image.width, y2: image.height });
+	}
+
+	maskFor(image: PixelSource) {
+		return pageMask(image, (tile) => this.segmentTile(image, tile));
 	}
 
 	/** Scales `tile` to fit the model's square input, with the padding at the right and bottom. */
@@ -94,4 +86,25 @@ export class TextSegmenter {
 		}
 		return grow({ box: tile, data }, Math.ceil(1 / scale) + EDGE_MARGIN);
 	}
+}
+
+export function pageMask(size: Size, segment: (tile: Box) => Promise<Mask>) {
+	const pending = new Set(segmentTiles(size));
+	const data = new Uint8Array(size.width * size.height);
+	const mask = { box: { x1: 0, y1: 0, x2: size.width, y2: size.height }, data };
+	return async (box: Box) => {
+		for (const tile of pending) {
+			if (!area(intersection(box, tile))) continue;
+			const text = await segment(tile);
+			const width = boxWidth(tile);
+			text.data.forEach((isText, index) => {
+				if (!isText) return;
+				const x = (index % width) + tile.x1;
+				const y = Math.floor(index / width) + tile.y1;
+				data[y * size.width + x] = 1;
+			});
+			pending.delete(tile);
+		}
+		return mask;
+	};
 }

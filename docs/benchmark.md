@@ -24,7 +24,7 @@ All 90 saved pages matched the original text, positions, and patches. OCR differ
 <details>
 <summary>Warm results by page</summary>
 
-Median seconds for direct answers. Counts show when fewer than six attempts succeeded. Chrome and Nano display all text at once.
+Median seconds for direct answers. Counts show when fewer than six attempts succeeded. This run predates the [first Chrome bubble](chrome-dialogue.md). Chrome and Nano displayed all text at once.
 
 | Page                       | Regions | Chrome |          Nano |   Qwen3 first |     Qwen3 full | Saved |
 | -------------------------- | ------: | -----: | ------------: | ------------: | -------------: | ----: |

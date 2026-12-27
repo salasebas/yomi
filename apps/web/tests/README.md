@@ -20,15 +20,15 @@ Append `?set=previews` to measure the ten manga previews in playground order. Th
 
 The benchmark saves results and context in playground storage. It runs one cold page, each selected page warm, then reopens each saved page. Downloads and font setup happen before timing.
 
-| Milliseconds               | What the timer covers                                            |
-| -------------------------- | ---------------------------------------------------------------- |
-| `stageMs.queue`, `lookup`  | Runner wait, then saved text and positions on a cache hit        |
-| `prepare`, `image`         | Translator setup, then image fetch and decode                    |
-| `detect`, `read`           | Detection and OCR, excluding model initialization                |
-| `translate`, `clean`       | Dialogue and background repair in parallel. Never add them.      |
-| `save`                     | Writing a fresh result                                           |
-| `firstBubbleMs`, `totalMs` | Submission to first clean Qwen bubble and to all encoded patches |
-| `drawMs`, `throughDrawMs`  | Final patch decode and draw, and elapsed time through that draw  |
+| Milliseconds               | What the timer covers                                           |
+| -------------------------- | --------------------------------------------------------------- |
+| `stageMs.queue`, `lookup`  | Runner wait, then saved text and positions on a cache hit       |
+| `prepare`, `image`         | Translator setup, then image fetch and decode                   |
+| `detect`, `read`           | Detection and OCR, excluding model initialization               |
+| `translate`, `clean`       | Dialogue and background repair in parallel. Never add them.     |
+| `save`                     | Writing a fresh result                                          |
+| `firstBubbleMs`, `totalMs` | Submission to first clean region and all encoded patches        |
+| `drawMs`, `throughDrawMs`  | Final patch decode and draw, and elapsed time through that draw |
 
 Each row records the selected translator in `selected` and the translator that produced the text in `provenance.actual`. On a cache hit, `fromCache` is true and the durations in `provenance` belong to the original translation. The benchmark rejects results without translator details.
 

@@ -155,11 +155,12 @@ function fillMask(image: RgbaImage, mask: Mask, color: Rgb, tolerance: number): 
 export async function removeLetters(
 	pixels: RgbaImage,
 	textBox: Box,
-	text: Mask,
+	maskFor: (box: Box) => Promise<Mask>,
 	inpainter: () => Promise<Inpainter>
 ): Promise<Patch> {
 	const dilation = dilationFor(pixels);
 	const strokes = textStrokes(pixels, textBox, dilation);
+	const text = await maskFor(strokes.box);
 	const letters = letterMask(strokes, text, dilation);
 	const color = uniformBandColor(pixels, letters, RING_TOLERANCE);
 	if (!color) return (await inpainter()).inpaint(pixels, grow(strokes, dilation));

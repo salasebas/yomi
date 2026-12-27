@@ -40,9 +40,14 @@ const text: Mask = {
 };
 
 async function clean(image: RgbaImage) {
-	const patch = await removeLetters(image, box, text, () => {
-		throw new Error('The letters should take a fill, not the inpainter');
-	});
+	const patch = await removeLetters(
+		image,
+		box,
+		async () => text,
+		() => {
+			throw new Error('The letters should take a fill, not the inpainter');
+		}
+	);
 	return (x: number, y: number) => {
 		const width = patch.box.x2 - patch.box.x1;
 		const offset = ((y - patch.box.y1) * width + (x - patch.box.x1)) * 4;
