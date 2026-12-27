@@ -46,6 +46,40 @@ Median seconds for direct answers. Counts show when fewer than six attempts succ
 
 </details>
 
+## Extension resources
+
+Keep [#51](https://github.com/salasebas/yomi/issues/51) at one active image per offscreen document until the same workload runs on a lower-memory device. Queue URLs for later pages. Leave decoding, OCR and GPU allocation for the active page. This test measures one page at a time and cannot establish a safe budget for two concurrent pages.
+
+The [resource workload](../apps/extension/README.md#measure-extension-resources) samples Chrome processes and measures allocations inside the MV3 offscreen document. WebGPU buffer peaks cover Yomi's requests. The GPU process RSS includes other browser work. Neither measures physical GPU memory in isolation. The WASM columns report capacity. Retained RSS includes loaded models and caches one second after leaving the reader.
+
+Five rounds in Chrome 159.0.8154.113 on December 26–27, 2026 used WebGPU and four ONNX threads on the M5 Pro above. All 120 translations and 10 saved views finished. No WebGPU device reported an unexpected loss. Chrome answered 15 rejected Nano requests, one on the strip and 14 in the chapter. No Qwen3 request retried. Other workloads ran on the Mac. No lower-memory machine or configured API provider was available.
+
+Each row shows the median and range across five runs for the selected translator, including fallbacks. Cold, warm and saved refer to Tojime 004. The saved view followed the chapter. For the five-page PPC chapter, sum CPU time over the five jobs, take the highest peak in each column and read WASM and retention at the end. A single number means all five values rounded to the same number. A dash means no observation.
+
+<details>
+<summary>CPU seconds and memory in MiB</summary>
+
+| Selection and workload |             CPU (s) |         Peak RSS |          ONNX | xgrammar | Peak WebGPU buffers | Retained RSS above idle | Peak GPU process RSS |
+| ---------------------- | ------------------: | ---------------: | ------------: | -------: | ------------------: | ----------------------: | -------------------: |
+| Chrome, idle           |    0.07 (0.06–0.09) | 1129 (1128–1137) |             — |        — |                   — |                       — |                  106 |
+| Chrome, cold           |    3.08 (3.05–3.76) | 2330 (2317–2550) | 236 (230–236) |        — |                 750 |        1329 (1269–1498) |        218 (217–221) |
+| Chrome, warm           |    1.92 (1.85–1.95) | 2678 (2589–2861) | 236 (230–283) |        — |                 810 |        1557 (1433–1611) |        227 (223–259) |
+| Chrome, strip          |    4.76 (4.48–4.97) | 2989 (2888–3167) | 236 (230–283) |        — |                 840 |        1793 (1746–2094) |        274 (269–284) |
+| Chrome, chapter        | 14.62 (14.11–15.45) | 3348 (3262–3543) | 236 (230–283) |        — |                 909 |        2166 (2044–2475) |        298 (289–317) |
+| Nano, idle             |    0.07 (0.06–0.08) | 1129 (1127–1131) |             — |        — |                   — |                       — |        106 (106–107) |
+| Nano, cold             | 18.25 (14.19–18.99) | 2723 (2714–2749) |           236 |        — |                 750 |        1672 (1472–1705) |        218 (214–247) |
+| Nano, warm             |    3.73 (3.69–4.05) | 2886 (2785–2916) | 236 (236–283) |        — |                 810 |        1789 (1676–1812) |        224 (220–257) |
+| Nano, strip            |    8.53 (8.21–9.06) | 3194 (3176–3336) | 236 (236–283) |        — |                 840 |        2035 (2019–2299) |        268 (267–282) |
+| Nano, chapter          | 35.57 (33.88–38.77) | 4016 (4005–4032) | 236 (236–283) |        — |                 909 |        2833 (2813–2870) |        285 (262–290) |
+| Qwen3 4B, idle         |    0.07 (0.06–0.08) | 1130 (1127–1132) |             — |        — |                   — |                       — |        106 (106–107) |
+| Qwen3 4B, cold         |  11.64 (9.72–11.94) | 3412 (3390–3474) | 236 (230–236) |      362 |                3915 |        2368 (2352–2427) |        615 (598–618) |
+| Qwen3 4B, warm         |    6.15 (5.83–6.53) | 3696 (3658–3758) | 236 (230–236) |      362 |                3973 |        2577 (2562–2638) |        622 (611–656) |
+| Qwen3 4B, strip        | 12.16 (10.54–14.43) | 4090 (4068–4165) | 236 (230–236) |      434 |                4006 |        2934 (2923–2992) |        650 (637–681) |
+| Qwen3 4B, chapter      | 44.88 (43.03–49.40) | 4485 (4452–4558) | 236 (230–236) |      434 |                4073 |        3262 (3241–3324) |        674 (670–683) |
+| Chrome, saved          |    0.17 (0.16–0.21) | 3410 (3291–3719) | 236 (230–283) |        — |                 857 |        2364 (2244–2665) |        265 (255–278) |
+
+</details>
+
 ## Dialogue meaning and tone
 
 GPT-6.3 Astra and Claude Opus 5.6 independently checked anonymous English and Spanish translations against the Japanese and artwork. Both flagged the groups counted below. One run **without series history** cannot rank translators reliably. Model variation can also affect OCR comparisons.

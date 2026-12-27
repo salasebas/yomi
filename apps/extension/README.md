@@ -40,6 +40,37 @@ Playwright replaces `.output/benchmark/` on each run. Its test subdirectory cont
 
 If a translation fails, the benchmark finishes the rounds and exits with an error. It reopens only pages saved during successful warm runs. To test the report without models, run `bun run playwright test tests/benchmark/results.spec.ts --output=.output/benchmark-checks`.
 
+## Measure extension resources
+
+Run the image workload on each Mac, including the one with less memory. Close other heavy workloads first. Save the reports outside `.output/benchmark/` before the next run.
+
+```sh
+RESOURCES=1 ROUNDS=5 bun run bench:translation
+```
+
+Chrome restarts for each translator and round. The benchmark takes a one-second idle sample, translates Tojime 004 twice, then translates a three-page strip. It appends the five [PPC comics](../web/public/samples/LICENSES.md#personal-information-protection-commission-manga) to one tab as a short chapter. Each click keeps the preceding pages and series context. The first available translator also reopens saved pages. This workload ignores `PAGES`.
+
+To include a provider, open the dedicated profile after the first benchmark exits.
+
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir="$PWD/node_modules/.cache/benchmark-profile"
+```
+
+Load `.output/chrome-mv3-benchmark` as an unpacked extension in `chrome://extensions`. Configure Yomi's API connection in Settings and quit that Chrome instance. Run the command again with `BENCH_API=1`. This sends dialogue and series context to that provider and can incur charges. The report records its name and model. A missing configuration stops the run.
+
+Use `runs.csv` to reproduce the [published table](../../docs/benchmark.md#extension-resources). It combines chapter pages and includes fallbacks under the selected translator. The per-page medians, minima and maxima in `summary.csv` separate direct answers from fallbacks. Check errors, fallbacks, retries and sample counts before comparing results. A blank means the measurement does not apply. A counter reads `unavailable` when its module has not loaded or the browser or model does not expose the value. Only Qwen3 reports output tokens and length stops. Check that successful Qwen3 images have both WASM counters after upgrading model libraries.
+
+| Columns                                            | What they measure                                                                                                                                                                                                                 |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cpuMs`, `startMiB`, `peakMiB`, `endMiB`           | Chrome process CPU time and summed RSS sampled at the boundaries and every 250 ms. Shared pages can count twice.                                                                                                                  |
+| `gpuProcessPeakMiB`                                | Peak RSS of Chrome's GPU process, already included in browser RSS.                                                                                                                                                                |
+| `onnxThreads`, `onnxMiB`, `xgrammarMiB`            | ONNX Runtime thread setting and each WASM linear memory's capacity at the end of the job.                                                                                                                                         |
+| `gpuBufferPeakMiB`, `gpuBufferEndMiB`              | Peak and final sizes of live WebGPU buffers in the offscreen document. These include reused buffers and exclude textures, driver overhead and allocations internal to Chrome's translators. Garbage collection can delay release. |
+| `settledMiB`, `retainedMiB`, `gpuBufferSettledMiB` | RSS, its change since idle and live buffer size one second after leaving the image or the entire chapter. This includes loaded models.                                                                                            |
+| `deviceLosses`                                     | Unexpected WebGPU device losses since Chrome started. Any loss fails the run after the reports are written.                                                                                                                       |
+
+Keep these counters separate. WASM capacity and requested buffer bytes do not measure physical residency.
+
 ## Test the popup
 
 Build the extension and start the site on port 4321. From `apps/extension`, run the isolated popup and settings tests. Playwright triggers shortcuts through the service worker.

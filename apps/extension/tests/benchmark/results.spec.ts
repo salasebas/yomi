@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+	csv,
 	imageResult,
 	pendingImageStage,
 	summarize,
@@ -119,4 +120,46 @@ test('only failures that showed partial text contribute to time to first output'
 		firstMsMax: 600,
 		totalMs: 3000
 	});
+});
+
+test('missing GPU samples never turn into zero allocations or losses', () => {
+	const idle = { state: 'idle', gpuBufferPeakMiB: null, deviceLosses: null };
+	const [summary] = summarize([idle, { ...idle, deviceLosses: 0 }, { ...idle, deviceLosses: 2 }]);
+	expect(summary).toMatchObject({
+		gpuBufferPeakMiB: null,
+		gpuBufferPeakMiBCount: 0,
+		deviceLossesCount: 2,
+		deviceLosses: 1,
+		deviceLossesMin: 0,
+		deviceLossesMax: 2
+	});
+	expect(csv([idle])).toContain('idle,unavailable,unavailable');
+});
+
+test('an API call needs API provenance and cannot include a model download', () => {
+	const trial: Trial = { round: 1, work: 'text', state: 'warm', selected: 'api', fixture };
+	const reply = {
+		...stats,
+		tokens: null,
+		lengthStops: null,
+		lines: 1,
+		japanese: 0,
+		source: fixture.source,
+		provenance: { actual: 'api', provider: 'ollama', elapsedMs: 40 },
+		stages: { prepare: 1, translate: 40 },
+		firstMs: 41,
+		totalMs: 41
+	};
+	const parsed = textResult.parse(reply);
+	if ('error' in parsed) throw new Error('Expected an API translation');
+	verify(trial, parsed);
+	const { tokens, lengthStops } = parsed;
+	expect(summarize([{ selected: 'api', tokens, lengthStops }])[0]).toMatchObject({
+		tokens: null,
+		tokensCount: 0,
+		lengthStops: null,
+		lengthStopsCount: 0
+	});
+	expect(() => verify({ ...trial, selected: 'chrome' }, parsed)).toThrow('translator');
+	expect(textResult.safeParse({ ...reply, downloads: 1 }).success).toBe(false);
 });

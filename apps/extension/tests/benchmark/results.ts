@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { stages } from '../../../web/tests/translation-fixtures';
 
 export const translators = ['chrome', 'nano', 'local'] as const;
-export type Translator = (typeof translators)[number];
+const modes = [...translators, 'api'] as const;
+export type Translator = (typeof modes)[number];
 export type Work = 'text' | 'image' | 'saved';
-export type State = 'cold' | 'warm' | 'saved';
+export type State = 'cold' | 'warm' | 'saved' | 'chapter';
 const duration = z.number().nonnegative();
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const stats = z.object({
@@ -14,8 +15,8 @@ const stats = z.object({
 	nanoSessionMs: duration,
 	nanoPromptMs: duration,
 	retries: z.int().nonnegative(),
-	lengthStops: z.int().nonnegative(),
-	tokens: z.int().nonnegative(),
+	lengthStops: z.int().nonnegative().nullable(),
+	tokens: z.int().nonnegative().nullable(),
 	firstTokenMs: duration.optional(),
 	downloads: z.literal(0)
 });
@@ -24,7 +25,7 @@ const complete = stats.extend({
 	japanese: z.int().nonnegative(),
 	source: digest,
 	provenance: z.object({
-		actual: z.enum(translators),
+		actual: z.enum(modes),
 		elapsedMs: duration,
 		fallback: z
 			.object({
@@ -40,6 +41,7 @@ const failed = stats.extend({
 		'chrome-translator-unsupported',
 		'chrome-translator-download',
 		'nano-setup',
+		'api-translator-setup',
 		'local-model-missing',
 		'webgpu-required',
 		'image-unreadable'
@@ -55,7 +57,7 @@ export const textResult = z.union([
 export const imageResult = z.union([
 	failed,
 	complete.extend({
-		selected: z.enum(translators),
+		selected: z.enum(modes),
 		saved: z.boolean(),
 		page: digest,
 		patches: digest
@@ -105,7 +107,7 @@ export function verify(trial: Trial, result: z.infer<typeof complete>) {
 	}
 }
 
-type Value = string | number;
+type Value = string | number | null;
 export type Row = Record<string, Value>;
 export function csv(rows: Row[]): string {
 	const columns = [...new Set(rows.flatMap(Object.keys))];
@@ -115,7 +117,7 @@ export function csv(rows: Row[]): string {
 				const value = row[key];
 				if (typeof value === 'number') return Math.round(value * 100) / 100;
 				if (value && /[,"\r\n]/.test(value)) return `"${value.replaceAll('"', '""')}"`;
-				return value ?? '';
+				return value === null ? 'unavailable' : (value ?? '');
 			})
 			.join(',')
 	);
@@ -143,6 +145,10 @@ export function summarize(rows: Row[]): Row[] {
 				.filter((v) => typeof v === 'number')
 				.sort((a, b) => a - b);
 			if (values.length !== group.length) result[key + 'Count'] = values.length;
+			if (!values.length) {
+				result[key] = null;
+				continue;
+			}
 			const middle = (values.length - 1) / 2;
 			result[key] = (Number(values[Math.floor(middle)]) + Number(values[Math.ceil(middle)])) / 2;
 			result[key + 'Min'] = Math.min(...values);
