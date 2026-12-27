@@ -34,21 +34,21 @@ export function layoutPage(
 	page: Size & { readonly regions: readonly PageRegion[] },
 	style: LetteringStyle
 ): { region: PageRegion; layout: TextLayout }[] {
-	const range = fontRange(page, style.minFontSize);
 	const measure = (text: string, fontSize: number) => {
 		context.font = fontFor(fontSize, style);
 		return context.measureText(text).width;
 	};
-	return page.regions.map((region) => ({
-		region,
-		layout: fitText({
+	return page.regions.map((region) => {
+		const range = fontRange(region, page, style.minFontSize);
+		const layout = fitText({
 			text: style.uppercase ? region.translation.toUpperCase() : region.translation,
 			area: textArea(region),
 			measure,
 			minFontSize: range.min,
 			maxFontSize: range.max
-		})
-	}));
+		});
+		return { region, layout };
+	});
 }
 
 /** Draws one laid-out translation centered in its area. The context transform maps image pixels. */
