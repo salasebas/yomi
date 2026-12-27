@@ -40,6 +40,12 @@ Playwright replaces `.output/benchmark/` on each run. Its test subdirectory cont
 
 If a translation fails, the benchmark finishes the rounds and exits with an error. It reopens only pages saved during successful warm runs. To test the report without models, run `bun run playwright test tests/benchmark/results.spec.ts --output=.output/benchmark-checks`.
 
+## Measure extension resources
+
+Run `RESOURCES=1 ROUNDS=5 bun run bench:translation` in `apps/extension`. It measures idle, cold, warm and saved pages, a long strip and a five-page chapter. Use `runs.csv` to reproduce the [results](../../docs/benchmark.md#extension-resources).
+
+To include an API provider, configure Yomi in the benchmark profile and add `BENCH_API=1`. This sends dialogue and series context to the provider and may incur charges.
+
 ## Test the popup
 
 Build the extension and start the site on port 4321. From `apps/extension`, run the isolated popup and settings tests. Playwright triggers shortcuts through the service worker.

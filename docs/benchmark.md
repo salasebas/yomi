@@ -46,6 +46,20 @@ Median seconds for direct answers. Counts show when fewer than six attempts succ
 
 </details>
 
+## Extension resources
+
+Keep [#51](https://github.com/salasebas/yomi/issues/51) at one active page until we test a device with less RAM. The [benchmark](../apps/extension/README.md#measure-extension-resources) completed 120 translations and 10 saved views without WebGPU device loss. Chrome handled 15 rejected Nano requests.
+
+Five-page chapter, median and range over five rounds in Chrome 159 with four ONNX threads. RSS can count shared memory twice. WebGPU figures cover Yomi's buffers only.
+
+| Translator                |             CPU (s) |   Peak RSS (MiB) | Peak WebGPU buffers (MiB) |
+| ------------------------- | ------------------: | ---------------: | ------------------------: |
+| Chrome                    | 14.62 (14.11–15.45) | 3348 (3262–3543) |                       909 |
+| Nano with Chrome fallback | 35.57 (33.88–38.77) | 4016 (4005–4032) |                       909 |
+| Qwen3 4B                  | 44.88 (43.03–49.40) | 4485 (4452–4558) |                      4073 |
+
+[Full measurements and limitations](https://github.com/salasebas/yomi/blob/397234befe6a3c1cbfda45686bc9f34eecb143ab/docs/benchmark.md#extension-resources)
+
 ## Dialogue meaning and tone
 
 GPT-6.3 Astra and Claude Opus 5.6 independently checked anonymous English and Spanish translations against the Japanese and artwork. Both flagged the groups counted below. One run **without series history** cannot rank translators reliably. Model variation can also affect OCR comparisons.

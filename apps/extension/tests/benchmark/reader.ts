@@ -44,19 +44,29 @@ export async function inChrome<T>(
 	}
 }
 
-export async function openImage(page: Page, image: string) {
-	const url = 'https://reader.test/manga/1';
-	await page.route(
-		url,
-		(route) =>
-			route.fulfill({
-				contentType: 'text/html',
-				body: `<!doctype html><title>Manga</title><img alt="Manga" src="${image}">`
-			}),
-		{ times: 1 }
-	);
-	await page.goto(url);
-	const picture = page.getByRole('img', { name: 'Manga' });
+export async function openImage(page: Page, image: string, append = false) {
+	if (append) {
+		await page.evaluate((src) => {
+			const next = new Image();
+			next.alt = 'Manga';
+			next.src = src;
+			document.body.append(next);
+			next.scrollIntoView();
+		}, image);
+	} else {
+		const url = 'https://reader.test/manga/1';
+		await page.route(
+			url,
+			(route) =>
+				route.fulfill({
+					contentType: 'text/html',
+					body: `<!doctype html><title>Manga</title><img alt="Manga" src="${image}">`
+				}),
+			{ times: 1 }
+		);
+		await page.goto(url);
+	}
+	const picture = page.getByRole('img', { name: 'Manga' }).last();
 	await picture.evaluate((image: HTMLImageElement) => image.decode());
 	await picture.hover();
 	const button = page
@@ -64,8 +74,8 @@ export async function openImage(page: Page, image: string) {
 		.getByRole('button', { name: 'Translate', exact: true });
 	await expect(button).toBeVisible();
 	const timing = await button.evaluateHandle((button) => {
-		const root = button.getRootNode();
-		if (!(root instanceof ShadowRoot)) throw new Error('Missing reader');
+		const frame = button.closest('[data-yomi-frame]');
+		if (!frame) throw new Error('Missing reader');
 		const { promise, resolve, reject } = Promise.withResolvers<{
 			firstMs: number | undefined;
 			totalMs: number;
@@ -77,10 +87,9 @@ export async function openImage(page: Page, image: string) {
 				const start = performance.now();
 				let firstMs: number | undefined;
 				const observer = new MutationObserver((mutations) => {
-					const frame = root.querySelector('[data-yomi-frame]');
-					const state = frame?.getAttribute('data-yomi-frame');
-					const canvas = frame?.querySelector('canvas');
-					const drawn = frame?.querySelectorAll('[data-yomi-translations] li').length ?? 0;
+					const state = frame.getAttribute('data-yomi-frame');
+					const canvas = frame.querySelector('canvas');
+					const drawn = frame.querySelectorAll('[data-yomi-translations] li').length;
 					const overlayResized =
 						canvas &&
 						drawn &&
@@ -98,7 +107,7 @@ export async function openImage(page: Page, image: string) {
 					observer.disconnect();
 					reject(new Error('No final overlay or failure within five minutes'));
 				}, 300_000);
-				observer.observe(root, {
+				observer.observe(frame, {
 					subtree: true,
 					attributes: true,
 					attributeFilter: ['width', 'data-yomi-frame']

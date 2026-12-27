@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { z } from 'zod';
 import { baseline } from '../../../web/tests/translation-fixtures';
 import { inChrome, openImage, send } from './reader';
-import { measure } from './resources';
+import { idleResources, measure, pageResources } from './resources';
 import {
 	csv,
 	imageResult,
@@ -18,23 +18,29 @@ import {
 	verify,
 	type Fixture,
 	type Row,
+	type Translator,
 	type Trial
 } from './results';
 
 const limit = z.coerce.number().int().positive().optional().parse(process.env.PAGES);
-const samples = [
-	...baseline.map(({ sample }) => sample),
-	'marineford-color',
-	'dandadan',
-	'golden-wind',
-	'marineford',
-	'death-note',
-	'dragon-ball',
-	'witch-hat-atelier',
-	'solo-leveling',
-	'openmantra-boureisougi-017',
-	'openmantra-rasetugari-039'
-].slice(0, limit);
+const resourcesOnly = process.env.RESOURCES === '1';
+const includeApi = process.env.BENCH_API === '1';
+const chapter = ['01', '02', '03', '04', '05'].map((page) => 'ppc-literacy' + page);
+const samples = resourcesOnly
+	? ['openmantra-tojime_no_siora-004', 'variant-tojime_no_siora-009-011-strip', ...chapter]
+	: [
+			...baseline.map(({ sample }) => sample),
+			'marineford-color',
+			'dandadan',
+			'golden-wind',
+			'marineford',
+			'death-note',
+			'dragon-ball',
+			'witch-hat-atelier',
+			'solo-leveling',
+			'openmantra-boureisougi-017',
+			'openmantra-rasetugari-039'
+		].slice(0, limit);
 const rounds = z.coerce
 	.number()
 	.int()
@@ -78,7 +84,13 @@ async function prepare(control: Page) {
 		return ['chrome', 'nano'].filter((_, index) => downloads[index]?.status === 'rejected');
 	});
 	if (failed.length) console.warn('Built-in model setup failed', failed);
-	return environment.parse(await send(control, { kind: 'prepare' }));
+	const setup = environment.parse(await send(control, { kind: 'prepare' }));
+	if (!includeApi) return { ...setup, api: null };
+	const connection = await send(control, { kind: 'provider' });
+	if (!connection)
+		throw new Error('Configure a provider in the benchmark profile before using BENCH_API');
+	const api = z.object({ provider: z.string(), model: z.string() }).parse(connection);
+	return { ...setup, api };
 }
 
 async function readFixtures(control: Page): Promise<Fixture[]> {
@@ -102,16 +114,18 @@ async function trialResult(
 	saved: Map<Fixture, string>
 ) {
 	const { fixture, selected, work, round, state } = trial;
+	const continueChapter = state === 'chapter' && fixture.sample !== chapter[0];
 	expect(
 		await send(control, {
 			kind: 'begin',
-			clearPages: work !== 'saved' && (state === 'cold' || fixture.sample === samples[0])
+			clearPages: work !== 'saved' && (state === 'cold' || fixture.sample === samples[0]),
+			continueChapter
 		})
 	).toBe(true);
 	const run =
 		work === 'text'
 			? () => send(control, { kind: 'text', translator: selected, texts: fixture.texts })
-			: await openImage(reader, fixture.image);
+			: await openImage(reader, fixture.image, continueChapter);
 	const { result, ...resources } = await measure(session, run);
 	const readImage = async () => imageResult.parse(await send(control, { kind: 'image' }));
 	const metrics = work === 'text' ? textResult.parse(result) : await readImage();
@@ -125,12 +139,14 @@ async function trialResult(
 		...resources,
 		totalMs: timing.totalMs,
 		retries: metrics.retries,
-		lengthStops: metrics.lengthStops,
 		chromeSessionMs: metrics.chromeSessionMs,
 		nanoSessionMs: metrics.nanoSessionMs,
-		nanoPromptMs: metrics.nanoPromptMs,
-		tokens: metrics.tokens
+		nanoPromptMs: metrics.nanoPromptMs
 	};
+	if (work !== 'saved' && selected !== 'chrome') {
+		row.lengthStops = metrics.lengthStops;
+		row.tokens = metrics.tokens;
+	}
 	if (timing.firstMs !== undefined) row.firstMs = timing.firstMs;
 	if (metrics.firstTokenMs !== undefined) row.firstTokenMs = metrics.firstTokenMs;
 	if (metrics.visionSetupMs !== undefined) row.visionSetupMs = metrics.visionSetupMs;
@@ -173,7 +189,7 @@ async function trialResult(
 	return row;
 }
 
-test('compare on-device translators in the MV3 reader', async () => {
+test('compare translators in the MV3 reader', async () => {
 	test.setTimeout(4 * 60 * 60_000);
 	const { setup, fixtures, version } = await inChrome(async (control, _session, version) => {
 		const setup = await prepare(control);
@@ -182,9 +198,10 @@ test('compare on-device translators in the MV3 reader', async () => {
 	});
 	const anchor = fixtures[0];
 	if (!anchor) throw new Error('No images');
-	const available = translators.filter((selected) =>
+	const available: Translator[] = translators.filter((selected) =>
 		selected === 'local' ? setup.local !== 'unavailable' : setup[selected] === 'available'
 	);
+	if (setup.api) available.push('api');
 	const rows: Row[] = [];
 	const save = (name: string, content: string) => writeFile(test.info().outputPath(name), content);
 	await save(
@@ -215,7 +232,11 @@ test('compare on-device translators in the MV3 reader', async () => {
 	for (let round = 1; round <= rounds; round++) {
 		const offset = (round - 1) % available.length;
 		const order = [...available.slice(offset), ...available.slice(0, offset)];
-		const workloads: ('text' | 'image')[] = round % 2 ? ['image', 'text'] : ['text', 'image'];
+		const workloads: ('text' | 'image')[] = resourcesOnly
+			? ['image']
+			: round % 2
+				? ['image', 'text']
+				: ['text', 'image'];
 		for (const work of workloads) {
 			for (const selected of order) {
 				await inChrome(async (control, session, browser) => {
@@ -229,8 +250,17 @@ test('compare on-device translators in the MV3 reader', async () => {
 					);
 					const reader = await control.context().newPage();
 					const saved = new Map<Fixture, string>();
+					const idle = resourcesOnly ? await idleResources(control, session) : undefined;
+					if (idle) rows.push({ round, selected, state: 'idle', work, ...idle });
 					const run = async (trial: Trial) => {
 						const row: Row = await trialResult(control, reader, session, trial, saved);
+						if (idle) {
+							const keepOpen = trial.state === 'chapter' && trial.fixture.sample !== chapter.at(-1);
+							Object.assign(
+								row,
+								await pageResources(control, reader, session, idle.endMiB, keepOpen)
+							);
+						}
 						rows.push(row);
 						console.info(
 							round,
@@ -245,7 +275,13 @@ test('compare on-device translators in the MV3 reader', async () => {
 					};
 					await run({ round, selected, work, state: 'cold', fixture: anchor });
 					for (const fixture of fixtures)
-						await run({ round, selected, work, state: 'warm', fixture });
+						await run({
+							round,
+							selected,
+							work,
+							state: chapter.includes(fixture.sample) ? 'chapter' : 'warm',
+							fixture
+						});
 					if (work === 'image' && selected === available[0])
 						for (const fixture of saved.keys())
 							await run({ round, selected, work: 'saved', state: 'saved', fixture });
@@ -254,5 +290,5 @@ test('compare on-device translators in the MV3 reader', async () => {
 		}
 		await save('summary.csv', csv(summarize(rows)));
 	}
-	expect(rows.filter((row) => row.error)).toHaveLength(0);
+	expect(rows.filter((row) => row.error || row.deviceLosses)).toHaveLength(0);
 });
